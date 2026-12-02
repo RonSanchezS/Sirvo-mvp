@@ -14,7 +14,7 @@
     "supabase:start": "supabase start",
     "supabase:stop": "supabase stop",
     "db:reset": "supabase db reset",
-    "db:types": "supabase gen types typescript --local > src/types/database.ts",
+    "db:types": "node -e \"require('node:fs').mkdirSync('src/types', { recursive: true })\" && supabase gen types typescript --local > src/types/database.ts",
     "check": "npm run lint && npm run typecheck && npm run test && npm run test:db"
   },
   "engines": {
