@@ -28,3 +28,16 @@ npm run build
 
 Los scripts de pruebas, Supabase y E2E ya están reservados en `package.json` y
 se habilitarán en las tareas posteriores de fundaciones.
+
+## Supabase local y CI
+
+```bash
+npm run supabase:start
+npm run db:reset
+npm run check
+npm run supabase:stop
+```
+
+El workflow de CI reproduce ese flujo en Ubuntu y ejecuta los E2E cuando existe
+al menos una especificación. La configuración de proyectos alojados y Vercel
+se valida con el [runbook de entornos](docs/runbooks/supabase-environments.md).
