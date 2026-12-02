@@ -1,0 +1,4 @@
+interface:
+  display_name: "Ingeniería de tickets Sirvo"
+  short_description: "Implementa y verifica tickets Jira de Sirvo"
+  default_prompt: "Usa $sirvo-jira-task-engineer para tomar el siguiente ticket SCRUM de Sirvo y llevarlo al estado que permita la evidencia."
