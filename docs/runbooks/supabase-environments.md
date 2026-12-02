@@ -67,6 +67,7 @@ Configura únicamente mediante la interfaz o el almacén de secretos de Vercel:
 | Fecha | Entorno | Responsable | Resultado | Evidencia restringida | Observaciones |
 | --- | --- | --- | --- | --- | --- |
 | Pendiente | development | Pendiente | Pendiente | Pendiente | — |
+| 2026-12-02 | Vercel Production (proyecto `sirvo-mvp`) | Gary Sanchez | Parcial: `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (Config) y `SUPABASE_SECRET_KEY` (Secret) cargadas solo en Production con valores del proyecto production. | Panel de Vercel, Environment Variables y Deployments | Redeploy de Production (commit 3636d8a) en estado Ready; `sirvo-mvp.vercel.app` responde 200. Preview sin variables hasta que exista development. `sirvo-seven.vercel.app` pertenece a otro repositorio (`RonSanchezS/Sirvo`). |
 | 2026-12-02 | production | Christopher Morón | Parcial: Anonymous Sign-ins habilitado, límite 1000/h por IP, Confirm email deshabilitado, IP Address Forwarding habilitado, CAPTCHA deshabilitado. Realtime público **sigue habilitado**. | Comentarios de SCRUM-5 en Jira | Realtime privado bloqueado: requiere políticas RLS en `realtime.messages` (F1.6). Vercel Preview/Production sin verificar (panel 404 para la cuenta actual). |
 
 ## Reversión
