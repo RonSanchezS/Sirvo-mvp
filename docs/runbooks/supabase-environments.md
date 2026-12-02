@@ -12,7 +12,10 @@ proyectos alojados, configurar los controles del panel y cargar las variables
 en Vercel. Esta acción no se automatiza porque requiere credenciales y una
 decisión explícita sobre el propietario de cada entorno.
 
-Responsable: **pendiente de asignación**
+Responsables:
+
+- Supabase (development y production): **Christopher Morón**.
+- Vercel (Preview y Production): **Gary Sanchez**.
 
 ## Supabase local
 
