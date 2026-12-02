@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Start Supabase
+        run: npm run supabase:start
+
+      - name: Reset local database
+        run: npm run db:reset
+
+      - name: Run checks
+        run: npm run check
+
+      - name: Build application
+        run: npm run build
+
+      - name: Install Chromium
+        if: ${{ hashFiles('e2e/**/*.spec.*', 'tests/e2e/**/*.spec.*') != '' }}
+        run: npx playwright install --with-deps chromium
+
+      - name: Run end-to-end tests
+        if: ${{ hashFiles('e2e/**/*.spec.*', 'tests/e2e/**/*.spec.*') != '' }}
+        run: npm run e2e
+
+      - name: Explain skipped end-to-end tests
+        if: ${{ hashFiles('e2e/**/*.spec.*', 'tests/e2e/**/*.spec.*') == '' }}
+        run: echo "E2E is enabled automatically when a matching spec is added."
+
+      - name: Stop Supabase
+        if: always()
+        run: npm run supabase:stop
