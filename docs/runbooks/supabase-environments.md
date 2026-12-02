@@ -41,6 +41,7 @@ Completa todos los puntos por separado para `development` y `production`:
 - [ ] CAPTCHA está deshabilitado, de acuerdo con D6.
 - [ ] IP Address Forwarding está habilitado.
 - [ ] Allow public access en Realtime Settings está deshabilitado; los canales son privados.
+  Antes de guardarlo deben existir políticas RLS en `realtime.messages` (F1.6); sin ellas, Supabase avisa que nadie recibirá mensajes. Mientras siga público, no publiques funciones que envíen datos por Realtime.
 - [ ] La evidencia no contiene URL con credenciales, claves, tokens ni datos personales.
 
 ## Vercel
@@ -63,7 +64,7 @@ Configura únicamente mediante la interfaz o el almacén de secretos de Vercel:
 | Fecha | Entorno | Responsable | Resultado | Evidencia restringida | Observaciones |
 | --- | --- | --- | --- | --- | --- |
 | Pendiente | development | Pendiente | Pendiente | Pendiente | — |
-| Pendiente | production | Pendiente | Pendiente | Pendiente | — |
+| 2026-12-02 | production | Christopher Morón | Parcial: Anonymous Sign-ins habilitado, límite 1000/h por IP, Confirm email deshabilitado, IP Address Forwarding habilitado, CAPTCHA deshabilitado. Realtime público **sigue habilitado**. | Comentarios de SCRUM-5 en Jira | Realtime privado bloqueado: requiere políticas RLS en `realtime.messages` (F1.6). Vercel Preview/Production sin verificar (panel 404 para la cuenta actual). |
 
 ## Reversión
 
