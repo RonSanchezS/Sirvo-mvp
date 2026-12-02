@@ -1,0 +1,2 @@
+-- F1.2 keeps the local reset deterministic without introducing domain data.
+-- Functional seed data is added by the feature that owns each table.
