@@ -1,3 +1,13 @@
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
+
 # Sirvo — Guía para agentes
 
 Contexto para agentes de código (Claude Code, Codex, Cursor, etc.). `CLAUDE.md` importa este archivo; edita solo este.
@@ -57,10 +67,7 @@ Son **dos sistemas visuales distintos**: no mezcles tokens entre la app y la lan
 
 ## Estado del repositorio
 
-Repo recién creado: aún no hay código, stack ni comandos de build/test. Cuando se elija el stack, añade aquí:
-
-- Stack y estructura de carpetas
-- Comandos: instalar, dev, build, test, lint
-- Convenciones de código y de commits
-
-No asumas un stack que no esté documentado aquí o en el código; pregunta.
+- Stack: Node.js 24, npm 11, Next.js App Router, React, TypeScript, Tailwind CSS y shadcn/ui.
+- Rutas en `src/app`, componentes base en `src/components/ui` y guías de diseño en `docs/design`.
+- Comandos: `npm ci`, `npm run dev`, `npm run lint`, `npm run typecheck` y `npm run build`.
+- Commits: Conventional Commits con la referencia del ticket cuando corresponda.
