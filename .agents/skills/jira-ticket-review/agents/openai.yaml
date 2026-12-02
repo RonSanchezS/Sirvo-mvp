@@ -1,0 +1,4 @@
+interface:
+  display_name: "Revisión de tickets Jira"
+  short_description: "Verifica la implementación de tickets de Jira"
+  default_prompt: "Usa $jira-ticket-review para revisar SIRVO-123 contra el PR vinculado y comprobar sus criterios de aceptación, seguridad y regresiones."
