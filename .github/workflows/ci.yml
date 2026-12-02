@@ -32,6 +32,15 @@ jobs:
       - name: Reset local database
         run: npm run db:reset
 
+      # QA-01: read the auth settings the running stack actually applies, not just config.toml.
+      - name: Verify effective auth settings
+        run: |
+          eval "$(npx supabase status -o env)"
+          curl -fsS "$API_URL/auth/v1/settings" -H "apikey: ${PUBLISHABLE_KEY:-$ANON_KEY}" \
+            | node -e 'const s = JSON.parse(require("fs").readFileSync(0, "utf8"));
+              if (s.external?.anonymous_users !== true || s.mailer_autoconfirm !== true) { console.error(s); process.exit(1); }
+              console.log("Effective auth OK: anonymous sign-ins on, email confirmation off");'
+
       - name: Run checks
         run: npm run check
 

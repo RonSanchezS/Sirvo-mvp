@@ -5,17 +5,22 @@ const config = readFileSync("supabase/config.toml", "utf8");
 const workflow = readFileSync(".github/workflows/ci.yml", "utf8");
 const runbook = readFileSync("docs/runbooks/supabase-environments.md", "utf8");
 
-function section(name: string) {
+// Body of an uncommented [name] section, up to the next section or end of file.
+function findSection(name: string) {
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const match = config.match(
-    new RegExp(`^\\[${escaped}\\]\\r?\\n([\\s\\S]*?)(?=^\\[|\\Z)`, "m"),
-  );
+  return config.match(
+    new RegExp(`^\\[${escaped}\\]\\r?\\n([\\s\\S]*?)(?=^\\[|(?![\\s\\S]))`, "m"),
+  )?.[1];
+}
 
-  if (!match) {
+function section(name: string) {
+  const body = findSection(name);
+
+  if (body === undefined) {
     throw new Error(`Missing [${name}] section in supabase/config.toml`);
   }
 
-  return match[1];
+  return body;
 }
 
 describe("Supabase local authentication contract", () => {
@@ -32,7 +37,14 @@ describe("Supabase local authentication contract", () => {
   });
 
   it("does not enable CAPTCHA locally", () => {
-    expect(config).not.toMatch(/^\[auth\.captcha\]\r?\n(?:[\s\S]*?)^enabled = true$/m);
+    // A missing (commented-out) section means CAPTCHA is off.
+    expect(findSection("auth.captcha") ?? "").not.toMatch(/^enabled\s*=\s*true\b/m);
+  });
+
+  it("reads the last section of the file", () => {
+    const last = [...config.matchAll(/^\[([^\]]+)\]/gm)].at(-1)?.[1];
+    expect(last).toBeDefined();
+    expect(() => section(last!)).not.toThrow();
   });
 });
 
@@ -42,6 +54,7 @@ describe("delivery automation contract", () => {
       "npm ci",
       "npm run supabase:start",
       "npm run db:reset",
+      "/auth/v1/settings",
       "npm run check",
       "npm run build",
       "npx playwright install --with-deps chromium",
