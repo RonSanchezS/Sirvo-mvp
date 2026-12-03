@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 
+import { OfflineBanner } from "@/components/offline-banner";
 import { requireRoles } from "@/lib/auth/staff";
 
 async function Mesero() {
@@ -20,7 +21,8 @@ async function Mesero() {
 
 export default function MeseroPage() {
   return (
-    <main className="p-6">
+    <main className="flex flex-col gap-4 p-6">
+      <OfflineBanner />
       <Suspense>
         <Mesero />
       </Suspense>
