@@ -1,0 +1,14 @@
+{
+  "_comment": "Datos de prueba SOLO para Supabase local. No son secretos reales.",
+  "localPepper": "sirvo-local-test-pepper-0123456789-abcdefghijklmnopqrstuvwxyz",
+  "local": { "orgName": "Organización Demo", "name": "Local Demo", "slug": "demo", "staffCode": "DEMO01" },
+  "sirvoAdmin": { "email": "admin@sirvo.test", "password": "Local-admin-2026!" },
+  "owner": { "name": "Dueño Demo", "phone": "70000001", "email": "dueno@sirvo.test", "password": "Local-dueno-2026!" },
+  "staff": [
+    { "key": "encargado", "name": "Encargado Demo", "phone": "70000002", "pin": "4827", "role": "encargado", "pinMustChange": false },
+    { "key": "mesero1", "name": "Mesero Uno", "phone": "70000003", "pin": "5139", "role": "mesero", "pinMustChange": false },
+    { "key": "mesero2", "name": "Mesero Dos", "phone": "70000004", "pin": "6284", "role": "mesero", "pinMustChange": true },
+    { "key": "cajero", "name": "Cajero Demo", "phone": "70000005", "pin": "7351", "role": "cajero", "pinMustChange": false },
+    { "key": "cocina", "name": "Cocina Demo", "phone": "70000006", "pin": "8462", "role": "cocina", "pinMustChange": false }
+  ]
+}
