@@ -8,7 +8,12 @@ as $$
 declare
   v_session_id uuid;
 begin
-  v_session_id := case tg_table_name when 'table_sessions' then new.id else new.session_id end;
+  -- IF y no CASE: plpgsql resuelve cada campo al ejecutar la rama, y table_sessions no tiene session_id.
+  if tg_table_name = 'table_sessions' then
+    v_session_id := new.id;
+  else
+    v_session_id := new.session_id;
+  end if;
   perform realtime.send(
     jsonb_build_object('type', tg_table_name, 'id', new.id), 'change', 'session:' || v_session_id, true);
   return null;
