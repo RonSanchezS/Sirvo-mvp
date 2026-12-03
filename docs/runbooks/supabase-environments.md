@@ -37,15 +37,15 @@ cada proyecto mediante el checklist siguiente.
 
 Completa todos los puntos por separado para `development` y `production`:
 
-- [ ] El proyecto correcto está seleccionado y su región/propietario están registrados.
-- [ ] Anonymous Sign-ins está habilitado.
-- [ ] El límite de Anonymous Sign-ins es 1000 por hora e IP.
-- [ ] Confirm email está deshabilitado.
-- [ ] CAPTCHA está deshabilitado, de acuerdo con D6.
-- [ ] IP Address Forwarding está habilitado.
-- [ ] Allow public access en Realtime Settings está deshabilitado; los canales son privados.
+- [x] El proyecto correcto está seleccionado y su región/propietario están registrados.
+- [x] Anonymous Sign-ins está habilitado.
+- [x] El límite de Anonymous Sign-ins es 1000 por hora e IP.
+- [x] Confirm email está deshabilitado.
+- [x] CAPTCHA está deshabilitado, de acuerdo con D6.
+- [x] IP Address Forwarding está habilitado.
+- [x] Allow public access en Realtime Settings está deshabilitado; los canales son privados.
   Antes de guardarlo deben existir políticas RLS en `realtime.messages` (F1.6); sin ellas, Supabase avisa que nadie recibirá mensajes. Mientras siga público, no publiques funciones que envíen datos por Realtime.
-- [ ] La evidencia no contiene URL con credenciales, claves, tokens ni datos personales.
+- [x] La evidencia no contiene URL con credenciales, claves, tokens ni datos personales.
 
 ## Vercel
 
@@ -56,19 +56,21 @@ Configura únicamente mediante la interfaz o el almacén de secretos de Vercel:
 | Preview | development | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | `SUPABASE_SECRET_KEY` y demás nombres de `.env.example` que apliquen |
 | Production | production | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | `SUPABASE_SECRET_KEY` y demás nombres de `.env.example` que apliquen |
 
-- [ ] Preview apunta solo a development.
-- [ ] Production apunta solo a production.
-- [ ] Las variables están limitadas al destino correcto.
-- [ ] No se copiaron secretos a variables `NEXT_PUBLIC_*`.
-- [ ] Se ejecutó un redeploy controlado después de cada cambio.
+- [x] Preview apunta solo a development.
+- [x] Production apunta solo a production.
+- [x] Las variables están limitadas al destino correcto.
+- [x] No se copiaron secretos a variables `NEXT_PUBLIC_*`.
+- [x] Se ejecutó un redeploy controlado después de cada cambio.
 
 ## Registro de evidencia
 
 | Fecha | Entorno | Responsable | Resultado | Evidencia restringida | Observaciones |
 | --- | --- | --- | --- | --- | --- |
-| Pendiente | development | Pendiente | Pendiente | Pendiente | — |
+| 2026-12-02 | development (`sirvo-dev`, ref `utsodtssdhmejkifazbg`, organización Sirvo, us-east-2) | Gary Sanchez (en nombre de Christopher Morón) | Completo: Anonymous Sign-ins habilitado, límite 1000/h por IP, Confirm email deshabilitado, CAPTCHA deshabilitado, IP Address Forwarding habilitado, Realtime público deshabilitado. 13 migraciones aplicadas con `supabase db push` (20261202190000 a 20261202190012); `supabase migration list` coincide local/remoto. | Panel de Supabase (Authentication, Realtime Settings, Database → Migrations) | Claves de development rotadas: nuevas publishable/secret `vercel_preview_2026_12`; claves `default` anteriores eliminadas. Claves legacy anon/service_role siguen existiendo. |
 | 2026-12-02 | Vercel Production (proyecto `sirvo-mvp`) | Gary Sanchez | Parcial: `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (Config) y `SUPABASE_SECRET_KEY` (Secret) cargadas solo en Production con valores del proyecto production. | Panel de Vercel, Environment Variables y Deployments | Redeploy de Production (commit 3636d8a) en estado Ready; `sirvo-mvp.vercel.app` responde 200. Preview sin variables hasta que exista development. `sirvo-seven.vercel.app` pertenece a otro repositorio (`RonSanchezS/Sirvo`). |
 | 2026-12-02 | production | Christopher Morón | Parcial: Anonymous Sign-ins habilitado, límite 1000/h por IP, Confirm email deshabilitado, IP Address Forwarding habilitado, CAPTCHA deshabilitado. Realtime público **sigue habilitado**. | Comentarios de SCRUM-5 en Jira | Realtime privado bloqueado: requiere políticas RLS en `realtime.messages` (F1.6). Vercel Preview/Production sin verificar (panel 404 para la cuenta actual). |
+| 2026-12-02 | production | Gary Sanchez (en nombre de Christopher Morón) | Completo: Allow public access en Realtime Settings deshabilitado; los canales son privados. | Panel de Supabase, Realtime Settings | Completa la fila parcial anterior. |
+| 2026-12-02 | Vercel Preview (proyecto `sirvo-mvp`) | Gary Sanchez | Completo: `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (Config) y `SUPABASE_SECRET_KEY` (Secret) cargadas solo en Preview con valores de development. | Panel de Vercel, Environment Variables y Deployments | Redeploy de Preview en estado Ready. Production sigue apuntando solo a production. |
 
 ## Reversión
 
