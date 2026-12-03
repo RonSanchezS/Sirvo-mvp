@@ -1,7 +1,7 @@
 # Prueba manual: avisos de tiempo real (SCRUM-10, CA-04)
 
 Objetivo: comprobar que el segundo navegador recibe el aviso en menos de 2 s.
-Estado: **pendiente de ejecutar**; anota abajo fecha, entorno y resultado.
+Estado: **ejecutada el 2026-12-03 en sirvo-dev: OK** (ver Registro).
 
 ## Preparación
 
@@ -33,4 +33,19 @@ Estado: **pendiente de ejecutar**; anota abajo fecha, entorno y resultado.
 
 | Fecha | Entorno | Tiempos (ms) | Resultado | Responsable |
 | ----- | ------- | ------------ | --------- | ----------- |
-|       |         |              |           |             |
+| 2026-12-03 | sirvo-dev | Llamado → `session:<id>` (A y B): 687, 646, 685, 888, 876 · Pedido → `sent` → `local:<id>:kds`: 872, 890, 850, 819, 688 · Notificación → `staff:<B>`: 689, 636, 676, 649, 670 | OK (máx. 890 ms) | Claude Code para Gary Sanchez |
+
+Detalle de la ejecución del 2026-12-03:
+
+- Dos clientes Realtime independientes (supabase-js, WebSocket), cada uno con sesión de un
+  usuario de prueba: A encargado y B mesero del mismo local temporal.
+- Cambios hechos con `supabase db query --linked` (una sentencia por llamada). Tiempo medido
+  desde `clock_timestamp()` de la fila hasta la llegada al cliente. El reloj local estaba
+  sincronizado por NTP (desfase medido ±0,14 s); aun sumándolo, todos quedan bajo 1,1 s.
+- Payloads: operativos solo `{id, type}`; notificación `{id, type, kind, title, body, url}`.
+- 5 pedidos en `pending_confirmation` no generaron avisos en `local:<id>:kds`.
+- B no pudo suscribirse a `staff:<A>` (`Unauthorized`) y no recibió la notificación de A.
+- Limpieza: se borraron filas y usuarios de prueba. El local «CA04 local» queda **inactivo**
+  porque `audit_log` es append-only y lo referencia; se reutiliza en futuras pruebas.
+- En una corrida previa, una suscripción falló una vez con `MissingPartition` y se recuperó
+  sola al reintentar el cliente.
