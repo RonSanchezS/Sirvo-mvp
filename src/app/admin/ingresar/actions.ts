@@ -20,7 +20,12 @@ export async function loginOwner(_prev: LoginState, formData: FormData): Promise
   const { data, error } = await supabase.auth.signInWithPassword(parsed.data);
   if (error || !data.user) return failure;
 
-  // Solo el dueño (fila de staff con login por correo) usa este flujo.
+  // El administrador interno usa la misma autenticación, pero llega a su backoffice.
+  const { data: sirvoAdmin, error: adminError } = await createAdminSupabaseClient()
+    .from("sirvo_admins").select("user_id").eq("user_id", data.user.id).maybeSingle();
+  if (!adminError && sirvoAdmin) redirect("/sirvo");
+
+  // El acceso al panel del restaurante sigue limitado al dueño activo.
   const { data: owner } = await createAdminSupabaseClient()
     .from("staff")
     .select("id, staff_roles!inner(role)")

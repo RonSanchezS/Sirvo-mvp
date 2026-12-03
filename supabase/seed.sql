@@ -1,8 +1,8 @@
 insert into public.plans (key, name, monthly_price_cents, annual_price_cents, active)
 values
-  ('entrada', 'Entrada', 0, 0, true),
-  ('principal', 'Principal', 0, 0, true),
-  ('banquete', 'Banquete', 0, 0, true)
+  ('entrada', 'Entrada', 25000, 264000, true),
+  ('principal', 'Principal', 40000, 422400, true),
+  ('banquete', 'Banquete', 55000, 580800, true)
 on conflict (key) do nothing;
 
 insert into public.allergens (code, name)

@@ -22,3 +22,10 @@
 - E2E: solo el proyecto `mobile` (Pixel 7); el proyecto `tablet` del plan se agrega cuando haya superficies que lo necesiten. Las pruebas restauran con la Admin API el PIN y el bloqueo de las personas que modifican, en vez de repetir `db:reset`.
 - D4 (correo sintético): ver el resultado de la prueba local al final de esta sección.
 - D4 (correo sintético): se mantiene `@staff.sirvo.invalid`. No se pudo probar localmente (sin Docker); la prueba la ejerce `npm run db:reset` en CI, porque el seed crea los usuarios con ese dominio y el E2E inicia sesión con ellos. Si Auth lo rechaza, cambiar `STAFF_EMAIL_DOMAIN` en `src/lib/pin.ts` a `staff.sirvo.local` y anotarlo aquí.
+
+## F2.1 · Clientes y suscripciones (SCRUM-13)
+
+- Precios confirmados: Entrada Bs 250,00, Principal Bs 400,00 y Banquete Bs 550,00 mensuales. El precio anual tiene 12 % de descuento sobre doce mensualidades: Bs 2.640,00, Bs 4.224,00 y Bs 5.808,00. El beneficio Fundador reduce un 15 % adicional el precio del periodo elegido durante 12 meses desde el primer cobro registrado.
+- El alta Fundador conserva la elegibilidad durante la prueba; la fecha de fin y el descuento se fijan al registrar el primer cobro. Una baja desde Banquete conserva el beneficio hasta la fecha en que se hace efectivo el cambio.
+- `pending_plan_effective_at` fija el momento de aplicación para que un cobro anticipado no lo posponga al actualizar el vencimiento. Una tarea programada aplica las bajas y caduca el beneficio Fundador; F6.3 deberá integrar este comportamiento sin duplicar la tarea.
+- El cambio inicial de contraseña usa una bandera en `staff` de escritura privilegiada, además de la metadata de Auth, porque el dueño puede modificar su propia metadata. Si el resultado de la RPC de alta es incierto por un fallo de red, la cuenta no se elimina automáticamente: requiere conciliación para evitar borrar un usuario cuyo alta pudiera estar confirmándose.

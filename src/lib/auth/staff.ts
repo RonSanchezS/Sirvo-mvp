@@ -17,10 +17,12 @@ export async function getStaffRoles(): Promise<StaffRole[] | null> {
 
   const { data: staff } = await createAdminSupabaseClient()
     .from("staff")
-    .select("staff_roles(role)")
+    .select("must_change_password, staff_roles(role)")
     .eq("auth_user_id", userId)
     .eq("active", true)
     .maybeSingle();
+
+  if (staff?.must_change_password) redirect("/admin/cambiar-clave");
 
   return staff ? staff.staff_roles.map((r: { role: StaffRole }) => r.role) : null;
 }
