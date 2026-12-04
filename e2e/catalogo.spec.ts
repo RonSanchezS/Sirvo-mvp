@@ -62,14 +62,14 @@ test("el dueño crea un plato completo y lo marca agotado desde el celular", asy
   await expect(card).toBeVisible();
 
   await card.locator("summary").click();
-  await card.getByLabel("Nuevo extra de Pique").fill("Huevo");
-  await card.getByLabel("Precio nuevo extra de Pique").fill("3");
+  await card.getByLabel("Nuevo extra de Pique", { exact: true }).fill("Huevo");
+  await card.getByLabel("Precio nuevo extra de Pique", { exact: true }).fill("3");
   await card.getByRole("button", { name: "Agregar extra" }).click();
-  await expect(card.getByLabel("Extra Huevo")).toBeVisible();
-  await card.getByLabel("Nuevo ingrediente de Pique").fill("Cebolla");
+  await expect(card.getByLabel("Extra Huevo", { exact: true })).toBeVisible();
+  await card.getByLabel("Nuevo ingrediente de Pique", { exact: true }).fill("Cebolla");
   await card.getByRole("button", { name: "Agregar ingrediente" }).click();
   await expect(card.getByText("Cebolla")).toBeVisible();
-  await card.getByLabel("Gluten").check();
+  await card.getByLabel("Gluten", { exact: true }).check();
   await card.getByRole("button", { name: "Guardar alérgenos" }).click();
   await expect(card.getByText("Alérgenos guardados.")).toBeVisible();
 
@@ -78,8 +78,8 @@ test("el dueño crea un plato completo y lo marca agotado desde el celular", asy
   const again = page.getByTestId("plato-Pique");
   await expect(again.locator("summary")).toContainText(/Entera Bs 25,00 \/ Media Bs 15,50/);
   await again.locator("summary").click();
-  await expect(again.getByLabel("Extra Huevo")).toHaveValue("Huevo");
-  await expect(again.getByLabel("Gluten")).toBeChecked();
+  await expect(again.getByLabel("Extra Huevo", { exact: true })).toHaveValue("Huevo");
+  await expect(again.getByLabel("Gluten", { exact: true })).toBeChecked();
 
   // Disponibilidad a 390 px.
   await page.goto("/admin/disponibilidad");
