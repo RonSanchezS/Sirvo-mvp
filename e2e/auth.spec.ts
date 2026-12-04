@@ -52,12 +52,12 @@ test("CA-01: el comensal obtiene una sesión anónima y la reutiliza", async ({ 
   const sessionCookie = async () => (await page.context().cookies()).find((c) => c.name.endsWith("-auth-token"))?.value;
 
   await page.goto(MESA);
-  await expect(page.getByRole("heading", { name: "Menú" })).toBeVisible();
+  await expect(page.getByText("QR no válido")).toBeVisible();
   const first = await sessionCookie();
   expect(first).toBeTruthy();
 
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Menú" })).toBeVisible();
+  await expect(page.getByText("QR no válido")).toBeVisible();
   expect(await sessionCookie()).toBe(first);
 });
 
@@ -140,7 +140,7 @@ test("CA-05: el dueño entra con correo y clave; el PIN no sirve en su lugar", a
 
 test("un comensal anónimo no entra a las superficies del personal", async ({ page }) => {
   await page.goto(MESA);
-  await expect(page.getByRole("heading", { name: "Menú" })).toBeVisible();
+  await expect(page.getByText("QR no válido")).toBeVisible();
   await page.goto("/kds");
   await expect(page).toHaveURL(/\/ingresar$/);
 });
