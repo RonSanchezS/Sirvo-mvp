@@ -1,10 +1,11 @@
+import Link from "next/link";
 import { Suspense } from "react";
 
 import { requireRoles } from "@/lib/auth/staff";
 
 async function Panel() {
   await requireRoles(["dueno", "encargado"], "/admin/ingresar");
-  return <h1 className="text-2xl font-semibold text-ink">Panel</h1>;
+  return <><h1 className="text-2xl font-semibold text-ink">Panel</h1><Link href="/admin/ajustes" className="mt-4 inline-block text-sm underline">Ajustes del local</Link></>;
 }
 
 export default function AdminPage() {

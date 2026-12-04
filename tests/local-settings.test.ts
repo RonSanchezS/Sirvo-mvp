@@ -1,0 +1,27 @@
+import { describe, expect, it } from "vitest";
+
+import { parseLocalSettings, validateQrFile } from "@/lib/local-settings";
+
+const form = (o: Record<string, string>) => new Map(Object.entries({
+  order_mode: "directo", assignment_mode: "zonas", day_close_hour: "4", ready_timeout_min: "5", ...o,
+}));
+
+describe("parseLocalSettings", () => {
+  it("acepta valores válidos y normaliza la hora", () =>
+    expect(parseLocalSettings(form({}))).toEqual({ ok: true, value: {
+      order_mode: "directo", assignment_mode: "zonas", day_close_time: "04:00", ready_timeout_min: 5 } }));
+  it.each(["1", "60"])("acepta timeout %s", (t) => expect(parseLocalSettings(form({ ready_timeout_min: t })).ok).toBe(true));
+  it.each(["0", "61", "-1", "5.5", "", "abc"])("rechaza timeout %s", (t) =>
+    expect(parseLocalSettings(form({ ready_timeout_min: t })).ok).toBe(false));
+  it.each(["24", "-1", "x", ""])("rechaza hora %s", (h) => expect(parseLocalSettings(form({ day_close_hour: h })).ok).toBe(false));
+  it("rechaza modos fuera del modelo", () => {
+    expect(parseLocalSettings(form({ order_mode: "otro" })).ok).toBe(false);
+    expect(parseLocalSettings(form({ assignment_mode: "otro" })).ok).toBe(false);
+  });
+});
+
+describe("validateQrFile", () => {
+  it("acepta PNG pequeño", () => expect(validateQrFile({ size: 1000, type: "image/png" })).toBeNull());
+  it("rechaza tipo no permitido", () => expect(validateQrFile({ size: 10, type: "application/pdf" })).not.toBeNull());
+  it("rechaza archivo grande", () => expect(validateQrFile({ size: 3 * 1024 * 1024, type: "image/png" })).not.toBeNull());
+});
