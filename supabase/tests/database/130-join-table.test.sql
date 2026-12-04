@@ -62,9 +62,9 @@ insert into public.shifts(local_id, staff_id) values
   ('40000000-0000-0000-0000-000000000b04', '40000000-0000-0000-0000-000000000c0b');
 insert into public.zones(id, local_id, name) values ('40000000-0000-0000-0000-000000000d01', '40000000-0000-0000-0000-000000000b02', 'Salon'), ('40000000-0000-0000-0000-000000000d02', '40000000-0000-0000-0000-000000000b02', 'Terraza');
 insert into public.zone_assignments(local_id, zone_id, staff_id, shift_id)
-select s.local_id, '40000000-0000-0000-0000-000000000d01', s.staff_id, s.id from public.shifts s where s.staff_id = '40000000-0000-0000-0000-000000000c08'
+select s.local_id, '40000000-0000-0000-0000-000000000d01'::uuid, s.staff_id, s.id from public.shifts s where s.staff_id = '40000000-0000-0000-0000-000000000c08'
 union all
-select s.local_id, '40000000-0000-0000-0000-000000000d02', s.staff_id, s.id from public.shifts s where s.staff_id = '40000000-0000-0000-0000-000000000c09';
+select s.local_id, '40000000-0000-0000-0000-000000000d02'::uuid, s.staff_id, s.id from public.shifts s where s.staff_id = '40000000-0000-0000-0000-000000000c09';
 insert into public.tables(id, local_id, number, zone_id) values
   ('40000000-0000-0000-0000-000000000e01', '40000000-0000-0000-0000-000000000b01', 1, null),
   ('40000000-0000-0000-0000-000000000e02', '40000000-0000-0000-0000-000000000b01', 2, null),
