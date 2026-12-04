@@ -343,7 +343,7 @@ Es el de la referencia (§3), con los ajustes de la sección 2. Todas las column
 - `dish_ingredients(id, local_id, dish_id, name)`: solo los que se pueden quitar.
 - `dish_extras(id, local_id, dish_id, name, price_cents)`
 - `dish_allergens(dish_id, allergen_code)`: lo que el plato contiene; es informativo.
-- `allergens(code primary key, name)`: el seed carga los 14 alérgenos de declaración obligatoria: gluten, crustáceos, huevo, pescado, maní, soya, leche, frutos de cáscara, apio, mostaza, sésamo, sulfitos, altramuces y moluscos.
+- `allergens(code primary key, name)`: la migración `20261204061000_reference_data` carga los 14 alérgenos de declaración obligatoria: gluten, crustáceos, huevo, pescado, maní, soya, leche, frutos de cáscara, apio, mostaza, sésamo, sulfitos, altramuces y moluscos.
 
 **Pedidos**
 - `cart_items(id, local_id, session_id, device_uid, dish_id, portion_id, removed_ingredient_ids uuid[] default '{}', extra_ids uuid[] default '{}', qty int check (between 1 and 20), unit_price_cents, notes? check (char_length ≤ 120), allergens text[] default '{}', allergy_note? check (≤ 120), reserved_until, created_at)`
