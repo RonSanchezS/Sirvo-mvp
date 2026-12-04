@@ -1,5 +1,6 @@
 "use client";
 
+import { Banknote, ReceiptText, Share2 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -8,6 +9,8 @@ import { getErrorMessage } from "@/lib/errors";
 import { formatBs } from "@/lib/money";
 import { callRpc } from "@/lib/rpc";
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
+
+import { CARD, ScreenHeader } from "./ui";
 
 /** "Tu cuenta" (F3.7): ítems válidos, saldo, QR de cobro, datos fiscales con consentimiento y comprobante por WhatsApp. */
 export function AccountView({ sessionId, localName, tableNumber, onClose }: {
@@ -47,64 +50,84 @@ export function AccountView({ sessionId, localName, tableNumber, onClose }: {
   const qrUrl = account?.qr_path
     ? createBrowserSupabaseClient().storage.from("local-assets").getPublicUrl(account.qr_path).data.publicUrl
     : null;
+  const input = "h-11 w-full rounded-lg border border-border bg-bg px-3 text-sm text-ink focus:bg-surface focus:outline-none focus-visible:ring-3 focus-visible:ring-ring/50";
+  const field = "flex flex-col gap-1 text-[11px] font-bold tracking-wide text-ink-muted";
 
+  // "Tu cuenta": sin diseño en Stitch; sigue las tarjetas de "Revisar Pedido" (F0.2: sin propina, sin tarjeta).
   return (
-    <div role="dialog" aria-modal="true" aria-label="Tu cuenta" className="fixed inset-0 z-20 overflow-y-auto bg-background p-6">
-      <div className="mx-auto flex max-w-md flex-col gap-4">
-        <h2 className="text-xl font-semibold text-ink">Tu cuenta</h2>
-        {error && <p role="alert">No pudimos cargar la cuenta. Intenta de nuevo.</p>}
-        {!account && !error && <p>Cargando…</p>}
+    <div role="dialog" aria-modal="true" aria-label="Tu cuenta" className="fixed inset-0 z-30 overflow-y-auto bg-bg">
+      <ScreenHeader title="Tu cuenta" tableNumber={tableNumber} onBack={onClose} backLabel="Cerrar" />
+      <div className="mx-auto flex max-w-md flex-col gap-3 px-4 pt-4 pb-8">
+        {error && <p role="alert" className={`${CARD} p-3 font-semibold text-ink`}>No pudimos cargar la cuenta. Intenta de nuevo.</p>}
+        {!account && !error && <p className="py-8 text-center text-ink-muted">Cargando…</p>}
         {account && (
           <>
-            <section aria-label="Detalle" className="flex flex-col gap-2 rounded-card border border-border bg-surface p-3">
-              {!account.items.length && <p>Aún no hay consumos.</p>}
-              <ul className="flex flex-col gap-1">
+            <section aria-label="Detalle" className={`${CARD} flex flex-col gap-3 p-4`}>
+              <h3 className="text-[15px] font-semibold text-ink">Detalle de cuenta</h3>
+              {!account.items.length && <p className="text-sm text-ink-muted">Aún no hay consumos.</p>}
+              <ul className="flex flex-col gap-1.5">
                 {account.items.map((i) => (
-                  <li key={i.id} className="flex justify-between gap-2">
+                  <li key={i.id} className="flex justify-between gap-2 text-sm text-ink">
                     <span>{i.dish_name} · {i.portion_name}</span>
-                    <span>{formatBs(i.unit_price_cents)}</span>
+                    <span className="shrink-0 font-semibold">{formatBs(i.unit_price_cents)}</span>
                   </li>
                 ))}
               </ul>
-              <p className="flex justify-between font-semibold"><span>Total</span><span>{formatBs(account.total_cents)}</span></p>
-              <p className="flex justify-between"><span>Pagado</span><span>{formatBs(account.paid_cents)}</span></p>
-              <p className="flex justify-between font-semibold"><span>Saldo</span><span>{formatBs(account.balance_cents)}</span></p>
+              <div className="flex flex-col gap-1 border-t border-border pt-3 text-sm text-ink-muted">
+                <p className="flex justify-between"><span>Total</span><span className="font-semibold text-ink">{formatBs(account.total_cents)}</span></p>
+                <p className="flex justify-between"><span>Pagado</span><span>{formatBs(account.paid_cents)}</span></p>
+              </div>
+              <p className="flex items-baseline justify-between">
+                <span className="text-lg font-semibold text-ink">Saldo</span>
+                <span className="text-2xl font-bold tracking-tight text-brand">{formatBs(account.balance_cents)}</span>
+              </p>
             </section>
 
-            <section aria-label="Cómo pagar" className="flex flex-col gap-2">
-              <h3 className="font-medium text-ink">Cómo pagar</h3>
+            <section aria-label="Cómo pagar" className={`${CARD} flex flex-col items-center gap-3 p-4 text-center`}>
+              <h3 className="self-start text-[15px] font-semibold text-ink">Cómo pagar</h3>
               {qrUrl && (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={qrUrl} alt="QR de cobro del local" className="mx-auto h-48 w-48 object-contain" />
+                <img src={qrUrl} alt="QR de cobro del local" className="h-48 w-48 rounded-lg border border-border object-contain" />
               )}
-              <p>Muestra el comprobante a tu mesero.</p>
+              <p className="flex items-center gap-2 text-sm text-ink-muted">
+                <Banknote aria-hidden="true" className="size-5 shrink-0" />Muestra el comprobante a tu mesero.
+              </p>
             </section>
 
-            <form onSubmit={(e) => void save(e)} className="flex flex-col gap-2" aria-label="Datos fiscales">
-              <h3 className="font-medium text-ink">Datos fiscales</h3>
-              <label className="flex flex-col gap-1">NIT / CI
-                <input required value={nit} onChange={(e) => setNit(e.target.value)} className="rounded-card border border-border p-2" />
+            <form onSubmit={(e) => void save(e)} className={`${CARD} flex flex-col gap-3 p-4`} aria-label="Datos fiscales">
+              <div className="flex items-center gap-2">
+                <ReceiptText aria-hidden="true" className="size-5 shrink-0 text-ink-muted" />
+                <div className="flex flex-col">
+                  <h3 className="text-[15px] font-semibold text-ink">Datos fiscales</h3>
+                  <p className="text-[13px] text-ink-muted">Se enviará a caja para tu factura</p>
+                </div>
+              </div>
+              <label className={field}>NIT / CI
+                <input required value={nit} onChange={(e) => setNit(e.target.value)} className={input} />
               </label>
-              <label className="flex flex-col gap-1">Razón social
-                <input required value={name} onChange={(e) => setName(e.target.value)} className="rounded-card border border-border p-2" />
+              <label className={field}>Razón social
+                <input required value={name} onChange={(e) => setName(e.target.value)} className={input} />
               </label>
-              <label className="flex flex-col gap-1">Celular (opcional)
-                <input type="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} className="rounded-card border border-border p-2" />
+              <label className={field}>Celular (opcional)
+                <input type="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} className={input} />
               </label>
-              <label className="flex items-start gap-2">
-                <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-1" />
+              <label className="flex min-h-11 cursor-pointer items-start gap-2 text-[13px] text-ink">
+                <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 size-5 shrink-0 accent-brand-strong" />
                 <span>Acepto que el local guarde mi celular para enviarme el comprobante.</span>
               </label>
-              <Button type="submit" disabled={busy}>Guardar datos</Button>
-              {msg && <p role="status">{msg}</p>}
+              <Button type="submit" variant="outline" disabled={busy}
+                className="h-12 rounded-xl border-2 border-brand-strong bg-transparent text-[15px] font-bold text-brand-strong hover:bg-brand/10 hover:text-brand-strong">
+                Guardar datos
+              </Button>
+              {msg && <p role="status" className="text-sm font-semibold text-ink">{msg}</p>}
             </form>
 
-            <Button size="lg" onClick={() => window.open(whatsappUrl(buildShareText(localName, tableNumber, account)), "_blank", "noopener")}>
-              Compartir por WhatsApp
+            <Button className="h-[52px] w-full gap-2 rounded-xl text-[15px] font-bold"
+              onClick={() => window.open(whatsappUrl(buildShareText(localName, tableNumber, account)), "_blank", "noopener")}>
+              <Share2 aria-hidden="true" className="size-5" />Compartir por WhatsApp
             </Button>
           </>
         )}
-        <Button size="lg" variant="outline" onClick={onClose}>Cerrar</Button>
       </div>
     </div>
   );

@@ -20,7 +20,7 @@ export default function MesaLayout({ children }: { children: ReactNode }) {
 
   if (state === "error") {
     return (
-      <p role="alert" className="p-6">
+      <p role="alert" className="p-6 text-center font-semibold text-ink">
         No pudimos iniciar tu sesión. Recarga la página.
       </p>
     );
