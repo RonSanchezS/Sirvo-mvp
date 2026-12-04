@@ -7,9 +7,13 @@ import {
   availabilityMap, type Availability, type Extra, fromPriceCents, lineTotalCents, MAX_QTY, MAX_TEXT,
   type Portion, selectionError,
 } from "@/lib/menu";
+import { type CartItem } from "@/lib/cart";
+import { getErrorMessage } from "@/lib/errors";
 import { formatBs } from "@/lib/money";
 import { callRpc } from "@/lib/rpc";
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
+
+import { Cart } from "./cart";
 
 type Category = { id: string; name: string };
 type Dish = {
@@ -29,11 +33,21 @@ export function Menu({ localId, sessionId, canOrder }: { localId: string; sessio
   const [tab, setTab] = useState<string | null>(null);
   const [open, setOpen] = useState<Dish | null>(null);
   const [notice, setNotice] = useState("");
+  const [cart, setCart] = useState<CartItem[]>([]);
+  const [showCart, setShowCart] = useState(false);
 
   const refreshAvailability = useCallback(async () => {
     const res = await callRpc<Availability[]>("menu_availability", { p_local: localId });
     if (res.ok) setAvail(availabilityMap(res.data ?? []));
   }, [localId]);
+
+  // RLS limita cart_items al dispositivo del comensal.
+  const refreshCart = useCallback(async () => {
+    const { data: rows } = await createBrowserSupabaseClient().from("cart_items")
+      .select("id, dish_id, portion_id, qty, unit_price_cents, reserved_until").eq("session_id", sessionId).order("created_at");
+    setCart((rows ?? []) as CartItem[]);
+    await refreshAvailability();
+  }, [sessionId, refreshAvailability]);
 
   useEffect(() => {
     const client = createBrowserSupabaseClient();
@@ -50,7 +64,7 @@ export function Menu({ localId, sessionId, canOrder }: { localId: string; sessio
       const categories = (c.data ?? []) as Category[];
       setData({ categories, dishes: (d.data ?? []) as unknown as Dish[], allergens: (a.data ?? []) as Allergen[] });
       setTab(categories[0]?.id ?? null);
-      await refreshAvailability();
+      await refreshCart();
     })().catch(() => setError(true));
 
     // Los cambios de pedidos de la mesa avisan por el tópico de la sesión; el intervalo cubre el resto
@@ -64,7 +78,7 @@ export function Menu({ localId, sessionId, canOrder }: { localId: string; sessio
       clearInterval(timer);
       void client.removeChannel(channel);
     };
-  }, [localId, sessionId, refreshAvailability]);
+  }, [localId, sessionId, refreshAvailability, refreshCart]);
 
   if (error) return <p role="alert">No pudimos cargar el menú. Recarga la página.</p>;
   if (!data) return <p>Cargando menú…</p>;
@@ -77,6 +91,7 @@ export function Menu({ localId, sessionId, canOrder }: { localId: string; sessio
   return (
     <section className="flex flex-col gap-3" aria-label="Menú">
       <h1 className="text-2xl font-semibold text-ink">Menú</h1>
+      <Button variant="outline" onClick={() => setShowCart(true)}>Ver carrito ({cart.reduce((n, i) => n + i.qty, 0)})</Button>
       <div role="tablist" aria-label="Categorías" className="sticky top-0 z-10 -mx-6 flex gap-2 overflow-x-auto bg-background px-6 py-2">
         {data.categories.map((c) => (
           <button
@@ -112,17 +127,23 @@ export function Menu({ localId, sessionId, canOrder }: { localId: string; sessio
       </ul>
       {open && (
         <Detail
-          dish={open} allergens={data.allergens} remaining={avail.get(open.id)?.remaining ?? null} canOrder={canOrder}
+          dish={open} sessionId={sessionId} allergens={data.allergens} remaining={avail.get(open.id)?.remaining ?? null} canOrder={canOrder}
           onClose={() => setOpen(null)}
-          onAdd={(msg) => { setOpen(null); setNotice(msg); }}
+          onAdd={(msg) => { setOpen(null); setNotice(msg); void refreshCart(); }}
+        />
+      )}
+      {showCart && (
+        <Cart
+          items={cart} sessionId={sessionId} names={new Map(data.dishes.map((d) => [d.id, d.name]))}
+          onChange={refreshCart} onClose={() => setShowCart(false)}
         />
       )}
     </section>
   );
 }
 
-function Detail({ dish, allergens, remaining, canOrder, onClose, onAdd }: {
-  dish: Dish; allergens: Allergen[]; remaining: number | null; canOrder: boolean; onClose: () => void; onAdd: (msg: string) => void;
+function Detail({ dish, sessionId, allergens, remaining, canOrder, onClose, onAdd }: {
+  dish: Dish; sessionId: string; allergens: Allergen[]; remaining: number | null; canOrder: boolean; onClose: () => void; onAdd: (msg: string) => void;
 }) {
   const portions = [...dish.dish_portions].sort((a, b) => a.position - b.position);
   const [portionId, setPortionId] = useState<string | null>(portions.length === 1 ? portions[0].id : null);
@@ -133,6 +154,7 @@ function Detail({ dish, allergens, remaining, canOrder, onClose, onAdd }: {
   const [notes, setNotes] = useState("");
   const [qty, setQty] = useState(1);
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
   const toggle = (list: string[], set: (v: string[]) => void, id: string) =>
     set(list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
@@ -140,11 +162,18 @@ function Detail({ dish, allergens, remaining, canOrder, onClose, onAdd }: {
   const total = portion ? lineTotalCents(portion, dish.dish_extras.filter((e) => extraIds.includes(e.id)), qty) : null;
   const own = new Set(dish.dish_allergens.map((x) => x.allergen_code));
 
-  function submit() {
+  async function submit() {
     const err = selectionError({ portionId, allergyNote, notes, qty }, remaining);
     setError(err ?? "");
-    // F3.3 persiste el carrito; aquí solo se valida y se confirma la selección.
-    if (!err) onAdd(`${qty} × ${dish.name} listo para el carrito.`);
+    if (err) return;
+    setBusy(true);
+    const res = await callRpc("add_to_cart", {
+      p_session: sessionId, p_dish: dish.id, p_portion: portionId, p_removed: removed, p_extras: extraIds, p_qty: qty,
+      p_notes: notes || null, p_allergens: codes, p_allergy_note: allergyNote || null,
+    });
+    setBusy(false);
+    if (!res.ok) return setError(getErrorMessage(res.code));
+    onAdd(`${qty} × ${dish.name} agregado al carrito.`);
   }
 
   return (
@@ -223,7 +252,7 @@ function Detail({ dish, allergens, remaining, canOrder, onClose, onAdd }: {
 
         {error && <p role="alert" className="font-semibold">{error}</p>}
         {!canOrder && <p role="status">El local no está recibiendo pedidos</p>}
-        <Button size="lg" disabled={!canOrder} onClick={submit}>
+        <Button size="lg" disabled={!canOrder || busy} onClick={() => void submit()}>
           Agregar{total !== null ? ` · ${formatBs(total)}` : ""}
         </Button>
         <Button size="lg" variant="outline" onClick={onClose}>Cerrar</Button>
