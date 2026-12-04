@@ -51,6 +51,7 @@ test("alta, contraseña temporal y primer ingreso del dueño", async ({ page, br
   await ownerPage.getByLabel("Confirma la contraseña").fill(newPassword);
   await ownerPage.getByRole("button", { name: "Guardar contraseña" }).click();
   await expect(ownerPage).toHaveURL(/\/admin$/);
+  await expect(ownerPage.getByRole("heading", { name: "Panel" })).toBeVisible();
   const verifier = createClient(url, publicKey, { auth: { persistSession: false } });
   expect((await verifier.auth.signInWithPassword({ email: ownerEmail, password: temporary! })).error).not.toBeNull();
   expect((await verifier.auth.signInWithPassword({ email: ownerEmail, password: newPassword })).error).toBeNull();

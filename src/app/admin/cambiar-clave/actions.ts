@@ -6,7 +6,7 @@ import { z } from "zod";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
-export type PasswordState = { error: string | null };
+export type PasswordState = { error: string | null; done?: boolean };
 export async function changePassword(_previous: PasswordState, data: FormData): Promise<PasswordState> {
   const parsed = z.object({ password: z.string().min(12).max(128), confirm: z.string() })
     .refine((v) => v.password === v.confirm).safeParse(Object.fromEntries(data));
@@ -20,7 +20,8 @@ export async function changePassword(_previous: PasswordState, data: FormData): 
     .select("id, must_change_password, staff_roles!inner(role)")
     .eq("auth_user_id", id).eq("active", true).eq("login_kind", "email")
     .eq("staff_roles.role", "dueno").maybeSingle();
-  if (lookupError || !owner || !owner.must_change_password) return { error: "No se puede cambiar la contraseña desde esta página." };
+  if (lookupError || !owner) return { error: "No se puede cambiar la contraseña desde esta página." };
+  if (!owner.must_change_password) return { error: null, done: true }; // reenvío tras un cambio ya hecho
   const { error: updateError } = await client.auth.updateUser({ password: parsed.data.password });
   if (updateError) return { error: "No se pudo cambiar la contraseña. Intenta de nuevo." };
   const { error: metadataError } = await admin.auth.admin.updateUserById(id, { user_metadata: { must_change_password: false } });
@@ -28,5 +29,5 @@ export async function changePassword(_previous: PasswordState, data: FormData): 
   const { error: flagError } = await admin.from("staff").update({ must_change_password: false }).eq("id", owner.id);
   if (flagError) return { error: "La contraseña cambió, pero falta completar el proceso. Inténtalo de nuevo." };
   revalidatePath("/admin", "layout");
-  redirect("/admin");
+  return { error: null, done: true };
 }
