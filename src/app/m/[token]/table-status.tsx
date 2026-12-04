@@ -1,15 +1,22 @@
 "use client";
 
+import { Banknote, CircleCheck, CirclePlus, Clock, Hourglass, ReceiptText, WifiOff } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
+import { ITEM_STATES } from "@/components/state-badge";
 import { Button } from "@/components/ui/button";
 import {
   groupByOrder, itemStatusLabel, type StatusItem, type StatusOrder, TABLE_CLOSED_MSG,
 } from "@/lib/table-status";
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
 
+import { CallWaiter } from "./call-waiter";
+import { CARD, ScreenHeader } from "./ui";
+
 /** "Pedido de la mesa": ítems de la sesión por pedido, con estado textual y en vivo (F3.5). */
-export function TableStatus({ sessionId, onClose }: { sessionId: string; onClose: () => void }) {
+export function TableStatus({ sessionId, tableNumber, onClose, onAccount }: {
+  sessionId: string; tableNumber: number; onClose: () => void; onAccount: () => void;
+}) {
   const [orders, setOrders] = useState<StatusOrder[]>([]);
   const [items, setItems] = useState<StatusItem[]>([]);
   const [closed, setClosed] = useState(false);
@@ -44,30 +51,79 @@ export function TableStatus({ sessionId, onClose }: { sessionId: string; onClose
   }, [sessionId, refetch]);
 
   const groups = groupByOrder(orders, items);
+  // Stitch "Estado del Pedido – Mesa 5": una tarjeta por pedido con el estado de cada ítem (texto + icono, nunca solo color).
   return (
-    <div role="dialog" aria-modal="true" aria-label="Pedido de la mesa" className="fixed inset-0 z-20 overflow-y-auto bg-background p-6">
-      <div className="mx-auto flex max-w-md flex-col gap-4">
-        <h2 className="text-xl font-semibold text-ink">Pedido de la mesa</h2>
-        {closed && <p role="status" className="rounded-card border border-border bg-surface p-3 font-semibold">{TABLE_CLOSED_MSG}</p>}
-        {error && <p role="alert">No pudimos actualizar el estado. Reintentando al reconectar.</p>}
-        {!groups.length && !error && <p>Aún no hay pedidos en la mesa.</p>}
+    <div role="dialog" aria-modal="true" aria-label="Pedido de la mesa" className="fixed inset-0 z-20 overflow-y-auto bg-bg">
+      <ScreenHeader title="Pedido de la mesa" tableNumber={tableNumber} onBack={onClose} />
+      <div className="mx-auto flex max-w-md flex-col gap-4 px-4 pt-4 pb-8">
+        {closed && (
+          <p role="status" className={`${CARD} flex items-center gap-2 p-4 text-lg font-semibold text-ink`}>
+            <CircleCheck aria-hidden="true" className="size-6 shrink-0 text-brand-strong" />{TABLE_CLOSED_MSG}
+          </p>
+        )}
+        {error && (
+          <p role="alert" className={`${CARD} flex items-center gap-2 p-3 text-sm font-semibold text-ink`}>
+            <WifiOff aria-hidden="true" className="size-5 shrink-0 text-brand-strong" />No pudimos actualizar el estado. Reintentando al reconectar.
+          </p>
+        )}
+        {!groups.length && !error && <p className="py-8 text-center text-ink-muted">Aún no hay pedidos en la mesa.</p>}
         {groups.map(({ order, items: its }, n) => (
-          <section key={order.id} aria-label={`Pedido ${n + 1}`} className="flex flex-col gap-2 rounded-card border border-border bg-surface p-3">
-            <h3 className="font-medium text-ink">
-              Pedido {n + 1} · {new Date(order.created_at).toLocaleTimeString("es-BO", { hour: "2-digit", minute: "2-digit" })}
-            </h3>
-            {order.status === "pending_confirmation" && <p className="text-sm">Esperando confirmación del mesero</p>}
-            <ul className="flex flex-col gap-1">
-              {its.map((i) => (
-                <li key={i.id} className="flex justify-between gap-2">
-                  <span>{i.dish_name} · {i.portion_name}</span>
-                  <span className="font-medium">{itemStatusLabel(i)}</span>
-                </li>
-              ))}
+          <section key={order.id} aria-label={`Pedido ${n + 1}`} className={`${CARD} flex flex-col gap-3 p-4`}>
+            <div className="flex items-start justify-between gap-2">
+              <h3 className="text-2xl font-bold tracking-tight text-brand">Pedido {n + 1}</h3>
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold tracking-wide text-ink-muted">
+                <Clock aria-hidden="true" className="size-3.5" />
+                {new Date(order.created_at).toLocaleTimeString("es-BO", { hour: "2-digit", minute: "2-digit" })}
+              </span>
+            </div>
+            {order.status === "pending_confirmation" && (
+              <p className="flex items-center gap-2 rounded-lg bg-bg p-2 text-sm font-semibold text-ink">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-surface">
+                  <Hourglass aria-hidden="true" className="size-[18px] text-brand-strong" />
+                </span>
+                Esperando confirmación del mesero
+              </p>
+            )}
+            <ul className="flex flex-col">
+              {its.map((i) => {
+                const Icon = ITEM_STATES[i.state].icon;
+                const done = i.state === "anulado" || i.state === "rechazado";
+                return (
+                  <li key={i.id} className="flex items-start justify-between gap-3 border-t border-border py-2.5 first:border-t-0">
+                    <span className={`min-w-0 text-[15px] font-semibold ${done ? "text-ink-muted line-through" : "text-ink"}`}>
+                      {i.dish_name} · {i.portion_name}
+                    </span>
+                    <span className="inline-flex shrink-0 items-center gap-1 text-right text-[13px] font-semibold text-ink">
+                      <Icon aria-hidden="true" className={`size-4 ${i.state === "listo" ? "text-brand-strong" : ""}`} />
+                      {itemStatusLabel(i)}
+                    </span>
+                  </li>
+                );
+              })}
             </ul>
           </section>
         ))}
-        <Button size="lg" variant="outline" onClick={onClose}>Cerrar</Button>
+
+        <div className="flex items-center gap-3 rounded-card border border-border bg-surface p-3">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-bg text-ink-muted">
+            <Banknote aria-hidden="true" className="size-[19px]" />
+          </span>
+          <span className="flex flex-col">
+            <span className="text-[13px] font-semibold text-ink">Pagas al finalizar</span>
+            <span className="text-[13px] text-ink-muted">En efectivo o con QR al momento de retirarte.</span>
+          </span>
+        </div>
+
+        <div className="flex flex-col gap-2 pt-1">
+          <Button className="h-[52px] w-full gap-2 rounded-xl text-[15px] font-bold" onClick={onClose}>
+            <CirclePlus aria-hidden="true" className="size-5" />Agregar más platos
+          </Button>
+          <Button variant="outline" onClick={onAccount}
+            className="h-[52px] w-full gap-2 rounded-xl border-2 border-brand-strong bg-transparent text-[15px] font-bold text-brand-strong hover:bg-brand/10 hover:text-brand-strong">
+            <ReceiptText aria-hidden="true" className="size-5" />Pedir la cuenta
+          </Button>
+          <CallWaiter sessionId={sessionId} className="w-full text-sm text-ink-muted hover:text-ink" />
+        </div>
       </div>
     </div>
   );

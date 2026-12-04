@@ -1,14 +1,15 @@
 "use client";
 
+import { Bell, BellRing } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { Button } from "@/components/ui/button";
 import { callButtonLabel } from "@/lib/call-waiter";
 import { callRpc } from "@/lib/rpc";
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
+import { cn } from "cn";
 
 /** "Llamar al mesero" (F3.6): el RPC es idempotente; el estado abierto se lee al cargar para sobrevivir a un refresh. */
-export function CallWaiter({ sessionId }: { sessionId: string }) {
+export function CallWaiter({ sessionId, className }: { sessionId: string; className?: string }) {
   const [called, setCalled] = useState(false);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -35,12 +36,17 @@ export function CallWaiter({ sessionId }: { sessionId: string }) {
     else setError(true);
   }
 
+  const Icon = called ? BellRing : Bell;
   return (
     <>
-      <Button variant="outline" disabled={!ready || busy || called} onClick={() => void call()}>
+      <button
+        type="button" disabled={!ready || busy || called} onClick={() => void call()}
+        className={cn("inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 text-[13px] font-semibold disabled:cursor-not-allowed", className)}
+      >
+        <Icon aria-hidden="true" className="size-[18px]" />
         {callButtonLabel(called)}
-      </Button>
-      {error && <p role="alert">No pudimos avisar al mesero. Intenta de nuevo.</p>}
+      </button>
+      {error && <p role="alert" className="text-sm font-semibold text-brand-strong">No pudimos avisar al mesero. Intenta de nuevo.</p>}
     </>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { Ban, Banknote, CircleCheck, Clock, Minus, Plus, Trash2, UtensilsCrossed } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -11,11 +12,13 @@ import { getErrorMessage } from "@/lib/errors";
 import { formatBs } from "@/lib/money";
 import { callRpc } from "@/lib/rpc";
 
+import { CARD, ScreenHeader } from "./ui";
+
 const RETRY_MSG = "No pudimos enviar el pedido. Toca Reintentar.";
 
 /** Carrito del comensal: cantidades, quitar, total congelado y aviso de vencimiento (RN-03, CA-03). */
-export function Cart({ items, sessionId, names, onChange, onClose }: {
-  items: CartItem[]; sessionId: string; names: Map<string, string>; onChange: () => Promise<void> | void; onClose: () => void;
+export function Cart({ items, sessionId, tableNumber, names, onChange, onClose }: {
+  items: CartItem[]; sessionId: string; tableNumber: number; names: Map<string, string>; onChange: () => Promise<void> | void; onClose: () => void;
 }) {
   const [now, setNow] = useState(() => Date.now());
   const [soldOut, setSoldOut] = useState<Set<string>>(new Set());
@@ -68,46 +71,103 @@ export function Cart({ items, sessionId, names, onChange, onClose }: {
   const expired = items.some((i) => isExpired(i, now));
   const left = msUntilExpiry(items, now);
 
+  // Stitch "Revisar Pedido – Mesa 5" con F0.2: un solo total, sin propina ni tarjeta.
   return (
-    <div role="dialog" aria-modal="true" aria-label="Carrito" className="fixed inset-0 z-20 overflow-y-auto bg-background p-6">
-      <div className="mx-auto flex max-w-md flex-col gap-4">
-        <h2 className="text-xl font-semibold text-ink">Tu carrito</h2>
-        {sent && <p role="status" className="font-semibold">{sent}</p>}
-        {!items.length && !sent && <p>Tu carrito está vacío.</p>}
-        {expired ? (
-          <div role="alert" className="flex flex-col gap-2 rounded-card border border-border bg-surface p-3">
-            <p className="font-semibold">Tu reserva venció. Confirma la disponibilidad</p>
-            <Button disabled={busy} onClick={() => void run("refresh_cart", { p_session: sessionId })}>Confirmar disponibilidad</Button>
-          </div>
-        ) : (
-          left !== null && <p role="timer" aria-live="off">Reserva vigente: {formatCountdown(left)}</p>
+    <div role="dialog" aria-modal="true" aria-label="Carrito" className="fixed inset-0 z-20 overflow-y-auto bg-bg">
+      <ScreenHeader title="Tu pedido" tableNumber={tableNumber} onBack={onClose} />
+      <div className="mx-auto flex max-w-md flex-col gap-3 px-4 pt-4 pb-32">
+        <div className="flex items-center justify-between gap-2">
+          <button type="button" onClick={onClose}
+            className="-ml-1 inline-flex min-h-11 items-center gap-1 px-1 text-[13px] font-semibold text-brand-strong">
+            <Plus aria-hidden="true" className="size-[18px]" />Agregar más
+          </button>
+          {!expired && left !== null && (
+            <p role="timer" aria-live="off" className="inline-flex items-center gap-1 text-[13px] text-ink-muted">
+              <Clock aria-hidden="true" className="size-4" />Reserva vigente: {formatCountdown(left)}
+            </p>
+          )}
+        </div>
+
+        {sent && (
+          <p role="status" className={`${CARD} flex items-center gap-2 p-4 text-lg font-semibold text-ink`}>
+            <CircleCheck aria-hidden="true" className="size-6 shrink-0 text-brand-strong" />{sent}
+          </p>
         )}
-        <ul className="flex flex-col gap-3">
+        {!items.length && !sent && <p className="py-8 text-center text-ink-muted">Tu carrito está vacío.</p>}
+        {expired && (
+          <div role="alert" className={`${CARD} flex flex-col gap-3 p-4`}>
+            <p className="flex items-center gap-2 font-semibold text-ink">
+              <Clock aria-hidden="true" className="size-5 shrink-0 text-brand-strong" />Tu reserva venció. Confirma la disponibilidad
+            </p>
+            <Button className="h-12 rounded-xl text-[15px] font-bold" disabled={busy} onClick={() => void run("refresh_cart", { p_session: sessionId })}>
+              Confirmar disponibilidad
+            </Button>
+          </div>
+        )}
+
+        <ul className="flex flex-col gap-2">
           {items.map((i) => {
             const out = soldOut.has(i.id);
             const locked = busy || out || isExpired(i, now);
+            const name = names.get(i.dish_id) ?? "Plato";
             return (
-              <li key={i.id} data-testid={`carrito-${names.get(i.dish_id) ?? i.dish_id}`} className="flex flex-col gap-2 rounded-card border border-border bg-surface p-3">
-                <p className="font-medium text-ink">{names.get(i.dish_id) ?? "Plato"} · {formatBs(i.unit_price_cents * i.qty)}</p>
-                {out && <p className="text-sm font-semibold">Agotado: quítalo para continuar.</p>}
-                <div className="flex items-center gap-3">
-                  <Button type="button" variant="outline" aria-label="Menos" disabled={locked || i.qty <= 1}
-                    onClick={() => void run("update_cart_item", { p_item: i.id, p_qty: i.qty - 1 })}>−</Button>
-                  <span aria-label="Cantidad">{i.qty}</span>
-                  <Button type="button" variant="outline" aria-label="Más" disabled={locked || i.qty >= 20}
-                    onClick={() => void run("update_cart_item", { p_item: i.id, p_qty: i.qty + 1 })}>+</Button>
-                  <Button type="button" variant="outline" disabled={busy} onClick={() => void run("remove_cart_item", { p_item: i.id })}>Quitar</Button>
+              <li key={i.id} data-testid={`carrito-${names.get(i.dish_id) ?? i.dish_id}`} className={`${CARD} flex flex-col gap-2 p-4`}>
+                <p className="text-lg font-semibold text-ink">{name}</p>
+                {out && (
+                  <p className="inline-flex items-center gap-1 text-sm font-semibold text-brand-strong">
+                    <Ban aria-hidden="true" className="size-4" />Agotado: quítalo para continuar.
+                  </p>
+                )}
+                <div className="mt-1 flex items-center justify-between">
+                  <div className="flex items-center gap-1 rounded-lg bg-bg p-1">
+                    <button type="button" aria-label="Menos" disabled={locked || i.qty <= 1}
+                      onClick={() => void run("update_cart_item", { p_item: i.id, p_qty: i.qty - 1 })}
+                      className="flex size-11 items-center justify-center rounded-md bg-surface text-ink disabled:opacity-40">
+                      <Minus aria-hidden="true" className="size-[18px]" />
+                    </button>
+                    <span aria-label="Cantidad" className="px-2 text-[13px] font-semibold text-ink">{i.qty}</span>
+                    <button type="button" aria-label="Más" disabled={locked || i.qty >= 20}
+                      onClick={() => void run("update_cart_item", { p_item: i.id, p_qty: i.qty + 1 })}
+                      className="flex size-11 items-center justify-center rounded-md bg-surface text-ink disabled:opacity-40">
+                      <Plus aria-hidden="true" className="size-[18px]" />
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-lg font-bold tracking-tight text-ink">{formatBs(i.unit_price_cents * i.qty)}</span>
+                    <button type="button" aria-label={`Quitar ${name}`} disabled={busy}
+                      onClick={() => void run("remove_cart_item", { p_item: i.id })}
+                      className="flex size-11 items-center justify-center rounded-full text-ink-muted hover:bg-bg hover:text-brand-strong disabled:opacity-40">
+                      <Trash2 aria-hidden="true" className="size-5" />
+                    </button>
+                  </div>
                 </div>
               </li>
             );
           })}
         </ul>
-        {error && <p role="alert" className="font-semibold">{error}</p>}
-        <p className="text-lg font-semibold text-ink">Total: {formatBs(cartTotalCents(items, soldOut))}</p>
-        <Button size="lg" disabled={busy || !items.length || expired || items.some((i) => soldOut.has(i.id))} onClick={() => void submit()}>
-          {error === RETRY_MSG ? "Reintentar" : "Enviar pedido"}
-        </Button>
-        <Button size="lg" variant="outline" onClick={onClose}>Cerrar</Button>
+
+        {error && <p role="alert" className="font-semibold text-brand-strong">{error}</p>}
+
+        {items.length > 0 && (
+          <div className={`${CARD} flex items-baseline justify-between p-4`}>
+            <span className="text-lg font-semibold text-ink">Total</span>
+            <span className="text-2xl font-bold tracking-tight text-brand">{formatBs(cartTotalCents(items, soldOut))}</span>
+          </div>
+        )}
+
+        <p className="flex items-center gap-2 rounded-card bg-surface p-4 text-[13px] text-ink-muted">
+          <Banknote aria-hidden="true" className="size-5 shrink-0" />Pagas al final, en efectivo o con QR.
+        </p>
+      </div>
+
+      <div className="fixed inset-x-0 bottom-0 border-t border-border bg-surface px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <div className="mx-auto max-w-md">
+          <Button className="h-[52px] w-full gap-2 rounded-xl text-lg font-semibold"
+            disabled={busy || !items.length || expired || items.some((i) => soldOut.has(i.id))} onClick={() => void submit()}>
+            <UtensilsCrossed aria-hidden="true" className="size-[22px]" />
+            {error === RETRY_MSG ? "Reintentar" : "Enviar pedido"}
+          </Button>
+        </div>
       </div>
     </div>
   );
