@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowRight, Check, Lock, ShieldCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 
@@ -39,21 +40,46 @@ export default function CambiarPinPage() {
     }
   }
 
+  const label = "text-[13px] font-semibold text-ink";
+  const field = "h-14 rounded-xl bg-bg text-center text-xl font-bold tracking-[0.5em]";
+
   return (
-    <main className="mx-auto w-full max-w-sm p-6">
-      <h1 className="text-2xl font-semibold text-ink">Cambia tu PIN</h1>
-      <p className="mt-2 text-sm text-ink-muted">Elige un PIN de 4 a 6 dígitos que no sea repetido ni secuencial.</p>
-      <form onSubmit={onSubmit} className="mt-6 grid gap-4">
-        <div className="grid gap-2">
-          <Label htmlFor="currentPin">PIN actual</Label>
-          <Input id="currentPin" name="currentPin" type="password" required inputMode="numeric" pattern="\d{4,6}" maxLength={6} autoComplete="current-password" className="min-h-12" />
+    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 pt-6 pb-6">
+      <span className="self-center rounded-full border border-border bg-surface px-3 py-1 text-[11px] font-bold tracking-wider text-ink-muted uppercase">
+        Primer acceso · Seguridad
+      </span>
+      <div className="pt-6 pb-4">
+        <span className="mb-2 inline-flex size-12 items-center justify-center rounded-xl bg-brand/10 text-brand-strong">
+          <ShieldCheck aria-hidden="true" className="size-7" />
+        </span>
+        <h1 className="text-2xl font-bold tracking-tight text-ink">Cambia tu PIN</h1>
+        <p className="mt-1.5 text-sm text-ink-muted">Por seguridad, define un PIN personal antes de empezar tu turno.</p>
+      </div>
+      <form onSubmit={onSubmit} className="flex flex-1 flex-col">
+        <div className="flex flex-col gap-4">
+          <div className="grid gap-2 rounded-xl border border-border bg-surface p-4">
+            <Label htmlFor="currentPin" className={label}>PIN actual</Label>
+            <Input id="currentPin" name="currentPin" type="password" required inputMode="numeric" pattern="\d{4,6}" maxLength={6} autoComplete="current-password" placeholder="••••" className={field} />
+          </div>
+          <div className="grid gap-2 rounded-xl border border-border bg-surface p-4">
+            <Label htmlFor="newPin" className={label}>PIN nuevo <span className="text-[11px] font-bold text-brand-strong">(4 a 6 dígitos)</span></Label>
+            <Input id="newPin" name="newPin" type="password" required inputMode="numeric" pattern="\d{4,6}" maxLength={6} autoComplete="new-password" placeholder="••••" className={field} />
+          </div>
+          <ul className="grid gap-2.5 rounded-xl border border-border bg-surface p-4 text-[13px] text-ink">
+            <li className="flex items-center gap-2"><Check aria-hidden="true" className="size-4 shrink-0 text-ink-muted" />De 4 a 6 dígitos numéricos</li>
+            <li className="flex items-center gap-2"><Check aria-hidden="true" className="size-4 shrink-0 text-ink-muted" />Ni repetido ni secuencial (evita 1234, 0000 o 4321)</li>
+          </ul>
+          {error && <p role="alert" className="text-sm font-semibold text-brand-strong">{error}</p>}
         </div>
-        <div className="grid gap-2">
-          <Label htmlFor="newPin">PIN nuevo</Label>
-          <Input id="newPin" name="newPin" type="password" required inputMode="numeric" pattern="\d{4,6}" maxLength={6} autoComplete="new-password" className="min-h-12" />
+        <div className="mt-auto flex flex-col gap-2 pt-6">
+          <Button type="submit" disabled={pending} className="h-13 w-full gap-2 rounded-xl text-[15px] font-semibold">
+            Guardar PIN <ArrowRight aria-hidden="true" className="size-5" />
+          </Button>
+          <p className="py-2 text-center text-[13px] text-ink-muted">¿Problemas con tu PIN? Pídele ayuda al encargado del local.</p>
+          <p className="flex items-center justify-center gap-1.5 text-[11px] text-ink-muted">
+            <Lock aria-hidden="true" className="size-3.5" /> Tu PIN es personal: no lo compartas.
+          </p>
         </div>
-        {error && <p role="alert" className="text-sm text-brand-strong">{error}</p>}
-        <Button type="submit" disabled={pending} className="min-h-12">Guardar PIN</Button>
       </form>
     </main>
   );

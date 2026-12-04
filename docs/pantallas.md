@@ -32,8 +32,8 @@ Estados:
 
 | Pantalla | ID de Stitch | Implementa | Estado |
 | --- | --- | --- | --- |
-| Iniciar Sesión Mesero – La Casona Gourmet | `bf3b1075d0cd42408ffd9365913a87f3` | `src/app/ingresar/page.tsx` | Ruta sin pase visual |
-| Cambiar PIN – Primer Ingreso Mesero | `0991f56b8c8c49068536c89163ff1727` | `src/app/ingresar/cambiar-pin/page.tsx` | Ruta sin pase visual |
+| Iniciar Sesión Mesero – La Casona Gourmet | `bf3b1075d0cd42408ffd9365913a87f3` | `src/app/ingresar/page.tsx` | Implementada |
+| Cambiar PIN – Primer Ingreso Mesero | `0991f56b8c8c49068536c89163ff1727` | `src/app/ingresar/cambiar-pin/page.tsx` | Implementada |
 | App Mesero – Gestión de Mesas y Pedidos | `ed4fb80fccaf45ac97a6ec8950fad836` | `src/app/mesero/page.tsx` | Pendiente (F5) |
 | Mesas – App Camarero | `2dc210a0d10e42a6b4b1bad4bb0f05f9`, `18377857989215443727`, `10258936688891664562` | `src/app/mesero/page.tsx` | Pendiente (F5); falta elegir la variante vigente |
 | Detalle Mesa 5 – App Mesero | `a9efe0d4423e4a03a695422bc9d04689` | — | Pendiente (F5) |
