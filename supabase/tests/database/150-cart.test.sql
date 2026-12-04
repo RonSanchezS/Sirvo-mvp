@@ -43,7 +43,7 @@ insert into public.dish_ingredients(id, local_id, dish_id, name) values ('600000
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"60000000-0000-0000-0000-000000000001","role":"authenticated","is_anonymous":true}';
-select public.add_to_cart('60000000-0000-0000-0000-000000000f01', '60000000-0000-0000-0000-00000000a002', '60000000-0000-0000-0000-00000000b002', array['60000000-0000-0000-0000-00000000d002'], array['60000000-0000-0000-0000-00000000d001'], 2, null, '{}'::text[], null);
+select public.add_to_cart('60000000-0000-0000-0000-000000000f01', '60000000-0000-0000-0000-00000000a002', '60000000-0000-0000-0000-00000000b002', array['60000000-0000-0000-0000-00000000d002']::uuid[], array['60000000-0000-0000-0000-00000000d001']::uuid[], 2, null, '{}'::text[], null);
 select is((select unit_price_cents from public.cart_items where device_uid = '60000000-0000-0000-0000-000000000001' and dish_id = '60000000-0000-0000-0000-00000000a002'), 1200::bigint, 'CA-01: the price is frozen as portion plus extras');
 select ok((select reserved_until = now() + interval '10 minutes' from public.cart_items where device_uid = '60000000-0000-0000-0000-000000000001' and dish_id = '60000000-0000-0000-0000-00000000a002'), 'CA-01: the line is reserved for 10 minutes');
 select lives_ok($$select public.add_to_cart('60000000-0000-0000-0000-000000000f01', '60000000-0000-0000-0000-00000000a001', '60000000-0000-0000-0000-00000000b001', '{}'::uuid[], '{}'::uuid[], 1, null, '{}'::text[], null)$$, 'a device of the session reserves the last unit of a quota of 1');
