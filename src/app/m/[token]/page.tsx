@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { joinErrorMessage, NOT_ORDERING_NOTICE, type JoinResult } from "@/lib/join";
 import { callRpc } from "@/lib/rpc";
 
+import { Menu } from "./menu";
+
 type State = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; join: JoinResult };
 
 export default function MesaPage() {
@@ -40,8 +42,7 @@ export default function MesaPage() {
     <main className="mx-auto flex max-w-md flex-col gap-4 p-6">
       {!join.can_order && <p role="status" className="rounded-card border border-border bg-surface p-3">{NOT_ORDERING_NOTICE}</p>}
       {showMenu ? (
-        // El menú llega con F3.2.
-        <h1 className="text-2xl font-semibold text-ink">Menú</h1>
+        <Menu localId={join.local_id} sessionId={join.session_id} canOrder={join.can_order} />
       ) : (
         <>
           <h1 className="text-2xl font-semibold text-ink">{join.local_name}</h1>
