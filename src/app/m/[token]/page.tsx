@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { joinErrorMessage, NOT_ORDERING_NOTICE, type JoinResult } from "@/lib/join";
 import { callRpc } from "@/lib/rpc";
 
+import { AccountView } from "./account";
 import { CallWaiter } from "./call-waiter";
 import { Menu } from "./menu";
 
@@ -17,6 +18,7 @@ export default function MesaPage() {
   const { token } = useParams<{ token: string }>();
   const [state, setState] = useState<State>({ kind: "loading" });
   const [showMenu, setShowMenu] = useState(false);
+  const [showAccount, setShowAccount] = useState(false);
 
   useEffect(() => {
     // join_table es idempotente: recargar o repetir la llamada reutiliza la misma sesión.
@@ -43,6 +45,10 @@ export default function MesaPage() {
     <main className="mx-auto flex max-w-md flex-col gap-4 p-6">
       {!join.can_order && <p role="status" className="rounded-card border border-border bg-surface p-3">{NOT_ORDERING_NOTICE}</p>}
       <CallWaiter sessionId={join.session_id} />
+      <Button variant="outline" onClick={() => setShowAccount(true)}>Tu cuenta</Button>
+      {showAccount && (
+        <AccountView sessionId={join.session_id} localName={join.local_name} tableNumber={join.table_number} onClose={() => setShowAccount(false)} />
+      )}
       {showMenu ? (
         <Menu localId={join.local_id} sessionId={join.session_id} canOrder={join.can_order} />
       ) : (
