@@ -7,6 +7,7 @@ import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 import type { StaffRole } from "./roles";
+import { requireAcceptedTerms } from "./terms";
 
 /** Roles del usuario con sesión, o `null` si no es personal activo. */
 export async function getStaffRoles(): Promise<StaffRole[] | null> {
@@ -22,9 +23,12 @@ export async function getStaffRoles(): Promise<StaffRole[] | null> {
     .eq("active", true)
     .maybeSingle();
 
+  const roles = staff ? staff.staff_roles.map((r: { role: StaffRole }) => r.role) : null;
+  // RN-02: la aceptación de términos del dueño precede al cambio de clave.
+  if (roles?.includes("dueno")) await requireAcceptedTerms(userId);
   if (staff?.must_change_password) redirect("/admin/cambiar-clave");
 
-  return staff ? staff.staff_roles.map((r: { role: StaffRole }) => r.role) : null;
+  return roles;
 }
 
 /** Protege una superficie: sin el rol, vuelve al ingreso. Devuelve los roles. */

@@ -45,6 +45,11 @@ test("alta, contraseña temporal y primer ingreso del dueño", async ({ page, br
   await ownerPage.getByLabel("Correo").fill(ownerEmail);
   await ownerPage.getByLabel("Contraseña", { exact: true }).fill(temporary!);
   await ownerPage.getByRole("button", { name: "Ingresar" }).click();
+  await expect(ownerPage).toHaveURL(/\/admin\/terminos$/);
+  await expect(ownerPage.getByText("Pendiente de revisión legal").first()).toBeVisible();
+  await ownerPage.goto(new URL("/admin/cambiar-clave", page.url()).toString());
+  await expect(ownerPage).toHaveURL(/\/admin\/terminos$/);
+  await ownerPage.getByRole("button", { name: "Acepto" }).dblclick();
   await expect(ownerPage).toHaveURL(/\/admin\/cambiar-clave$/);
   const newPassword = `Nueva-${randomUUID()}aA9`;
   await ownerPage.getByLabel("Nueva contraseña").fill(newPassword);
@@ -57,6 +62,8 @@ test("alta, contraseña temporal y primer ingreso del dueño", async ({ page, br
   expect((await verifier.auth.signInWithPassword({ email: ownerEmail, password: newPassword })).error).toBeNull();
   const { data: staff } = await admin.from("staff").select("must_change_password,auth_user_id,locals!inner(slug)").eq("locals.slug", `qa-${suffix}`).single();
   expect(staff?.must_change_password).toBe(false);
+  const { count } = await admin.from("terms_acceptances").select("id", { count: "exact", head: true }).eq("user_id", staff!.auth_user_id);
+  expect(count).toBe(1);
   const { data: owner } = await admin.auth.admin.getUserById(staff!.auth_user_id);
   expect(owner.user?.user_metadata.must_change_password).toBe(false);
   await ownerContext.close();

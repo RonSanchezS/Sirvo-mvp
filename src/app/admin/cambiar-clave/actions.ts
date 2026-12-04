@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
+import { hasAcceptedCurrentTerms } from "@/lib/auth/terms";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 export type PasswordState = { error: string | null; done?: boolean };
@@ -15,6 +16,7 @@ export async function changePassword(_previous: PasswordState, data: FormData): 
   const { data: claims, error: claimsError } = await client.auth.getClaims();
   const id = claims?.claims.sub;
   if (claimsError || !id) redirect("/admin/ingresar");
+  if (!(await hasAcceptedCurrentTerms(id))) redirect("/admin/terminos");
   const admin = createAdminSupabaseClient();
   const { data: owner, error: lookupError } = await admin.from("staff")
     .select("id, must_change_password, staff_roles!inner(role)")
