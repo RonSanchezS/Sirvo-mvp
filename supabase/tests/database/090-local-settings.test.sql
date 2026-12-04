@@ -39,7 +39,7 @@ select is((select count(*) from storage.objects where name = '18000000-0000-0000
 reset role;
 -- authenticated solo puede leer id, name y slug de locals; se verifica como superusuario.
 select is((select order_mode from public.locals where id = '18000000-0000-0000-0000-0000000000b1'), 'aprobacion', 'waiter update changes nothing');
-select is((select before->>'order_mode' || '>' || after->>'order_mode' from public.audit_log
+select is((select (before->>'order_mode') || '>' || (after->>'order_mode') from public.audit_log
   where action = 'local_settings_update' and local_id = '18000000-0000-0000-0000-0000000000b1'), 'directo>aprobacion', 'audit has before/after');
 select is((select count(*) from public.audit_log where action = 'local_settings_update'), 1::bigint, 'only the successful update audited');
 select * from finish();
