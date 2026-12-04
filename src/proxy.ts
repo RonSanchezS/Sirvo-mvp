@@ -11,7 +11,8 @@ export async function proxy(request: NextRequest) {
 
   // Public pages still render in unconfigured previews. Protected callers must
   // create a server client and validate claims before returning private data.
-  if (!supabaseConfig) return response;
+  const isSirvo = request.nextUrl.pathname === "/sirvo" || request.nextUrl.pathname.startsWith("/sirvo/");
+  if (!supabaseConfig) return isSirvo ? new NextResponse("Not Found", { status: 404 }) : response;
 
   const supabase = createServerClient(supabaseConfig.url, supabaseConfig.key, {
     cookies: {
@@ -41,7 +42,15 @@ export async function proxy(request: NextRequest) {
     },
   });
 
-  await supabase.auth.getClaims();
+  const claimsResult = await supabase.auth.getClaims();
+  if (isSirvo) {
+    const { data, error } = claimsResult;
+    const id = data?.claims.sub;
+    if (error || !id || data.claims.is_anonymous) return new NextResponse("Not Found", { status: 404 });
+    const { data: admin, error: adminError } = await supabase.from("sirvo_admins")
+      .select("user_id").eq("user_id", id).maybeSingle();
+    if (adminError || !admin) return new NextResponse("Not Found", { status: 404 });
+  }
   return response;
 }
 

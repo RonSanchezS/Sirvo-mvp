@@ -13,7 +13,7 @@ export default function AdminIngresarPage() {
 
   return (
     <main className="mx-auto w-full max-w-sm p-6">
-      <h1 className="text-2xl font-semibold text-ink">Ingreso del dueño</h1>
+      <h1 className="text-2xl font-semibold text-ink">Ingresar a Sirvo</h1>
       <form action={action} className="mt-6 grid gap-4">
         <div className="grid gap-2">
           <Label htmlFor="email">Correo</Label>
