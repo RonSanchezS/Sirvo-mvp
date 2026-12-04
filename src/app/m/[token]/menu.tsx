@@ -14,6 +14,7 @@ import { callRpc } from "@/lib/rpc";
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
 
 import { Cart } from "./cart";
+import { TableStatus } from "./table-status";
 
 type Category = { id: string; name: string };
 type Dish = {
@@ -35,6 +36,7 @@ export function Menu({ localId, sessionId, canOrder }: { localId: string; sessio
   const [notice, setNotice] = useState("");
   const [cart, setCart] = useState<CartItem[]>([]);
   const [showCart, setShowCart] = useState(false);
+  const [showStatus, setShowStatus] = useState(false);
 
   const refreshAvailability = useCallback(async () => {
     const res = await callRpc<Availability[]>("menu_availability", { p_local: localId });
@@ -92,6 +94,7 @@ export function Menu({ localId, sessionId, canOrder }: { localId: string; sessio
     <section className="flex flex-col gap-3" aria-label="Menú">
       <h1 className="text-2xl font-semibold text-ink">Menú</h1>
       <Button variant="outline" onClick={() => setShowCart(true)}>Ver carrito ({cart.reduce((n, i) => n + i.qty, 0)})</Button>
+      <Button variant="outline" onClick={() => setShowStatus(true)}>Pedido de la mesa</Button>
       <div role="tablist" aria-label="Categorías" className="sticky top-0 z-10 -mx-6 flex gap-2 overflow-x-auto bg-background px-6 py-2">
         {data.categories.map((c) => (
           <button
@@ -132,6 +135,7 @@ export function Menu({ localId, sessionId, canOrder }: { localId: string; sessio
           onAdd={(msg) => { setOpen(null); setNotice(msg); void refreshCart(); }}
         />
       )}
+      {showStatus && <TableStatus sessionId={sessionId} onClose={() => setShowStatus(false)} />}
       {showCart && (
         <Cart
           items={cart} sessionId={sessionId} names={new Map(data.dishes.map((d) => [d.id, d.name]))}
