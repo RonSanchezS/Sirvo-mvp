@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { cartTotalCents, formatCountdown, isExpired, msUntilExpiry } from "@/lib/cart";
+import { cartTotalCents, clearOrderKey, formatCountdown, getOrderKey, isExpired, msUntilExpiry, submitMessage } from "@/lib/cart";
 
 const at = (ms: number) => new Date(ms).toISOString();
 
@@ -23,5 +23,26 @@ describe("cart", () => {
     expect(formatCountdown(600_000)).toBe("10:00");
     expect(formatCountdown(61_001)).toBe("1:02");
     expect(formatCountdown(-5)).toBe("0:00");
+  });
+});
+
+describe("submit order", () => {
+  const mem = () => {
+    const m = new Map<string, string>();
+    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) };
+  };
+
+  it("shows the exact message per status", () => {
+    expect(submitMessage("sent")).toBe("¡Enviado a cocina!");
+    expect(submitMessage("pending_confirmation")).toBe("Esperando confirmación del mesero");
+  });
+
+  it("reuses the key until it is cleared, then makes a new one", () => {
+    const s = mem();
+    const a = getOrderKey(s, "s1");
+    expect(getOrderKey(s, "s1")).toBe(a);
+    expect(getOrderKey(s, "s2")).not.toBe(a);
+    clearOrderKey(s, "s1");
+    expect(getOrderKey(s, "s1")).not.toBe(a);
   });
 });

@@ -21,3 +21,23 @@ export function formatCountdown(ms: number): string {
   const total = Math.max(0, Math.ceil(ms / 1000));
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
 }
+
+export type OrderStatus = "pending_confirmation" | "sent";
+export type SubmitResult = { order_id: string; status: OrderStatus };
+
+/** F3.4: mensaje exacto según el estado inicial del pedido. */
+export const submitMessage = (status: OrderStatus): string =>
+  status === "sent" ? "¡Enviado a cocina!" : "Esperando confirmación del mesero";
+
+/** D19: una clave por intención de envío; se conserva en sessionStorage y se reusa en cada reintento hasta el ok. */
+export function getOrderKey(storage: Pick<Storage, "getItem" | "setItem">, sessionId: string): string {
+  const name = `sirvo:order-key:${sessionId}`;
+  const saved = storage.getItem(name);
+  if (saved) return saved;
+  const key = crypto.randomUUID();
+  storage.setItem(name, key);
+  return key;
+}
+
+export const clearOrderKey = (storage: Pick<Storage, "removeItem">, sessionId: string): void =>
+  storage.removeItem(`sirvo:order-key:${sessionId}`);
