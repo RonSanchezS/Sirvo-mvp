@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { joinErrorMessage, NOT_ORDERING_NOTICE, type JoinResult } from "@/lib/join";
 import { callRpc } from "@/lib/rpc";
 
+import { CallWaiter } from "./call-waiter";
 import { Menu } from "./menu";
 
 type State = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; join: JoinResult };
@@ -41,6 +42,7 @@ export default function MesaPage() {
   return (
     <main className="mx-auto flex max-w-md flex-col gap-4 p-6">
       {!join.can_order && <p role="status" className="rounded-card border border-border bg-surface p-3">{NOT_ORDERING_NOTICE}</p>}
+      <CallWaiter sessionId={join.session_id} />
       {showMenu ? (
         <Menu localId={join.local_id} sessionId={join.session_id} canOrder={join.can_order} />
       ) : (
