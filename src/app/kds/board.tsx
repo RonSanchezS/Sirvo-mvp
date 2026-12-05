@@ -1,14 +1,14 @@
 "use client";
 
 import { AlarmClock, Clock, CookingPot, Timer, TriangleAlert, Undo2, WifiOff } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { OfflineBanner } from "@/components/offline-banner";
 import { ITEM_STATES } from "@/components/state-badge";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { getErrorMessage } from "@/lib/errors";
 import {
-  allergyText, canUndo, groupKdsColumns, KDS_COLUMNS, type KdsCard, type KdsItem, type KdsState, UNDO_MS, waitingLabel,
+  allergyText, canUndo, groupKdsColumns, KDS_COLUMNS, type KdsCard, type KdsItem, type KdsState, pageStarts, UNDO_MS, waitingLabel,
 } from "@/lib/kds";
 import { callRpc } from "@/lib/rpc";
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
@@ -164,16 +164,20 @@ export function KdsBoard({ localId, tv = false }: { localId: string; tv?: boolea
                   {count}<span className="sr-only"> platos</span>
                 </span>
               </div>
-              {/* Interactivo: la columna se desplaza con teclado. En TV no hay nada enfocable. */}
-              <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-3 outline-none focus-visible:ring-3 focus-visible:ring-brand/40 focus-visible:ring-inset"
-                {...(!tv && { tabIndex: 0, role: "region", "aria-label": `Pedidos en ${col.title}` })}>
-                {!cards.length && <p className="py-8 text-center text-ink-muted tv:text-3xl">Sin pedidos</p>}
-                {cards.map((card) => (
-                  <OrderCard key={card.orderId} card={card} now={now} busy={busy} actionLabel={action?.label}
-                    onAction={action && !tv ? (i) => void move(i, action.to, next!) : undefined}
-                    onReject={tv ? undefined : askReject} />
-                ))}
-              </div>
+              {tv ? (
+                <TvPagedList cards={cards} render={(card) => <OrderCard card={card} now={now} busy={busy} />} />
+              ) : (
+                // Interactivo: la columna se desplaza con teclado.
+                <div tabIndex={0} role="region" aria-label={`Pedidos en ${col.title}`}
+                  className="flex flex-1 flex-col gap-3 overflow-y-auto p-3 outline-none focus-visible:ring-3 focus-visible:ring-brand/40 focus-visible:ring-inset">
+                  {!cards.length && <p className="py-8 text-center text-ink-muted">Sin pedidos</p>}
+                  {cards.map((card) => (
+                    <OrderCard key={card.orderId} card={card} now={now} busy={busy} actionLabel={action?.label}
+                      onAction={action ? (i) => void move(i, action.to, next!) : undefined}
+                      onReject={askReject} />
+                  ))}
+                </div>
+              )}
             </section>
           );
         })}
@@ -219,6 +223,69 @@ export function KdsBoard({ localId, tv = false }: { localId: string; tv?: boolea
   );
 }
 
+const TV_PAGE_MS = 8_000;
+
+/** TV (F4.3): sin scroll ni controles. Si las tarjetas no entran, muestra solo tarjetas completas y pasa de página cada 8 s. */
+function TvPagedList({ cards, render }: { cards: KdsCard[]; render: (card: KdsCard) => ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [starts, setStarts] = useState([0]);
+  const [page, setPage] = useState(0);
+  const current = Math.min(page, starts.length - 1);
+  const ids = cards.map((c) => c.orderId).join();
+
+  // Mide al cambiar las tarjetas y cuando cambia el tamaño de la columna o de una tarjeta.
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    const measure = () => {
+      const style = getComputedStyle(el);
+      const height = el.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      const kids = [...el.children] as HTMLElement[];
+      const next = pageStarts(kids.map((k) => [k.offsetTop, k.offsetTop + k.offsetHeight]), height);
+      setStarts((prev) => (prev.join() === next.join() ? prev : next));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    for (const kid of el.children) observer.observe(kid);
+    return () => observer.disconnect();
+  }, [ids]);
+
+  useEffect(() => {
+    if (starts.length < 2) return;
+    const timer = setInterval(() => setPage((p) => (p + 1) % starts.length), TV_PAGE_MS);
+    return () => clearInterval(timer);
+  }, [starts.length]);
+
+  // La lista no tiene scroll visible: se corre por código hasta la primera tarjeta de la página.
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    const first = el.children[starts[current]] as HTMLElement | undefined;
+    el.scrollTop = first ? first.offsetTop - parseFloat(getComputedStyle(el).paddingTop) : 0;
+  }, [starts, current]);
+
+  const end = starts[current + 1] ?? cards.length;
+  return (
+    <>
+      <div ref={ref} className="relative flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-3">
+        {!cards.length && <p className="py-8 text-center text-3xl text-ink-muted">Sin pedidos</p>}
+        {cards.map((card, i) => {
+          const shown = i >= starts[current] && i < end;
+          return (
+            <div key={card.orderId} className={shown ? undefined : "invisible"} aria-hidden={shown ? undefined : true}>
+              {render(card)}
+            </div>
+          );
+        })}
+      </div>
+      {starts.length > 1 && (
+        <p className="flex shrink-0 items-center justify-center gap-3 border-t border-border bg-surface py-2 text-3xl font-black text-ink tabular-nums">
+          <span className="sr-only">Página </span>{current + 1} / {starts.length}
+        </p>
+      )}
+    </>
+  );
+}
+
 function OrderCard({ card, now, busy, onAction, actionLabel, onReject }: {
   card: KdsCard; now: number; busy: string | null; actionLabel?: string;
   // Sin onAction/onReject (modo TV) no se renderiza ningún botón: solo lectura en el DOM, no solo oculto.
@@ -257,12 +324,14 @@ function OrderCard({ card, now, busy, onAction, actionLabel, onReject }: {
                   <TriangleAlert aria-hidden="true" className="size-5 shrink-0 tv:size-8" />{allergy}
                 </p>
               )}
-              {actionLabel ? onAction && (
+              {actionLabel && onAction && (
                 <button type="button" disabled={busy === item.id} onClick={() => onAction(item)}
                   className="min-h-14 w-full rounded-xl bg-brand-strong text-lg font-black text-surface disabled:opacity-50">
                   {actionLabel}
                 </button>
-              ) : (
+              )}
+              {/* Solo Listos espera retiro; en TV no hay botón y Nuevos/Preparando no muestran este texto. */}
+              {item.state === "listo" && (
                 <p className={`flex items-center gap-2 text-base font-bold tabular-nums tv:text-3xl ${item.ready_overdue ? "text-brand-strong" : "text-ink"}`}>
                   {item.ready_overdue ? <AlarmClock aria-hidden="true" className="size-5 tv:size-8" /> : <Timer aria-hidden="true" className="size-5 tv:size-8" />}
                   {now > 0 ? waitingLabel(item, now) : "Esperando retiro"}
