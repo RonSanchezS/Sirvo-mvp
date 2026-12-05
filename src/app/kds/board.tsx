@@ -1,0 +1,239 @@
+"use client";
+
+import { AlarmClock, Clock, CookingPot, Timer, TriangleAlert, Undo2, WifiOff } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import { OfflineBanner } from "@/components/offline-banner";
+import { ITEM_STATES } from "@/components/state-badge";
+import { getErrorMessage } from "@/lib/errors";
+import {
+  allergyText, canUndo, groupKdsColumns, KDS_COLUMNS, type KdsCard, type KdsItem, type KdsState, UNDO_MS, waitingLabel,
+} from "@/lib/kds";
+import { callRpc } from "@/lib/rpc";
+import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
+
+const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("es-BO", { hour: "2-digit", minute: "2-digit", hour12: false });
+
+/** Ítems del KDS en vivo por `local:<id>:kds`. Lo reutiliza el modo TV (F4.3). */
+export function useKdsItems(localId: string) {
+  const [items, setItems] = useState<KdsItem[]>([]);
+  const [error, setError] = useState(false);
+  const [channelStatus, setChannelStatus] = useState<string>();
+  const seq = useRef(0);
+
+  const refetch = useCallback(async () => {
+    const n = ++seq.current;
+    const r = await callRpc<KdsItem[]>("kds_items", { p_local: localId });
+    if (n !== seq.current) return; // una respuesta vieja no pisa a una más nueva
+    setError(!r.ok);
+    if (r.ok) setItems(r.data ?? []);
+  }, [localId]);
+
+  useEffect(() => {
+    const client = createBrowserSupabaseClient();
+    const channel = client.channel(`local:${localId}:kds`, { config: { private: true } });
+    client.realtime.setAuth().then(() => {
+      void refetch(); // también al montar si el canal tarda o falla
+      channel.on("broadcast", { event: "change" }, () => void refetch())
+        // SUBSCRIBED llega al montar y en cada reconexión: recupera los avisos perdidos.
+        .subscribe((status) => { setChannelStatus(status); if (status === "SUBSCRIBED") void refetch(); });
+    });
+    return () => void client.removeChannel(channel);
+  }, [localId, refetch]);
+
+  return { items, error, channelStatus, refetch };
+}
+
+/** Reloj local: repinta los contadores cada segundo (0 hasta montar, para no desfasar la hidratación). */
+export function useNow() {
+  const [now, setNow] = useState(0);
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    const first = setTimeout(tick, 0);
+    const timer = setInterval(tick, 1_000);
+    return () => { clearTimeout(first); clearInterval(timer); };
+  }, []);
+  return now;
+}
+
+type Undo = { itemId: string; to: KdsState; text: string; at: number };
+
+// Fuera del componente: se llama solo desde manejadores de eventos, nunca al renderizar.
+const undoFor = (item: KdsItem, title: string): Undo =>
+  ({ itemId: item.id, to: item.state, text: `${item.dish_name} · Mesa ${item.table_number} pasó a ${title}`, at: Date.now() });
+
+export function KdsBoard({ localId }: { localId: string }) {
+  const { items, error, channelStatus, refetch } = useKdsItems(localId);
+  const now = useNow();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [undo, setUndo] = useState<Undo | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const columns = groupKdsColumns(items);
+
+  useEffect(() => {
+    if (!undo) return;
+    const timer = setTimeout(() => setUndo(null), Math.max(0, UNDO_MS - (Date.now() - undo.at)));
+    return () => clearTimeout(timer);
+  }, [undo]);
+
+  async function run(itemId: string, rpc: string, args: Record<string, unknown>): Promise<boolean> {
+    setBusy(itemId);
+    setFailure(null);
+    const r = await callRpc(rpc, { p_item: itemId, ...args });
+    setBusy(null);
+    if (!r.ok) setFailure(getErrorMessage(r.code));
+    void refetch();
+    return r.ok;
+  }
+
+  async function move(item: KdsItem, to: KdsState, title: string) {
+    if (await run(item.id, "set_item_state", { p_to: to })) {
+      setUndo(undoFor(item, title));
+    }
+  }
+
+  async function revert() {
+    if (!undo || !canUndo(undo, Date.now())) return;
+    setUndo(null);
+    await run(undo.itemId, "set_item_state", { p_to: undo.to });
+  }
+
+  async function reject(item: KdsItem) {
+    if (!confirm(`¿Rechazar ${item.dish_name} de la Mesa ${item.table_number}? Se avisará al mesero que no se puede sin alérgeno.`)) return;
+    if (undo?.itemId === item.id) setUndo(null);
+    await run(item.id, "reject_item_allergen", {});
+  }
+
+  return (
+    <>
+      <div className="fixed inset-x-0 top-0 z-30 flex justify-center p-2 empty:hidden">
+        <OfflineBanner channelStatus={channelStatus} />
+      </div>
+      <header className="flex h-16 shrink-0 items-center justify-between border-b border-border bg-surface px-4">
+        <div className="flex items-center gap-3">
+          <span className="flex size-11 items-center justify-center rounded-xl bg-brand-strong text-surface">
+            <CookingPot aria-hidden="true" className="size-6" />
+          </span>
+          <span className="text-2xl font-black tracking-tight text-ink">Sirvo</span>
+          <span className="rounded-lg border border-border bg-bg px-2.5 py-1 text-sm font-extrabold tracking-wider text-ink uppercase">Cocina</span>
+        </div>
+        {now > 0 && (
+          <span className="flex items-center gap-1.5 rounded-xl border border-border bg-bg px-3 py-1 text-2xl font-black text-ink tabular-nums">
+            <Clock aria-hidden="true" className="size-5 text-ink-muted" />
+            {new Date(now).toLocaleTimeString("es-BO", { hour12: false })}
+          </span>
+        )}
+      </header>
+
+      {(error || failure) && (
+        <p role="alert" className="mx-3 mt-3 flex items-center gap-2 rounded-card border border-brand-strong bg-surface p-3 text-sm font-semibold text-ink">
+          <WifiOff aria-hidden="true" className="size-5 shrink-0 text-brand-strong" />
+          {failure ?? "No pudimos actualizar los pedidos. Reintentando al reconectar."}
+        </p>
+      )}
+
+      <div className="grid min-h-0 flex-1 grid-cols-3 gap-3 p-3">
+        {KDS_COLUMNS.map((col) => {
+          const Icon = ITEM_STATES[col.state].icon;
+          const cards = columns[col.state];
+          const count = cards.reduce((n, c) => n + c.items.length, 0);
+          const action = col.action;
+          const next = action && KDS_COLUMNS.find((c) => c.state === action.to)!.title;
+          return (
+            <section key={col.state} aria-labelledby={`kds-${col.state}`}
+              className="flex min-h-0 flex-col overflow-hidden rounded-card border border-border bg-bg">
+              <div className="flex shrink-0 items-center justify-between border-b border-border bg-surface px-4 py-3">
+                <h2 id={`kds-${col.state}`} className="flex items-center gap-2 text-base font-black tracking-wide text-ink uppercase">
+                  <Icon aria-hidden="true" className="size-5" />{col.title}
+                </h2>
+                <span className="flex h-7 min-w-7 items-center justify-center rounded-full border border-border bg-bg px-2 text-sm font-black text-ink">
+                  {count}<span className="sr-only"> platos</span>
+                </span>
+              </div>
+              <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-3">
+                {!cards.length && <p className="py-8 text-center text-ink-muted">Sin pedidos</p>}
+                {cards.map((card) => (
+                  <OrderCard key={card.orderId} card={card} now={now} busy={busy}
+                    onAction={action ? (i) => void move(i, action.to, next!) : undefined}
+                    actionLabel={action?.label} onReject={(i) => void reject(i)} />
+                ))}
+              </div>
+            </section>
+          );
+        })}
+      </div>
+
+      {undo && (
+        <div role="status" className="fixed bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-4 rounded-card border border-border bg-ink py-2 pr-2 pl-4 text-surface">
+          <span className="text-base font-semibold">{undo.text}</span>
+          <button type="button" onClick={() => void revert()}
+            className="flex min-h-12 items-center gap-2 rounded-lg bg-surface px-4 text-base font-bold text-ink">
+            <Undo2 aria-hidden="true" className="size-5" />Deshacer
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+function OrderCard({ card, now, busy, onAction, actionLabel, onReject }: {
+  card: KdsCard; now: number; busy: string | null; actionLabel?: string;
+  onAction?: (item: KdsItem) => void; onReject: (item: KdsItem) => void;
+}) {
+  const title = `Mesa ${card.tableNumber} · ${hhmm(card.orderAt)}`;
+  return (
+    <article aria-label={title}
+      className={`overflow-hidden rounded-card border bg-surface ${card.overdue ? "border-2 border-brand-strong" : "border-border"}`}>
+      <header className={`flex items-center justify-between gap-2 px-4 py-3 ${card.overdue ? "bg-brand-strong text-surface" : "border-b border-border text-ink"}`}>
+        <h3 className="text-xl font-black tracking-tight">{title}</h3>
+        {card.overdue && (
+          <span className="inline-flex items-center gap-1 text-sm font-bold uppercase">
+            <AlarmClock aria-hidden="true" className="size-4" />Vencido
+          </span>
+        )}
+      </header>
+      <ul className="flex flex-col">
+        {card.items.map((item) => {
+          const allergy = allergyText(item);
+          const mods = [
+            ...item.removed_ingredients.map((r) => `Sin ${r}`),
+            ...item.extras.map((e) => `+ ${e.name}`),
+          ];
+          return (
+            <li key={item.id} className="flex flex-col gap-2 border-t border-border p-3 first:border-t-0">
+              <p className="text-lg leading-snug font-bold text-ink">{item.dish_name} · {item.portion_name}</p>
+              {mods.length > 0 && (
+                <ul className="flex flex-wrap gap-1.5">
+                  {mods.map((m) => <li key={m} className="rounded-md border border-border bg-bg px-2 py-0.5 text-sm font-bold text-ink">{m}</li>)}
+                </ul>
+              )}
+              {item.notes && <p className="text-sm text-ink-muted">Nota: {item.notes}</p>}
+              {allergy && (
+                <p className="flex items-center gap-2 rounded-lg border-2 border-brand-strong bg-surface px-3 py-2 text-sm font-black text-brand-strong">
+                  <TriangleAlert aria-hidden="true" className="size-5 shrink-0" />{allergy}
+                </p>
+              )}
+              {onAction && actionLabel ? (
+                <button type="button" disabled={busy === item.id} onClick={() => onAction(item)}
+                  className="min-h-14 w-full rounded-xl bg-brand-strong text-lg font-black text-surface disabled:opacity-50">
+                  {actionLabel}
+                </button>
+              ) : (
+                <p className={`flex items-center gap-2 text-base font-bold tabular-nums ${item.ready_overdue ? "text-brand-strong" : "text-ink"}`}>
+                  {item.ready_overdue ? <AlarmClock aria-hidden="true" className="size-5" /> : <Timer aria-hidden="true" className="size-5" />}
+                  {now > 0 ? waitingLabel(item, now) : "Esperando retiro"}
+                </p>
+              )}
+              {allergy && item.state !== "listo" && (
+                <button type="button" disabled={busy === item.id} onClick={() => onReject(item)}
+                  className="min-h-12 w-full rounded-xl border border-brand-strong bg-surface text-base font-bold text-brand-strong disabled:opacity-50">
+                  No se puede sin alérgeno
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </article>
+  );
+}
