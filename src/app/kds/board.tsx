@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { OfflineBanner } from "@/components/offline-banner";
 import { ITEM_STATES } from "@/components/state-badge";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { getErrorMessage } from "@/lib/errors";
 import {
   allergyText, canUndo, groupKdsColumns, KDS_COLUMNS, type KdsCard, type KdsItem, type KdsState, UNDO_MS, waitingLabel,
@@ -68,6 +69,11 @@ export function KdsBoard({ localId }: { localId: string }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [undo, setUndo] = useState<Undo | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
+  // El ítem se conserva al cerrar para que el texto no cambie durante la animación de salida.
+  const [rejecting, setRejecting] = useState<KdsItem | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const rejectTrigger = useRef<HTMLElement | null>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
   const columns = groupKdsColumns(items);
 
   useEffect(() => {
@@ -98,10 +104,17 @@ export function KdsBoard({ localId }: { localId: string }) {
     await run(undo.itemId, "set_item_state", { p_to: undo.to });
   }
 
-  async function reject(item: KdsItem) {
-    if (!confirm(`¿Rechazar ${item.dish_name} de la Mesa ${item.table_number}? Se avisará al mesero que no se puede sin alérgeno.`)) return;
-    if (undo?.itemId === item.id) setUndo(null);
-    await run(item.id, "reject_item_allergen", {});
+  function askReject(item: KdsItem, trigger: HTMLElement) {
+    rejectTrigger.current = trigger;
+    setRejecting(item);
+    setConfirmOpen(true);
+  }
+
+  async function reject() {
+    if (!rejecting) return;
+    setConfirmOpen(false);
+    if (undo?.itemId === rejecting.id) setUndo(null);
+    await run(rejecting.id, "reject_item_allergen", {});
   }
 
   return (
@@ -155,13 +168,40 @@ export function KdsBoard({ localId }: { localId: string }) {
                 {cards.map((card) => (
                   <OrderCard key={card.orderId} card={card} now={now} busy={busy}
                     onAction={action ? (i) => void move(i, action.to, next!) : undefined}
-                    actionLabel={action?.label} onReject={(i) => void reject(i)} />
+                    actionLabel={action?.label} onReject={askReject} />
                 ))}
               </div>
             </section>
           );
         })}
       </div>
+
+      <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <DialogContent showCloseButton={false} initialFocus={cancelRef} finalFocus={rejectTrigger}
+          className="max-w-md gap-0 overflow-hidden rounded-card border border-border bg-surface p-0 text-ink ring-0 sm:max-w-md">
+          <div className="flex gap-4 p-6">
+            <span className="flex size-12 shrink-0 items-center justify-center rounded-full border border-border bg-bg text-brand-strong">
+              <TriangleAlert aria-hidden="true" className="size-6" />
+            </span>
+            <div className="grid gap-2">
+              <DialogTitle className="text-xl leading-tight font-black text-ink">¿Rechazar {rejecting?.dish_name}?</DialogTitle>
+              <DialogDescription className="text-base text-ink-muted">
+                Mesa {rejecting?.table_number} · Se avisará al mesero que no se puede sin alérgeno.
+              </DialogDescription>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3 border-t border-border bg-bg p-4">
+            <DialogClose ref={cancelRef}
+              className="min-h-14 rounded-xl border border-border bg-surface text-lg font-bold text-ink outline-none focus-visible:ring-3 focus-visible:ring-brand/40">
+              Cancelar
+            </DialogClose>
+            <button type="button" onClick={() => void reject()}
+              className="min-h-14 rounded-xl bg-brand-strong text-lg font-black text-surface outline-none focus-visible:ring-3 focus-visible:ring-brand/40">
+              Rechazar plato
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {undo && (
         <div role="status" className="fixed bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-4 rounded-card border border-border bg-ink py-2 pr-2 pl-4 text-surface">
@@ -178,7 +218,7 @@ export function KdsBoard({ localId }: { localId: string }) {
 
 function OrderCard({ card, now, busy, onAction, actionLabel, onReject }: {
   card: KdsCard; now: number; busy: string | null; actionLabel?: string;
-  onAction?: (item: KdsItem) => void; onReject: (item: KdsItem) => void;
+  onAction?: (item: KdsItem) => void; onReject: (item: KdsItem, trigger: HTMLElement) => void;
 }) {
   const title = `Mesa ${card.tableNumber} · ${hhmm(card.orderAt)}`;
   return (
@@ -225,7 +265,7 @@ function OrderCard({ card, now, busy, onAction, actionLabel, onReject }: {
                 </p>
               )}
               {allergy && item.state !== "listo" && (
-                <button type="button" disabled={busy === item.id} onClick={() => onReject(item)}
+                <button type="button" disabled={busy === item.id} onClick={(e) => onReject(item, e.currentTarget)}
                   className="min-h-12 w-full rounded-xl border border-brand-strong bg-surface text-base font-bold text-brand-strong disabled:opacity-50">
                   No se puede sin alérgeno
                 </button>
