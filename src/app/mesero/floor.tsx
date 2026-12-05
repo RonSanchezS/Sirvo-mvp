@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  ArrowRightLeft, Banknote, BellRing, Check, CircleDashed, CirclePlus, DoorOpen, HandPlatter, Hourglass, type LucideIcon, Users,
+  ArrowRightLeft, Banknote, BellRing, Undo2, Wallet, Check, CircleDashed, CirclePlus, DoorOpen, HandPlatter, Hourglass, type LucideIcon, Users,
   UtensilsCrossed,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -11,13 +11,15 @@ import { StateBadge } from "@/components/state-badge";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { getErrorMessage } from "@/lib/errors";
 import {
-  canOperate, canVoid, type FloorData, type FloorRow, floorRows, TABLE_STATUSES, type TableStatus,
+  canOperate, canPay, canRefund, canVoid, type FloorData, type FloorRow, floorRows, TABLE_STATUSES, type TableStatus,
 } from "@/lib/floor";
 import { formatBs } from "@/lib/money";
 import { callRpc } from "@/lib/rpc";
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
-import { groupByOrder, type StatusItem, type StatusOrder } from "@/lib/table-status";
+import { groupByOrder, type StatusOrder } from "@/lib/table-status";
 
+import { type BillItem, PaymentDialog, RefundDialog } from "./payment";
+import { BTN, CANCEL, DANGER, DIALOG, PRIMARY, REASON, SECONDARY } from "./styles";
 import { WaiterOrder } from "./waiter-order";
 
 type Ready = { id: string; session_id: string; dish_name: string; portion_name: string };
@@ -31,13 +33,6 @@ const TONE: Record<TableStatus, string> = {
   con_saldo: "border-border text-ink", abierta: "border-border text-ink", libre: "border-border text-ink-muted",
 };
 
-const BTN = "inline-flex min-h-12 items-center justify-center gap-2 rounded-lg px-4 text-base font-semibold disabled:opacity-60";
-const PRIMARY = `${BTN} bg-brand-strong text-white`;
-const SECONDARY = `${BTN} border border-border bg-surface text-ink`;
-const DIALOG = "max-w-md gap-4 rounded-card border border-border bg-surface p-6 text-ink ring-0 sm:max-w-md";
-const REASON = "w-full resize-none rounded-card border border-border bg-bg p-3 text-base font-normal text-ink";
-const CANCEL = "min-h-12 rounded-lg border border-border bg-surface text-base font-bold text-ink";
-const DANGER = "min-h-12 rounded-lg bg-brand-strong text-base font-bold text-white disabled:opacity-60";
 
 /** Salón en vivo por `local:<id>:floor` (D17: aviso mínimo y se vuelve a leer, como useKdsItems). */
 function useFloor(localId: string) {
@@ -191,7 +186,7 @@ export function Floor({ localId, staffId, roles }: { localId: string; staffId: s
           calls={data.calls.filter((c) => c.session_id === selected.session?.id)}
           free={rows.filter((r) => !r.session)}
           balance={data.balances.find((b) => b.session_id === selected.session?.id)?.balance_cents ?? 0}
-          onRun={run} onMoved={setOpenId} onClose={() => { setOpenId(null); setFailure(null); }} />
+          onRun={run} onRefetch={() => void refetch()} onMoved={setOpenId} onClose={() => { setOpenId(null); setFailure(null); }} />
       )}
     </section>
   );
@@ -224,18 +219,20 @@ function TableGroup({ title, rows, onOpen }: { title: string; rows: FloorRow[]; 
   );
 }
 
-function TableDetail({ row, localId, roles, version, busy, failure, calls, free, balance, onRun, onMoved, onClose }: {
+function TableDetail({ row, localId, roles, version, busy, failure, calls, free, balance, onRun, onRefetch, onMoved, onClose }: {
   row: FloorRow; localId: string; roles: string[]; version: number; busy: boolean; failure: string | null;
   calls: FloorData["calls"]; free: FloorRow[]; balance: number;
-  onRun: (name: string, args: Record<string, unknown>) => Promise<boolean>; onMoved: (tableId: string) => void; onClose: () => void;
+  onRun: (name: string, args: Record<string, unknown>) => Promise<boolean>; onRefetch: () => void; onMoved: (tableId: string) => void; onClose: () => void;
 }) {
   const [orders, setOrders] = useState<StatusOrder[]>([]);
-  const [items, setItems] = useState<StatusItem[]>([]);
-  const [voiding, setVoiding] = useState<StatusItem | null>(null);
+  const [items, setItems] = useState<BillItem[]>([]);
+  const [voiding, setVoiding] = useState<BillItem | null>(null);
   const [reason, setReason] = useState("");
   const [ordering, setOrdering] = useState(false);
   const [moving, setMoving] = useState(false);
   const [releasing, setReleasing] = useState(false);
+  const [paying, setPaying] = useState(false);
+  const [refunding, setRefunding] = useState(false);
   const [notice, setNotice] = useState("");
   const sessionId = row.session?.id;
   const operator = canOperate(roles);
@@ -246,11 +243,11 @@ function TableDetail({ row, localId, roles, version, busy, failure, calls, free,
     const c = createBrowserSupabaseClient();
     void Promise.all([
       c.from("orders").select("id, status, created_at").eq("session_id", sessionId).order("created_at"),
-      c.from("order_items").select("id, order_id, dish_name, portion_name, state, void_reason, created_at")
+      c.from("order_items").select("id, order_id, dish_name, portion_name, state, void_reason, created_at, unit_price_cents, qty")
         .eq("session_id", sessionId).order("created_at"),
     ]).then(([o, i]) => {
       setOrders((o.data ?? []) as StatusOrder[]);
-      setItems((i.data ?? []) as StatusItem[]);
+      setItems((i.data ?? []) as BillItem[]);
     });
   }, [sessionId, version]);
 
@@ -337,6 +334,25 @@ function TableDetail({ row, localId, roles, version, busy, failure, calls, free,
         ))}
         {sessionId && !groups.length && <p className="text-ink-muted">Sin pedidos todavía.</p>}
 
+        {sessionId && (
+          <section aria-label="Cuenta" className={`${CARD} flex min-w-0 flex-col gap-3 p-3`}>
+            <p className="flex items-center justify-between gap-2 text-base text-ink">
+              <span className="font-semibold">{balance < 0 ? "A devolver" : "Saldo"}</span>
+              <span className="text-xl font-bold">{formatBs(balance < 0 ? -balance : balance)}</span>
+            </p>
+            {balance > 0 && canPay(roles) && (
+              <button type="button" className={PRIMARY} onClick={() => { setNotice(""); setPaying(true); }}>
+                <Wallet aria-hidden="true" className="size-5" />Cobrar
+              </button>
+            )}
+            {balance < 0 && canRefund(roles) && (
+              <button type="button" className={SECONDARY} onClick={() => { setNotice(""); setRefunding(true); }}>
+                <Undo2 aria-hidden="true" className="size-5" />Registrar devolución
+              </button>
+            )}
+          </section>
+        )}
+
         {sessionId && operator && (
           <button type="button" className={PRIMARY} onClick={() => { setNotice(""); setOrdering(true); }}>
             <UtensilsCrossed aria-hidden="true" className="size-5" />Agregar pedido
@@ -417,6 +433,15 @@ function TableDetail({ row, localId, roles, version, busy, failure, calls, free,
           </div>
         </DialogContent>
       </Dialog>
+
+      {sessionId && (
+        <>
+          <PaymentDialog open={paying} onOpenChange={setPaying} sessionId={sessionId} tableNumber={row.number} balance={balance}
+            items={items} onDone={(msg) => { setPaying(false); setNotice(msg); onRefetch(); }} />
+          <RefundDialog open={refunding} onOpenChange={setRefunding} sessionId={sessionId} tableNumber={row.number} balance={balance}
+            items={items} onDone={(msg) => { setRefunding(false); setNotice(msg); onRefetch(); }} />
+        </>
+      )}
 
       {ordering && sessionId && (
         <WaiterOrder localId={localId} sessionId={sessionId} tableNumber={row.number}

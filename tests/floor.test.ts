@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { canOperate, canVoid, type FloorData, floorRows, TABLE_STATUSES, tableStatus } from "@/lib/floor";
+import { canOperate, canPay, canRefund, canVoid, type FloorData, floorRows, TABLE_STATUSES, tableStatus } from "@/lib/floor";
 
 const empty = { calls: [], pending: [], balances: [] };
 const s = (id: string, table_id: string, assigned_staff_id: string | null = null) => ({ id, table_id, assigned_staff_id });
@@ -49,5 +49,13 @@ describe("permisos", () => {
   it("el cajero ve la grilla pero no opera", () => {
     expect(canOperate(["cajero"])).toBe(false);
     expect(canOperate(["cajero", "mesero"])).toBe(true);
+  });
+
+  it("F5.5: cobran todos menos cocina; devuelven solo encargado y dueño", () => {
+    for (const r of ["mesero", "cajero", "encargado", "dueno"]) expect(canPay([r])).toBe(true);
+    expect(canPay(["cocina"])).toBe(false);
+    expect(canRefund(["encargado"])).toBe(true);
+    expect(canRefund(["dueno"])).toBe(true);
+    expect(canRefund(["mesero", "cajero"])).toBe(false);
   });
 });

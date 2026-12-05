@@ -1,0 +1,110 @@
+import { randomUUID } from "node:crypto";
+
+import { expect, test } from "@playwright/test";
+import { createClient } from "@supabase/supabase-js";
+
+import { derivePassword, staffEmail } from "../src/lib/pin.ts";
+
+const must = <T,>(r: { data: T; error: unknown }) => { expect(r.error).toBeNull(); return r.data as NonNullable<T>; };
+
+// SCRUM-35: mismo arranque que entregar.spec.ts. Mesa 1 del mesero con dos platos entregados (Bs 35,00).
+test("el mesero cobra en dos partes y la mesa se cierra sola", async ({ page }) => {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const secret = process.env.SUPABASE_SECRET_KEY;
+  test.skip(!url || !secret, "Requiere Supabase local y sus claves de prueba.");
+  if (!url || !secret) throw new Error("unreachable");
+  test.skip(!["localhost", "127.0.0.1", "::1"].includes(new URL(url).hostname), "Solo se ejecuta con una base local descartable.");
+  test.setTimeout(90_000);
+
+  const admin = createClient(url, secret, { auth: { persistSession: false } });
+  const suffix = randomUUID().slice(0, 8);
+  const pin = "5139";
+  const phone = () => `7${Math.floor(Math.random() * 1e7).toString().padStart(7, "0")}`;
+  const meseroPhone = phone();
+
+  const meseroId = randomUUID();
+  const { data: created, error: userError } = await admin.auth.admin.createUser({
+    email: staffEmail(meseroId), password: derivePassword(meseroId, pin), email_confirm: true,
+  });
+  expect(userError).toBeNull();
+  const org = must(await admin.from("organizations").insert({ name: `Org Cobro ${suffix}` }).select("id").single());
+  const staffCode = `C${suffix.slice(0, 5).toUpperCase()}`;
+  const local = must(await admin.from("locals").insert({
+    org_id: org.id, name: `Local Cobro ${suffix}`, slug: `cobro-${suffix}`, staff_code: staffCode,
+  }).select("id").single());
+  const plan = must(await admin.from("plans").select("id").eq("key", "entrada").single());
+  must(await admin.from("subscriptions").insert({ payer_type: "org", payer_id: org.id, plan_id: plan.id, period: "mensual", status: "active" }).select("id"));
+  const otherId = randomUUID();
+  must(await admin.from("staff").insert([
+    { id: meseroId, local_id: local.id, name: "Mesero Cobro", phone: meseroPhone, auth_user_id: created.user!.id, login_kind: "pin", pin_must_change: false },
+    { id: otherId, local_id: local.id, name: "Otro Mesero", phone: phone(), login_kind: "pin", pin_must_change: false },
+  ]).select("id"));
+  must(await admin.from("staff_roles").insert([
+    { local_id: local.id, staff_id: meseroId, role: "mesero" },
+    { local_id: local.id, staff_id: otherId, role: "mesero" },
+  ]).select("staff_id"));
+  const tables = must(await admin.from("tables").insert([1, 2, 3].map((number) => ({ local_id: local.id, number }))).select("id, number"))
+    .sort((a, b) => a.number - b.number);
+  const sessions = must(await admin.from("table_sessions").insert([
+    { local_id: local.id, table_id: tables[0].id, status: "open", opened_via: "qr", assigned_staff_id: meseroId },
+    { local_id: local.id, table_id: tables[1].id, status: "open", opened_via: "qr", assigned_staff_id: otherId },
+  ]).select("id"));
+  const s1 = sessions[0].id;
+  const category = must(await admin.from("categories").insert({ local_id: local.id, name: "Platos", position: 1, active: true }).select("id").single());
+  const dish = must(await admin.from("dishes").insert({ local_id: local.id, category_id: category.id, name: "Sopa", position: 1 }).select("id").single());
+  const order = must(await admin.from("orders").insert({
+    local_id: local.id, session_id: s1, device_uid: null, source: "mesero", status: "sent", idempotency_key: randomUUID(),
+    sent_at: new Date().toISOString(),
+  }).select("id").single());
+  must(await admin.from("order_items").insert([1500, 2000].map((unit_price_cents) => ({
+    local_id: local.id, session_id: s1, order_id: order.id, dish_id: dish.id, dish_name: "Sopa", portion_name: "Única",
+    removed_ingredients: [], extras: [], unit_price_cents, allergens: [], state: "entregado", delivered_at: new Date().toISOString(),
+  }))).select("id"));
+  const payments = async () => must(await admin.from("payments").select("kind, method, amount_cents, reference").eq("session_id", s1).order("created_at"));
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/ingresar");
+  await page.evaluate((c) => {
+    localStorage.setItem("sirvo.localCode", c);
+    localStorage.setItem("sirvo:avisos-despues", "1");
+  }, staffCode);
+  await page.reload();
+  await page.getByLabel("Celular").fill(meseroPhone);
+  await page.getByLabel("PIN", { exact: true }).fill(pin);
+  await page.getByRole("button", { name: "Ingresar" }).click();
+  await expect(page).toHaveURL(/\/mesero$/);
+
+  await page.getByTestId("mesa-1").click();
+  const account = page.getByRole("region", { name: "Cuenta" });
+  await expect(account).toContainText("Bs 35,00");
+
+  // CA-04 + CA-01: "Partes iguales (2)" propone Bs 17,50; un doble toque registra un solo pago (D19).
+  await account.getByRole("button", { name: "Cobrar" }).click();
+  let pay = page.getByRole("dialog", { name: /Cobrar mesa 1/ });
+  await expect(pay.getByText(/propina|tarjeta/i)).toHaveCount(0);
+  await pay.getByRole("button", { name: "Partes iguales (2)" }).click();
+  await expect(pay.getByLabel("Monto (Bs)")).toHaveValue("17,50");
+  await pay.getByRole("button", { name: "QR", exact: true }).click();
+  await pay.getByLabel("Referencia (opcional)").fill(`TX-${suffix}`);
+  await pay.getByRole("button", { name: "Registrar pago" }).dblclick();
+  await expect(page.getByText("Pago registrado: Bs 17,50.")).toBeVisible();
+  await expect(account).toContainText("Bs 17,50");
+  expect(await payments()).toEqual([{ kind: "payment", method: "qr", amount_cents: 1750, reference: `TX-${suffix}` }]);
+  expect(must(await admin.from("table_sessions").select("status").eq("id", s1).single()).status).toBe("open");
+
+  // Pago final en efectivo con "Por ítems": la mesa queda libre sola (D13).
+  await account.getByRole("button", { name: "Cobrar" }).click();
+  pay = page.getByRole("dialog", { name: /Cobrar mesa 1/ });
+  await pay.getByRole("button", { name: "Por ítems" }).click();
+  await pay.getByRole("checkbox", { name: /Bs 20,00/ }).check();
+  await expect(pay.getByLabel("Monto (Bs)")).toHaveValue("20,00");
+  await pay.getByRole("button", { name: "Registrar pago" }).click();
+  await expect(pay.getByRole("alert")).toHaveText("El monto supera el saldo disponible.");
+  await pay.getByLabel("Monto (Bs)").fill("17,50");
+  await pay.getByRole("button", { name: "Registrar pago" }).click();
+  await expect(page.getByRole("button", { name: "Abrir mesa" })).toBeVisible();
+  await page.getByRole("button", { name: "Volver a mesas" }).click();
+  await expect(page.getByTestId("mesa-1")).toContainText("Libre");
+  expect(must(await admin.from("table_sessions").select("status").eq("id", s1).single()).status).toBe("closed");
+  expect((await payments()).map((p) => `${p.method}:${p.amount_cents}`)).toEqual(["qr:1750", "efectivo:1750"]);
+});

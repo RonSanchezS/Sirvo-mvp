@@ -29,3 +29,10 @@
 - El alta Fundador conserva la elegibilidad durante la prueba; la fecha de fin y el descuento se fijan al registrar el primer cobro. Una baja desde Banquete conserva el beneficio hasta la fecha en que se hace efectivo el cambio.
 - `pending_plan_effective_at` fija el momento de aplicación para que un cobro anticipado no lo posponga al actualizar el vencimiento. Una tarea programada aplica las bajas y caduca el beneficio Fundador; F6.3 deberá integrar este comportamiento sin duplicar la tarea.
 - El cambio inicial de contraseña usa una bandera en `staff` de escritura privilegiada, además de la metadata de Auth, porque el dueño puede modificar su propia metadata. Si el resultado de la RPC de alta es incierto por un fallo de red, la cuenta no se elimina automáticamente: requiere conciliación para evitar borrar un usuario cuyo alta pudiera estar confirmándose.
+## F5.5 · Cobro (SCRUM-35)
+
+- `register_payment` y `register_refund` devuelven la fila de `payments`. Una clave ya usada por otra sesión o por el otro tipo (pago/devolución) responde `invalid_state`; método fuera de `efectivo`/`qr`, monto ≤ 0, clave vacía o sesión cerrada también responden `invalid_state` (la lista cerrada de 4.3 no tiene un código de entrada inválida).
+- Devolución: el rol que no es encargado ni dueño recibe `forbidden` (como el resto de las RPC); las condiciones de negocio de D14 (saldo, monto, ítem anulado de la sesión, motivo) responden `refund_not_allowed`. Solo sobre sesiones abiertas.
+- Sin `require_writable`: cobrar y devolver cierran servicio ya consumido, como F5.4.
+- La UI guarda la clave en `sessionStorage` por sesión de mesa hasta el ok o un error de negocio. Si el usuario cambia el monto después de un fallo de red y vuelve a tocar "Registrar pago", se reusa la clave: si el primer intento llegó, se devuelve ese pago y no se crea otro.
+- "Partes iguales (N)" rellena la primera parte (`floor(saldo/N)`); la última persona paga el saldo restante. "Por ítems" suma los ítems marcados sin descontar lo ya pagado: solo propone, el servidor valida el saldo.

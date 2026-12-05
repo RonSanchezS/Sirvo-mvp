@@ -52,3 +52,9 @@ export function canVoid(roles: readonly string[], state: ItemState): boolean {
   if (state === "anulado" || state === "rechazado") return false;
   return roles.some((r) => (state === "nuevo" ? OPERATORS : MANAGERS).includes(r));
 }
+
+/** RN-01 de F5.5: mismos roles que valida register_payment (cocina no cobra). */
+export const canPay = (roles: readonly string[]): boolean => roles.some((r) => [...OPERATORS, "cajero"].includes(r));
+
+/** D14: solo encargado o dueño registran devoluciones, como valida register_refund. */
+export const canRefund = (roles: readonly string[]): boolean => roles.some((r) => MANAGERS.includes(r));
