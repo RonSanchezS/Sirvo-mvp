@@ -68,8 +68,8 @@ async function seedAndLogin(page: Page) {
 
 test("la cocina empieza un plato, lo deshace y lo rechaza por alérgeno", async ({ page }) => {
   const { admin, order } = await seedAndLogin(page);
-  const nuevos = page.getByRole("region", { name: "Nuevos" });
-  const preparando = page.getByRole("region", { name: "Preparando" });
+  const nuevos = page.getByRole("region", { name: "Nuevos", exact: true });
+  const preparando = page.getByRole("region", { name: "Preparando", exact: true });
   const card = nuevos.getByRole("article", { name: /^Mesa 5 · \d{2}:\d{2}$/ });
   await expect(card.getByText("Silpancho · Entera")).toBeVisible();
   await expect(card.getByText("ALERGIA: Maní")).toBeVisible();
@@ -105,7 +105,7 @@ test("el modo TV muestra el pedido sin controles, con letra grande y se actualiz
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto("/kds?modo=tv");
 
-  const nuevos = page.getByRole("region", { name: "Nuevos" });
+  const nuevos = page.getByRole("region", { name: "Nuevos", exact: true });
   const dish = nuevos.getByText("Silpancho · Entera");
   await expect(dish).toBeVisible();
   await expect(nuevos.getByText("ALERGIA: Maní")).toBeVisible();
@@ -123,7 +123,7 @@ test("el modo TV muestra el pedido sin controles, con letra grande y se actualiz
 
   // CA-03: un cambio hecho en otro lado llega por el canal y la TV lo refleja.
   must(await admin.from("order_items").update({ state: "preparando" }).eq("order_id", order.id).select("id"));
-  await expect(page.getByRole("region", { name: "Preparando" }).getByText("Silpancho · Entera")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Preparando", exact: true }).getByText("Silpancho · Entera")).toBeVisible();
   await expect(dish).toHaveCount(0);
   await expect(main.getByRole("button")).toHaveCount(0);
 });

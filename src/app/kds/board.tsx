@@ -164,7 +164,9 @@ export function KdsBoard({ localId, tv = false }: { localId: string; tv?: boolea
                   {count}<span className="sr-only"> platos</span>
                 </span>
               </div>
-              <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-3">
+              {/* Interactivo: la columna se desplaza con teclado. En TV no hay nada enfocable. */}
+              <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-3 outline-none focus-visible:ring-3 focus-visible:ring-brand/40 focus-visible:ring-inset"
+                {...(!tv && { tabIndex: 0, role: "region", "aria-label": `Pedidos en ${col.title}` })}>
                 {!cards.length && <p className="py-8 text-center text-ink-muted tv:text-3xl">Sin pedidos</p>}
                 {cards.map((card) => (
                   <OrderCard key={card.orderId} card={card} now={now} busy={busy} actionLabel={action?.label}
