@@ -2,6 +2,7 @@
 -- RN-01 avanza nuevo→preparando→listo; deshacer (preparando→nuevo, listo→preparando) solo hacia previous_state.
 -- RN-02 cocina/encargado/dueno operan; mesero solo pasa a listo. RN-03 mismo estado = no-op.
 -- RN-04 el rechazo solo desde nuevo/preparando, sale del total (session_balance excluye 'rechazado') y llama al cierre.
+-- Una suscripción pausada bloquea la cocina (subscription_paused).
 -- Solo ítems de pedidos 'sent' (lo que ve el KDS). El aviso al KDS lo da el trigger notify_order_items (F1.7).
 
 create function public.set_item_state(p_item uuid, p_to text) returns jsonb
@@ -21,6 +22,7 @@ begin
   if p_to is distinct from 'listo' and not private.has_role(v_item.local_id, array['cocina', 'encargado', 'dueno']) then
     perform private.fail('forbidden');
   end if;
+  if (private.local_subscription(v_item.local_id)).status = 'paused' then perform private.fail('subscription_paused'); end if;
   if p_to is null or p_to not in ('nuevo', 'preparando', 'listo')
     or not exists (select 1 from public.orders o where o.id = v_item.order_id and o.status = 'sent') then
     perform private.fail('invalid_state');
@@ -70,6 +72,7 @@ begin
   if not found or not private.has_role(v_item.local_id, array['cocina', 'encargado', 'dueno']) then
     perform private.fail('forbidden');
   end if;
+  if (private.local_subscription(v_item.local_id)).status = 'paused' then perform private.fail('subscription_paused'); end if;
   if not exists (select 1 from public.orders o where o.id = v_item.order_id and o.status = 'sent') then
     perform private.fail('invalid_state');
   end if;
