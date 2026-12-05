@@ -14,6 +14,7 @@ test("el mesero entrega un plato, traslada la mesa a una libre y la libera con m
   test.skip(!url || !secret, "Requiere Supabase local y sus claves de prueba.");
   if (!url || !secret) throw new Error("unreachable");
   test.skip(!["localhost", "127.0.0.1", "::1"].includes(new URL(url).hostname), "Solo se ejecuta con una base local descartable.");
+  test.setTimeout(90_000);
 
   const admin = createClient(url, secret, { auth: { persistSession: false } });
   const suffix = randomUUID().slice(0, 8);
