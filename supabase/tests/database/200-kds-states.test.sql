@@ -1,5 +1,5 @@
 begin;
-select plan(36);
+select plan(38);
 
 -- u1 cocina, u2 encargado, u3 dueno, u4 mesero (asignado), u5 cajero; u6 cocina de otro local.
 insert into auth.users (id, aud, role, email, is_anonymous) values
@@ -153,5 +153,13 @@ select public.reject_item_allergen('9c000000-0000-0000-0000-000000001106');
 reset role;
 select is((select status from public.table_sessions where id = '9c000000-0000-0000-0000-000000000f02'), 'closed', 'RN-04: rejecting the last item closes the session');
 select is((select status from public.table_sessions where id = '9c000000-0000-0000-0000-000000000f01'), 'open', 'RN-04: a session with pending items stays open');
+-- Una suscripcion pausada bloquea la cocina.
+insert into public.subscriptions (payer_type, payer_id, plan_id, period, status)
+select 'local', '9c000000-0000-0000-0000-000000000b01', id, 'mensual', 'paused' from public.plans where key = 'entrada';
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"9c000000-0000-0000-0000-000000000001","role":"authenticated"}';
+select throws_ok($$select public.set_item_state('9c000000-0000-0000-0000-000000001101', 'preparando')$$, 'P0001', 'subscription_paused', 'a paused subscription blocks set_item_state');
+select throws_ok($$select public.reject_item_allergen('9c000000-0000-0000-0000-000000001105')$$, 'P0001', 'subscription_paused', 'a paused subscription blocks reject_item_allergen');
+reset role;
 select * from finish();
 rollback;
