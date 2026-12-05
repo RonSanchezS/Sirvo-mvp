@@ -47,7 +47,7 @@ Estados:
 | Pantalla | ID de Stitch | Implementa | Estado |
 | --- | --- | --- | --- |
 | KDS Cocina – Pantalla de Pedidos (vigente: `bb05521738834256909b0299ebe5717e`; `cf1fc65aacc044b891dd8acc40fe2faf` queda como variante) | `bb05521738834256909b0299ebe5717e` | `src/app/kds/page.tsx`, `src/app/kds/board.tsx` (`KdsBoard`), `src/lib/kds.ts` | Implementada (F4.2); sin estaciones, impresión, sonido ni historial (no hay datos en el MVP) |
-| KDS en tablet de 1024 px y TV de 1920 px | — | Tablet: `src/app/kds/board.tsx`; TV: pendiente (F4.3) | Sin diseño (F0.4); la tablet sigue la pantalla de Stitch a 1024 px |
+| KDS en tablet de 1024 px y TV de 1920 px | — | `src/app/kds/board.tsx` (tablet en `/kds`; TV en `/kds?modo=tv` con la prop `tv`: sin botones en el DOM, letra ≥28 px con la variante `tv:`) | Sin diseño (F0.4); la tablet sigue la pantalla de Stitch a 1024 px y la TV la escala para 1920×1080 |
 
 ## Panel del local (`/admin`)
 
