@@ -43,7 +43,7 @@ test("la cocina empieza un plato, lo ve en Preparando y lo deshace", async ({ pa
   const session = must(await admin.from("table_sessions").insert({
     local_id: local.id, table_id: table.id, status: "open", opened_via: "qr",
   }).select("id").single());
-  const category = must(await admin.from("categories").insert({ local_id: local.id, name: "Platos", position: 1 }).select("id").single());
+  const category = must(await admin.from("categories").insert({ local_id: local.id, name: "Platos", position: 1, active: true }).select("id").single());
   const dish = must(await admin.from("dishes").insert({
     local_id: local.id, category_id: category.id, name: "Silpancho", position: 1,
   }).select("id").single());
