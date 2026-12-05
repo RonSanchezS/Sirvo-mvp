@@ -12,6 +12,8 @@ test("el mesero atiende, confirma, agrega pedido, anula y abre una mesa desde Me
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const secret = process.env.SUPABASE_SECRET_KEY;
   test.skip(!url || !secret, "Requiere Supabase local y sus claves de prueba.");
+  // Recorre todo el flujo de la pestaña Mesas en una sola prueba: más largo que el límite por defecto de 30 s.
+  test.setTimeout(90_000);
   if (!url || !secret) throw new Error("unreachable");
   test.skip(!["localhost", "127.0.0.1", "::1"].includes(new URL(url).hostname), "Solo se ejecuta con una base local descartable.");
 
