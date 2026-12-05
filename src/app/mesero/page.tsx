@@ -3,6 +3,7 @@ import { Suspense } from "react";
 
 import { OfflineBanner } from "@/components/offline-banner";
 import { requireRoles } from "@/lib/auth/staff";
+import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 import { PushReminder } from "./push-reminder";
@@ -13,8 +14,9 @@ async function Mesero() {
   const roles = await requireRoles(["mesero", "cajero", "encargado", "dueno"]);
   const client = await createServerSupabaseClient();
   const { data: claims } = await client.auth.getClaims();
+  // auth_user_id no se puede leer con el rol authenticated: se busca la propia fila con el cliente admin y el id ya verificado.
   // shortcut: un solo local por persona (MVP, como /kds).
-  const { data: staff } = await client.from("staff").select("id, local_id")
+  const { data: staff } = await createAdminSupabaseClient().from("staff").select("id, local_id")
     .eq("auth_user_id", claims?.claims.sub ?? "").eq("active", true).order("created_at").limit(1).maybeSingle();
   const shift = staff && await loadShift(client, staff.id, staff.local_id);
 
