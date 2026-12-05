@@ -109,6 +109,8 @@ test("el modo TV muestra el pedido sin controles, con letra grande y se actualiz
   const dish = nuevos.getByText("Silpancho · Entera");
   await expect(dish).toBeVisible();
   await expect(nuevos.getByText("ALERGIA: Maní")).toBeVisible();
+  // Solo Listos espera retiro: en TV, sin botón de acción, Nuevos no muestra ese texto.
+  await expect(nuevos.getByText(/Esperando retiro/)).toHaveCount(0);
 
   // RN-01: ni ocultos ni deshabilitados; el DOM no tiene botones, enlaces ni campos.
   const main = page.getByRole("main");

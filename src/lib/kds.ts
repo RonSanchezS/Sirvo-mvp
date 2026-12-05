@@ -58,3 +58,14 @@ export function allergyText(item: Pick<KdsItem, "allergens" | "allergy_note">): 
 export function canUndo(undo: { at: number } | null, now: number): boolean {
   return undo !== null && now - undo.at < UNDO_MS;
 }
+
+/** TV (F4.3): índice de la primera tarjeta de cada página. `boxes` son [arriba, abajo] de cada tarjeta y `height` el alto útil;
+ *  una tarjeta más alta que la pantalla va sola en su página. */
+export function pageStarts(boxes: [number, number][], height: number): number[] {
+  const starts = [0];
+  if (height <= 0) return starts; // aún sin medir
+  for (let i = 1; i < boxes.length; i++) {
+    if (boxes[i][1] - boxes[starts[starts.length - 1]][0] > height) starts.push(i);
+  }
+  return starts;
+}

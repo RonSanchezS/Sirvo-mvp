@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  allergyText, canUndo, formatElapsed, groupKdsColumns, type KdsItem, UNDO_MS, waitingLabel,
+  allergyText, canUndo, formatElapsed, groupKdsColumns, type KdsItem, pageStarts, UNDO_MS, waitingLabel,
 } from "@/lib/kds";
 
 const item = (id: string, order_id: string, state: KdsItem["state"], extra: Partial<KdsItem> = {}): KdsItem => ({
@@ -48,5 +48,23 @@ describe("kds", () => {
     expect(canUndo(null, 0)).toBe(false);
     expect(canUndo({ at: 1_000 }, 1_000 + UNDO_MS - 1)).toBe(true);
     expect(canUndo({ at: 1_000 }, 1_000 + UNDO_MS)).toBe(false);
+  });
+});
+
+describe("pageStarts", () => {
+  it("parte en páginas de tarjetas completas", () => {
+    // tarjetas de 100 px con 12 px de separación en una columna de 300 px: entran 2 por página
+    const boxes: [number, number][] = [0, 1, 2, 3, 4].map((i) => [i * 112, i * 112 + 100]);
+    expect(pageStarts(boxes, 300)).toEqual([0, 2, 4]);
+  });
+  it("una sola página cuando todo entra o no hay tarjetas", () => {
+    expect(pageStarts([[0, 100], [112, 212]], 300)).toEqual([0]);
+    expect(pageStarts([], 300)).toEqual([0]);
+  });
+  it("una tarjeta más alta que la pantalla va sola", () => {
+    expect(pageStarts([[0, 100], [112, 600], [612, 700]], 300)).toEqual([0, 1, 2]);
+  });
+  it("sin alto medido no pagina", () => {
+    expect(pageStarts([[0, 100], [112, 212]], 0)).toEqual([0]);
   });
 });
