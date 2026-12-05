@@ -1,6 +1,6 @@
 "use client";
 
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, UtensilsCrossed } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useState } from "react";
@@ -53,32 +53,50 @@ export default function IngresarPage() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-sm p-6">
-      <h1 className="text-2xl font-semibold text-ink">Ingresar</h1>
+    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-6 pt-12 pb-6">
+      <div className="flex flex-col items-center text-center">
+        <span className="mb-4 flex size-20 items-center justify-center rounded-full bg-brand/10 text-brand-strong">
+          <UtensilsCrossed aria-hidden="true" className="size-9" />
+        </span>
+        <h1 className="text-2xl font-bold tracking-tight text-ink">Ingresar</h1>
+        <p className="mt-1 text-sm text-ink-muted">Acceso para el personal</p>
+      </div>
       {localCode !== null && (
-        <form onSubmit={onSubmit} className="mt-6 grid gap-4">
-          {localCode === "" && (
+        <form onSubmit={onSubmit} className="mt-8 flex flex-1 flex-col">
+          <div className="grid gap-5 rounded-2xl border border-border bg-surface p-5">
+            {localCode === "" && (
+              <div className="grid gap-2">
+                <Label htmlFor="localCode" className="text-[13px] font-semibold text-ink-muted">Código del local</Label>
+                <Input id="localCode" name="localCode" required maxLength={6} autoCapitalize="characters" className="h-13 rounded-xl bg-bg text-base uppercase tracking-widest" />
+              </div>
+            )}
             <div className="grid gap-2">
-              <Label htmlFor="localCode">Código del local</Label>
-              <Input id="localCode" name="localCode" required maxLength={6} autoCapitalize="characters" className="min-h-12" />
+              <Label htmlFor="phone" className="text-[13px] font-semibold text-ink-muted">Número de celular</Label>
+              <div className="flex h-13 items-center rounded-xl border border-input bg-bg px-3.5 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
+                <span aria-hidden="true" className="pr-3 text-[13px] font-semibold text-ink">+591</span>
+                <span aria-hidden="true" className="mr-3 h-5 w-px bg-border" />
+                <input id="phone" name="phone" required inputMode="numeric" pattern="\d{8}" maxLength={8} autoComplete="tel-national" placeholder="77012345"
+                  className="w-full bg-transparent text-base tracking-wide text-ink outline-none placeholder:text-ink-muted/60" />
+              </div>
             </div>
-          )}
-          <div className="grid gap-2">
-            <Label htmlFor="phone">Celular</Label>
-            <Input id="phone" name="phone" required inputMode="numeric" pattern="\d{8}" maxLength={8} autoComplete="tel-national" className="min-h-12" />
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor="pin">PIN</Label>
-            <div className="flex gap-2">
-              <Input id="pin" name="pin" required inputMode="numeric" pattern="\d{4,6}" maxLength={6} type={showPin ? "text" : "password"} autoComplete="current-password" className="min-h-12" />
-              <Button type="button" variant="outline" className="min-h-12 min-w-12" aria-label={showPin ? "Ocultar PIN" : "Mostrar PIN"} onClick={() => setShowPin((v) => !v)}>
-                {showPin ? <EyeOff /> : <Eye />}
-              </Button>
+            <div className="grid gap-2">
+              <div className="flex items-center justify-between">
+                <Label htmlFor="pin" className="text-[13px] font-semibold text-ink-muted">PIN</Label>
+                <button type="button" aria-label={showPin ? "Ocultar PIN" : "Mostrar PIN"} onClick={() => setShowPin((v) => !v)}
+                  className="-mr-2 flex size-11 items-center justify-center rounded-full text-ink-muted hover:text-brand-strong">
+                  {showPin ? <EyeOff aria-hidden="true" className="size-5" /> : <Eye aria-hidden="true" className="size-5" />}
+                </button>
+              </div>
+              <Input id="pin" name="pin" required inputMode="numeric" pattern="\d{4,6}" maxLength={6} type={showPin ? "text" : "password"} autoComplete="current-password"
+                placeholder="••••" className="h-14 rounded-xl bg-bg text-center text-xl font-bold tracking-[0.5em]" />
             </div>
+            {error && <p role="alert" className="text-sm font-semibold text-brand-strong">{error}</p>}
           </div>
-          {error && <p role="alert" className="text-sm text-brand-strong">{error}</p>}
-          <Button type="submit" disabled={pending} className="min-h-12">Ingresar</Button>
-          <Link href="/admin/ingresar" className="text-sm text-ink-muted underline">Soy el dueño</Link>
+          <div className="mt-auto flex flex-col gap-3.5 pt-8">
+            <Button type="submit" disabled={pending} className="h-13 w-full rounded-2xl text-[15px] font-semibold">Ingresar</Button>
+            <p className="text-center text-[13px] text-ink-muted">¿Eres nuevo u olvidaste tu PIN? Pídeselo al encargado del local.</p>
+            <Link href="/admin/ingresar" className="text-center text-[13px] font-semibold text-brand-strong underline underline-offset-4">Soy el dueño</Link>
+          </div>
         </form>
       )}
     </main>

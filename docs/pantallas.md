@@ -32,8 +32,8 @@ Estados:
 
 | Pantalla | ID de Stitch | Implementa | Estado |
 | --- | --- | --- | --- |
-| Iniciar Sesión Mesero – La Casona Gourmet | `bf3b1075d0cd42408ffd9365913a87f3` | `src/app/ingresar/page.tsx` | Ruta sin pase visual |
-| Cambiar PIN – Primer Ingreso Mesero | `0991f56b8c8c49068536c89163ff1727` | `src/app/ingresar/cambiar-pin/page.tsx` | Ruta sin pase visual |
+| Iniciar Sesión Mesero – La Casona Gourmet | `bf3b1075d0cd42408ffd9365913a87f3` | `src/app/ingresar/page.tsx` | Implementada |
+| Cambiar PIN – Primer Ingreso Mesero | `0991f56b8c8c49068536c89163ff1727` | `src/app/ingresar/cambiar-pin/page.tsx` | Implementada |
 | App Mesero – Gestión de Mesas y Pedidos | `ed4fb80fccaf45ac97a6ec8950fad836` | `src/app/mesero/page.tsx` | Pendiente (F5) |
 | Mesas – App Camarero (vigente) | `2dc210a0d10e42a6b4b1bad4bb0f05f9` | `src/app/mesero/page.tsx` | Pendiente (F5) |
 | Mesas – App Camarero (descartadas: misma grilla con un modal encima) | `18377857989215443727`, `10258936688891664562` | — | No vigente |
@@ -47,9 +47,9 @@ Estados:
 
 | Pantalla | ID de Stitch | Implementa | Estado |
 | --- | --- | --- | --- |
-| KDS Cocina – Pantalla de Pedidos (vigente) | `bb05521738834256909b0299ebe5717e` | `src/app/kds/page.tsx` | Pendiente (F4) |
+| KDS Cocina – Pantalla de Pedidos (vigente) | `bb05521738834256909b0299ebe5717e` | `src/app/kds/page.tsx`, `src/app/kds/board.tsx` (`KdsBoard`), `src/lib/kds.ts` | Implementada (F4.2); sin estaciones, impresión, sonido ni historial (no hay datos en el MVP) |
 | KDS Cocina (descartada: render incompleto) | `cf1fc65aacc044b891dd8acc40fe2faf` | — | No vigente |
-| KDS en tablet de 1024 px y TV de 1920 px | — | — | Sin diseño (F0.4) |
+| KDS en tablet de 1024 px y TV de 1920 px | — | `src/app/kds/board.tsx` (tablet en `/kds`; TV en `/kds?modo=tv` con la prop `tv`: sin botones en el DOM, letra ≥28 px con la variante `tv:`, columnas paginadas cada 8 s) | Sin diseño (F0.4); la tablet sigue la pantalla de Stitch a 1024 px y la TV la escala para 1920×1080 |
 
 ## Panel del local (`/admin`)
 
