@@ -1,7 +1,8 @@
 "use client";
 
 import {
-  Banknote, BellRing, Check, CircleDashed, CirclePlus, Hourglass, type LucideIcon, Users, UtensilsCrossed,
+  ArrowRightLeft, Banknote, BellRing, Check, CircleDashed, CirclePlus, DoorOpen, HandPlatter, Hourglass, type LucideIcon, Users,
+  UtensilsCrossed,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -12,6 +13,7 @@ import { getErrorMessage } from "@/lib/errors";
 import {
   canOperate, canVoid, type FloorData, type FloorRow, floorRows, TABLE_STATUSES, type TableStatus,
 } from "@/lib/floor";
+import { formatBs } from "@/lib/money";
 import { callRpc } from "@/lib/rpc";
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
 import { groupByOrder, type StatusItem, type StatusOrder } from "@/lib/table-status";
@@ -32,6 +34,10 @@ const TONE: Record<TableStatus, string> = {
 const BTN = "inline-flex min-h-12 items-center justify-center gap-2 rounded-lg px-4 text-base font-semibold disabled:opacity-60";
 const PRIMARY = `${BTN} bg-brand-strong text-white`;
 const SECONDARY = `${BTN} border border-border bg-surface text-ink`;
+const DIALOG = "max-w-md gap-4 rounded-card border border-border bg-surface p-6 text-ink ring-0 sm:max-w-md";
+const REASON = "w-full resize-none rounded-card border border-border bg-bg p-3 text-base font-normal text-ink";
+const CANCEL = "min-h-12 rounded-lg border border-border bg-surface text-base font-bold text-ink";
+const DANGER = "min-h-12 rounded-lg bg-brand-strong text-base font-bold text-white disabled:opacity-60";
 
 /** Salón en vivo por `local:<id>:floor` (D17: aviso mínimo y se vuelve a leer, como useKdsItems). */
 function useFloor(localId: string) {
@@ -161,7 +167,12 @@ export function Floor({ localId, staffId, roles }: { localId: string; staffId: s
                     <span className="block truncate text-base font-semibold text-ink">{i.dish_name}</span>
                     <span className="block text-sm text-ink-muted">Mesa {tableOf(i.session_id)} · {i.portion_name}</span>
                   </span>
-                  <StateBadge state="listo" className="shrink-0" />
+                  {operator ? (
+                    <button type="button" disabled={busy} onClick={() => void run("deliver_item", { p_item: i.id })}
+                      aria-label={`Entregar ${i.dish_name}, mesa ${tableOf(i.session_id)}`} className={`${PRIMARY} shrink-0`}>
+                      <HandPlatter aria-hidden="true" className="size-5" />Entregar
+                    </button>
+                  ) : <StateBadge state="listo" className="shrink-0" />}
                 </li>
               ))}
             </ul>
@@ -178,7 +189,9 @@ export function Floor({ localId, staffId, roles }: { localId: string; staffId: s
       {selected && (
         <TableDetail row={selected} localId={localId} roles={roles} version={version} busy={busy} failure={failure}
           calls={data.calls.filter((c) => c.session_id === selected.session?.id)}
-          onRun={run} onClose={() => { setOpenId(null); setFailure(null); }} />
+          free={rows.filter((r) => !r.session)}
+          balance={data.balances.find((b) => b.session_id === selected.session?.id)?.balance_cents ?? 0}
+          onRun={run} onMoved={setOpenId} onClose={() => { setOpenId(null); setFailure(null); }} />
       )}
     </section>
   );
@@ -211,15 +224,18 @@ function TableGroup({ title, rows, onOpen }: { title: string; rows: FloorRow[]; 
   );
 }
 
-function TableDetail({ row, localId, roles, version, busy, failure, calls, onRun, onClose }: {
+function TableDetail({ row, localId, roles, version, busy, failure, calls, free, balance, onRun, onMoved, onClose }: {
   row: FloorRow; localId: string; roles: string[]; version: number; busy: boolean; failure: string | null;
-  calls: FloorData["calls"]; onRun: (name: string, args: Record<string, unknown>) => Promise<boolean>; onClose: () => void;
+  calls: FloorData["calls"]; free: FloorRow[]; balance: number;
+  onRun: (name: string, args: Record<string, unknown>) => Promise<boolean>; onMoved: (tableId: string) => void; onClose: () => void;
 }) {
   const [orders, setOrders] = useState<StatusOrder[]>([]);
   const [items, setItems] = useState<StatusItem[]>([]);
   const [voiding, setVoiding] = useState<StatusItem | null>(null);
   const [reason, setReason] = useState("");
   const [ordering, setOrdering] = useState(false);
+  const [moving, setMoving] = useState(false);
+  const [releasing, setReleasing] = useState(false);
   const [notice, setNotice] = useState("");
   const sessionId = row.session?.id;
   const operator = canOperate(roles);
@@ -243,6 +259,16 @@ function TableDetail({ row, localId, roles, version, busy, failure, calls, onRun
   async function voidItem() {
     if (!voiding || !reason.trim()) return;
     if (await onRun("void_item", { p_item_id: voiding.id, p_reason: reason.trim() })) setVoiding(null);
+  }
+
+  // D12: la sesión cambia de mesa y el detalle la sigue a su nueva mesa.
+  async function move(tableId: string) {
+    if (await onRun("transfer_session", { p_session: sessionId, p_dest_table: tableId })) { setMoving(false); onMoved(tableId); }
+  }
+
+  async function release() {
+    if (!reason.trim()) return;
+    if (await onRun("release_table", { p_session: sessionId, p_reason: reason.trim() })) onClose();
   }
 
   return (
@@ -286,6 +312,12 @@ function TableDetail({ row, localId, roles, version, busy, failure, calls, onRun
                     <span className="block text-sm text-ink-muted">{i.portion_name}{i.void_reason ? ` · ${i.void_reason}` : ""}</span>
                   </span>
                   <StateBadge state={i.state} />
+                  {i.state === "listo" && operator && (
+                    <button type="button" disabled={busy} aria-label={`Entregar ${i.dish_name}`}
+                      onClick={() => void onRun("deliver_item", { p_item: i.id })} className={PRIMARY}>
+                      <HandPlatter aria-hidden="true" className="size-5" />Entregar
+                    </button>
+                  )}
                   {canVoid(roles, i.state) && (
                     <button type="button" disabled={busy} aria-label={`Anular ${i.dish_name}`}
                       onClick={() => { setReason(""); setVoiding(i); }} className={`${SECONDARY} min-w-12`}>
@@ -310,24 +342,77 @@ function TableDetail({ row, localId, roles, version, busy, failure, calls, onRun
             <UtensilsCrossed aria-hidden="true" className="size-5" />Agregar pedido
           </button>
         )}
+
+        {sessionId && operator && (
+          <div className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-2">
+            <button type="button" disabled={busy} className={SECONDARY} onClick={() => setMoving(true)}>
+              <ArrowRightLeft aria-hidden="true" className="size-5 shrink-0" />Trasladar
+            </button>
+            <button type="button" disabled={busy} className={`${BTN} border border-brand-strong bg-surface text-brand-strong`}
+              onClick={() => { setReason(""); setReleasing(true); }}>
+              <DoorOpen aria-hidden="true" className="size-5 shrink-0" />Liberar
+            </button>
+          </div>
+        )}
       </div>
 
       <Dialog open={!!voiding} onOpenChange={(o) => { if (!o) setVoiding(null); }}>
-        <DialogContent showCloseButton={false}
-          className="max-w-md gap-4 rounded-card border border-border bg-surface p-6 text-ink ring-0 sm:max-w-md">
+        <DialogContent showCloseButton={false} className={DIALOG}>
           <DialogTitle className="text-xl font-black text-ink">Anular {voiding?.dish_name}</DialogTitle>
           <DialogDescription className="text-base text-ink-muted">El motivo es obligatorio y queda en la auditoría.</DialogDescription>
           <label className="flex flex-col gap-2 text-base font-semibold text-ink">
             Motivo
-            <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={200} required
-              className="w-full resize-none rounded-card border border-border bg-bg p-3 text-base font-normal text-ink" />
+            <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={200} required className={REASON} />
           </label>
           {failure && <p role="alert" className="text-sm font-semibold text-brand-strong">{failure}</p>}
           <div className="grid grid-cols-2 gap-3">
-            <DialogClose className="min-h-12 rounded-lg border border-border bg-surface text-base font-bold text-ink">Cancelar</DialogClose>
-            <button type="button" disabled={busy || !reason.trim()} onClick={() => void voidItem()}
-              className="min-h-12 rounded-lg bg-brand-strong text-base font-bold text-white disabled:opacity-60">
+            <DialogClose className={CANCEL}>Cancelar</DialogClose>
+            <button type="button" disabled={busy || !reason.trim()} onClick={() => void voidItem()} className={DANGER}>
               Anular
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={moving} onOpenChange={setMoving}>
+        <DialogContent showCloseButton={false} className={DIALOG}>
+          <DialogTitle className="text-xl font-black text-ink">Trasladar mesa {row.number}</DialogTitle>
+          <DialogDescription className="text-base text-ink-muted">
+            Elige una mesa libre. Los pedidos, el saldo y los comensales pasan con la sesión.
+          </DialogDescription>
+          {free.length ? (
+            <ul className="grid grid-cols-[repeat(3,minmax(0,1fr))] gap-2">
+              {free.map((t) => (
+                <li key={t.id}>
+                  <button type="button" disabled={busy} aria-label={`Trasladar a mesa ${t.number}`}
+                    onClick={() => void move(t.id)} className={`${SECONDARY} w-full`}>
+                    {t.number}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="text-base text-ink">No hay mesas libres.</p>}
+          {failure && <p role="alert" className="text-sm font-semibold text-brand-strong">{failure}</p>}
+          <DialogClose className={CANCEL}>Cancelar</DialogClose>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={releasing} onOpenChange={setReleasing}>
+        <DialogContent showCloseButton={false} className={DIALOG}>
+          <DialogTitle className="text-xl font-black text-ink">Liberar mesa {row.number}</DialogTitle>
+          <DialogDescription className="text-base text-ink-muted">
+            La sesión se cierra. El motivo es obligatorio y queda en la auditoría.
+          </DialogDescription>
+          {balance > 0 && <p className="text-base font-semibold text-brand-strong">Saldo pendiente: {formatBs(balance)}</p>}
+          <label className="flex flex-col gap-2 text-base font-semibold text-ink">
+            Motivo
+            <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={200} required className={REASON} />
+          </label>
+          {failure && <p role="alert" className="text-sm font-semibold text-brand-strong">{failure}</p>}
+          <div className="grid grid-cols-2 gap-3">
+            <DialogClose className={CANCEL}>Cancelar</DialogClose>
+            <button type="button" disabled={busy || !reason.trim()} onClick={() => void release()} className={DANGER}>
+              Liberar
             </button>
           </div>
         </DialogContent>
