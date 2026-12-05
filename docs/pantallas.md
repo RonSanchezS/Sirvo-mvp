@@ -35,7 +35,8 @@ Estados:
 | Iniciar Sesión Mesero – La Casona Gourmet | `bf3b1075d0cd42408ffd9365913a87f3` | `src/app/ingresar/page.tsx` | Implementada |
 | Cambiar PIN – Primer Ingreso Mesero | `0991f56b8c8c49068536c89163ff1727` | `src/app/ingresar/cambiar-pin/page.tsx` | Implementada |
 | App Mesero – Gestión de Mesas y Pedidos | `ed4fb80fccaf45ac97a6ec8950fad836` | `src/app/mesero/page.tsx` | Pendiente (F5) |
-| Mesas – App Camarero | `2dc210a0d10e42a6b4b1bad4bb0f05f9`, `18377857989215443727`, `10258936688891664562` | `src/app/mesero/page.tsx` | Pendiente (F5); falta elegir la variante vigente |
+| Mesas – App Camarero (vigente) | `2dc210a0d10e42a6b4b1bad4bb0f05f9` | `src/app/mesero/page.tsx` | Pendiente (F5) |
+| Mesas – App Camarero (descartadas: misma grilla con un modal encima) | `18377857989215443727`, `10258936688891664562` | — | No vigente |
 | Detalle Mesa 5 – App Mesero | `a9efe0d4423e4a03a695422bc9d04689` | — | Pendiente (F5) |
 | Pedidos Listos – App Mesero | `aefcdb867f1648c891fa4eb28c9c9dd8` | — | Pendiente (F5) |
 | Historial de Pedidos – App Mesero | `213ba1c0df8648858d7ed1c04b4534e3` | — | Pendiente (F5); quitar la propina (F0.2) |
@@ -46,17 +47,18 @@ Estados:
 
 | Pantalla | ID de Stitch | Implementa | Estado |
 | --- | --- | --- | --- |
-| KDS Cocina – Pantalla de Pedidos (vigente: `bb05521738834256909b0299ebe5717e`; `cf1fc65aacc044b891dd8acc40fe2faf` queda como variante) | `bb05521738834256909b0299ebe5717e` | `src/app/kds/page.tsx`, `src/app/kds/board.tsx` (`KdsBoard`), `src/lib/kds.ts` | Implementada (F4.2); sin estaciones, impresión, sonido ni historial (no hay datos en el MVP) |
-| KDS en tablet de 1024 px y TV de 1920 px | — | `src/app/kds/board.tsx` (tablet en `/kds`; TV en `/kds?modo=tv` con la prop `tv`: sin botones en el DOM, letra ≥28 px con la variante `tv:`) | Sin diseño (F0.4); la tablet sigue la pantalla de Stitch a 1024 px y la TV la escala para 1920×1080 |
+| KDS Cocina – Pantalla de Pedidos (vigente) | `bb05521738834256909b0299ebe5717e` | `src/app/kds/page.tsx`, `src/app/kds/board.tsx` (`KdsBoard`), `src/lib/kds.ts` | Implementada (F4.2); sin estaciones, impresión, sonido ni historial (no hay datos en el MVP) |
+| KDS Cocina (descartada: render incompleto) | `cf1fc65aacc044b891dd8acc40fe2faf` | — | No vigente |
+| KDS en tablet de 1024 px y TV de 1920 px | — | `src/app/kds/board.tsx` (tablet en `/kds`; TV en `/kds?modo=tv` con la prop `tv`: sin botones en el DOM, letra ≥28 px con la variante `tv:`, columnas paginadas cada 8 s) | Sin diseño (F0.4); la tablet sigue la pantalla de Stitch a 1024 px y la TV la escala para 1920×1080 |
 
 ## Panel del local (`/admin`)
 
 | Pantalla | ID de Stitch | Implementa | Estado |
 | --- | --- | --- | --- |
-| Menú y Catálogo – Admin Sirvo | `c85d6a1ea3484d9796e88a6a35652d73` | `src/app/admin/catalogo/page.tsx`, `src/app/admin/disponibilidad/page.tsx` | Ruta sin pase visual |
-| Menú – Admin Sirvo (variante anterior) | `547aaab057a24940b0ae9a2e8c3afd53` | — | Falta confirmar cuál es la vigente |
-| Promociones y Descuentos – Admin Sirvo | `68e1894f8b14466a9e7239a481a5d925` | — | Pendiente (fuera del MVP) |
-| Promociones – Admin Sirvo (variante anterior) | `320f0ab2256c4aedb588d186ace7c19f` | — | Falta confirmar cuál es la vigente |
+| Menú – Admin Sirvo (vigente) | `547aaab057a24940b0ae9a2e8c3afd53` | `src/app/admin/shell.tsx`, `src/app/admin/catalogo/page.tsx`, `src/app/admin/disponibilidad/page.tsx` | Implementada |
+| Menú y Catálogo – Admin Sirvo (descartada: panel "Editar plato" encima de la página) | `c85d6a1ea3484d9796e88a6a35652d73` | — | No vigente |
+| Promociones y Descuentos – Admin Sirvo (vigente) | `68e1894f8b14466a9e7239a481a5d925` | — | Pendiente (fuera del MVP) |
+| Promociones – Admin Sirvo (descartada: métricas inventadas) | `320f0ab2256c4aedb588d186ace7c19f` | — | No vigente |
 | Personal (alta con PIN, reseteo, bloqueo) | — | `src/app/admin/personal/page.tsx` | Sin diseño |
 | Mesas y zonas (con impresión de QR) | — | `src/app/admin/mesas/page.tsx`, `src/app/admin/mesas/imprimir/page.tsx` | Sin diseño |
 | Ajustes del local | — | `src/app/admin/ajustes/page.tsx` | Sin diseño |
@@ -68,7 +70,8 @@ Estados:
 
 | Pantalla | ID de Stitch | Implementa | Estado |
 | --- | --- | --- | --- |
-| Clientes – Backoffice Sirvo | `61e3880d05f34bd5be51129220b22bbd`, `e4cdac3ce0524aceb5489289b2f5bc83` | `src/app/sirvo/page.tsx` | Ruta sin pase visual; falta elegir la variante vigente |
+| Clientes – Backoffice Sirvo (vigente) | `61e3880d05f34bd5be51129220b22bbd` | `src/app/sirvo/page.tsx`, `src/app/sirvo/workspace.tsx` | Implementada |
+| Clientes – Backoffice Sirvo (descartada: acciones masivas y WhatsApp) | `e4cdac3ce0524aceb5489289b2f5bc83` | — | No vigente |
 
 ## Recursos
 
