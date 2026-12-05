@@ -89,7 +89,7 @@ El plan de referencia dejaba estos puntos abiertos. Quedan así; si alguno no te
 | D22 | Comprobante | `https://wa.me/?text=<texto codificado>`, sin número: WhatsApp le deja al comensal elegir el chat | F3 |
 | D23 | Versión de términos | Constante `TERMS_VERSION = '2026-12-01'` en `src/lib/terms.ts`. Si cambia, el dueño los acepta de nuevo | F2 |
 | D24 | Liberar una mesa | La liberan el mesero, el encargado o el dueño, con motivo obligatorio. Si queda saldo, la auditoría lo registra | F5 |
-| D25 | Reaviso de "Esperando retiro" | Avisa al mesero asignado **y a todos los meseros en turno** (§10 dice "a los meseros"). Se repite cada `ready_timeout_min` mientras siga en `listo` | F4, F5 |
+| D25 | Reaviso de "Esperando retiro" | Avisa a **los meseros activos en turno** (el asignado solo si lo está); si no hay ninguno, a los encargados activos; si tampoco, solo marca el vencimiento. Se repite cada `ready_timeout_min` mientras siga en `listo` | F4, F5 |
 
 ---
 
@@ -669,7 +669,7 @@ Las fases 3 a 5 **usan `docs/pantallas.md` como referencia visual**. Si la panta
 - La misma consulta, sin botones, con tipografía de 28 px o más y diseño para 1920×1080. Usa el mismo usuario de cocina (§2).
 
 **F4.4 · Reaviso de "Esperando retiro"** (S). Depende de: F4.1.
-- `private.job_ready_timeout()` busca los ítems en `listo` con `ready_at < now() - ready_timeout_min` y con `last_reminded_at` nulo o más viejo que ese intervalo. A cada uno le pone `ready_overdue = true` y `last_reminded_at = now()`, y le hace `notify` al asignado y a los meseros en turno (D25).
+- `private.job_ready_timeout()` busca los ítems en `listo` con `ready_at < now() - ready_timeout_min` y con `last_reminded_at` nulo o más viejo que ese intervalo. A cada uno le pone `ready_overdue = true` y `last_reminded_at = now()`, y le hace `notify` a los meseros activos en turno o, si no hay, a los encargados activos (D25).
 - Se programa con `cron.schedule('sirvo-ready-timeout', '* * * * *', $$select private.job_ready_timeout()$$)` en una migración.
 - **Prueba pgTAP:** se llama a la función directamente con `ready_at` en el pasado.
 
