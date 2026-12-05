@@ -3,6 +3,8 @@
 @import "shadcn/tailwind.css";
 
 @custom-variant dark (&:is(.dark *));
+/* KDS en TV (F4.3): `tv:` aplica dentro de [data-tv]; ver src/app/kds/board.tsx. */
+@custom-variant tv (&:where([data-tv] *));
 
 @theme {
   --color-brand: #d93f2b;

@@ -62,7 +62,8 @@ type Undo = { itemId: string; to: KdsState; text: string; at: number };
 const undoFor = (item: KdsItem, title: string): Undo =>
   ({ itemId: item.id, to: item.state, text: `${item.dish_name} · Mesa ${item.table_number} pasó a ${title}`, at: Date.now() });
 
-export function KdsBoard({ localId }: { localId: string }) {
+/** `tv` (F4.3, `/kds?modo=tv`): mismos datos en vivo, sin ningún control en el DOM y con letra ≥28 px vía `tv:`. */
+export function KdsBoard({ localId, tv = false }: { localId: string; tv?: boolean }) {
   const { items, error, channelStatus, refetch } = useKdsItems(localId);
   const now = useNow();
   const [busy, setBusy] = useState<string | null>(null);
@@ -105,29 +106,29 @@ export function KdsBoard({ localId }: { localId: string }) {
   }
 
   return (
-    <>
+    <div data-tv={tv || undefined} className="contents">
       <div className="fixed inset-x-0 top-0 z-30 flex justify-center p-2 empty:hidden">
         <OfflineBanner channelStatus={channelStatus} />
       </div>
-      <header className="flex h-16 shrink-0 items-center justify-between border-b border-border bg-surface px-4">
+      <header className="flex h-16 shrink-0 items-center justify-between border-b border-border bg-surface px-4 tv:h-24 tv:px-6">
         <div className="flex items-center gap-3">
-          <span className="flex size-11 items-center justify-center rounded-xl bg-brand-strong text-surface">
-            <CookingPot aria-hidden="true" className="size-6" />
+          <span className="flex size-11 items-center justify-center rounded-xl bg-brand-strong text-surface tv:size-16">
+            <CookingPot aria-hidden="true" className="size-6 tv:size-9" />
           </span>
-          <span className="text-2xl font-black tracking-tight text-ink">Sirvo</span>
-          <span className="rounded-lg border border-border bg-bg px-2.5 py-1 text-sm font-extrabold tracking-wider text-ink uppercase">Cocina</span>
+          <span className="text-2xl font-black tracking-tight text-ink tv:text-4xl">Sirvo</span>
+          <span className="rounded-lg border border-border bg-bg px-2.5 py-1 text-sm font-extrabold tracking-wider text-ink uppercase tv:text-3xl">Cocina</span>
         </div>
         {now > 0 && (
-          <span className="flex items-center gap-1.5 rounded-xl border border-border bg-bg px-3 py-1 text-2xl font-black text-ink tabular-nums">
-            <Clock aria-hidden="true" className="size-5 text-ink-muted" />
+          <span className="flex items-center gap-1.5 rounded-xl border border-border bg-bg px-3 py-1 text-2xl font-black text-ink tabular-nums tv:text-5xl">
+            <Clock aria-hidden="true" className="size-5 text-ink-muted tv:size-10" />
             {new Date(now).toLocaleTimeString("es-BO", { hour12: false })}
           </span>
         )}
       </header>
 
       {(error || failure) && (
-        <p role="alert" className="mx-3 mt-3 flex items-center gap-2 rounded-card border border-brand-strong bg-surface p-3 text-sm font-semibold text-ink">
-          <WifiOff aria-hidden="true" className="size-5 shrink-0 text-brand-strong" />
+        <p role="alert" className="mx-3 mt-3 flex items-center gap-2 rounded-card border border-brand-strong bg-surface p-3 text-sm font-semibold text-ink tv:text-3xl">
+          <WifiOff aria-hidden="true" className="size-5 shrink-0 text-brand-strong tv:size-8" />
           {failure ?? "No pudimos actualizar los pedidos. Reintentando al reconectar."}
         </p>
       )}
@@ -143,19 +144,19 @@ export function KdsBoard({ localId }: { localId: string }) {
             <section key={col.state} aria-labelledby={`kds-${col.state}`}
               className="flex min-h-0 flex-col overflow-hidden rounded-card border border-border bg-bg">
               <div className="flex shrink-0 items-center justify-between border-b border-border bg-surface px-4 py-3">
-                <h2 id={`kds-${col.state}`} className="flex items-center gap-2 text-base font-black tracking-wide text-ink uppercase">
-                  <Icon aria-hidden="true" className="size-5" />{col.title}
+                <h2 id={`kds-${col.state}`} className="flex items-center gap-2 text-base font-black tracking-wide text-ink uppercase tv:text-3xl">
+                  <Icon aria-hidden="true" className="size-5 tv:size-8" />{col.title}
                 </h2>
-                <span className="flex h-7 min-w-7 items-center justify-center rounded-full border border-border bg-bg px-2 text-sm font-black text-ink">
+                <span className="flex h-7 min-w-7 items-center justify-center rounded-full border border-border bg-bg px-2 text-sm font-black text-ink tv:h-12 tv:min-w-12 tv:px-3 tv:text-3xl">
                   {count}<span className="sr-only"> platos</span>
                 </span>
               </div>
               <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-3">
-                {!cards.length && <p className="py-8 text-center text-ink-muted">Sin pedidos</p>}
+                {!cards.length && <p className="py-8 text-center text-ink-muted tv:text-3xl">Sin pedidos</p>}
                 {cards.map((card) => (
-                  <OrderCard key={card.orderId} card={card} now={now} busy={busy}
-                    onAction={action ? (i) => void move(i, action.to, next!) : undefined}
-                    actionLabel={action?.label} onReject={(i) => void reject(i)} />
+                  <OrderCard key={card.orderId} card={card} now={now} busy={busy} actionLabel={action?.label}
+                    onAction={action && !tv ? (i) => void move(i, action.to, next!) : undefined}
+                    onReject={tv ? undefined : (i) => void reject(i)} />
                 ))}
               </div>
             </section>
@@ -172,23 +173,24 @@ export function KdsBoard({ localId }: { localId: string }) {
           </button>
         </div>
       )}
-    </>
+    </div>
   );
 }
 
 function OrderCard({ card, now, busy, onAction, actionLabel, onReject }: {
   card: KdsCard; now: number; busy: string | null; actionLabel?: string;
-  onAction?: (item: KdsItem) => void; onReject: (item: KdsItem) => void;
+  // Sin onAction/onReject (modo TV) no se renderiza ningún botón: solo lectura en el DOM, no solo oculto.
+  onAction?: (item: KdsItem) => void; onReject?: (item: KdsItem) => void;
 }) {
   const title = `Mesa ${card.tableNumber} · ${hhmm(card.orderAt)}`;
   return (
     <article aria-label={title}
       className={`overflow-hidden rounded-card border bg-surface ${card.overdue ? "border-2 border-brand-strong" : "border-border"}`}>
       <header className={`flex items-center justify-between gap-2 px-4 py-3 ${card.overdue ? "bg-brand-strong text-surface" : "border-b border-border text-ink"}`}>
-        <h3 className="text-xl font-black tracking-tight">{title}</h3>
+        <h3 className="text-xl font-black tracking-tight tv:text-4xl">{title}</h3>
         {card.overdue && (
-          <span className="inline-flex items-center gap-1 text-sm font-bold uppercase">
-            <AlarmClock aria-hidden="true" className="size-4" />Vencido
+          <span className="inline-flex items-center gap-1 text-sm font-bold uppercase tv:text-3xl">
+            <AlarmClock aria-hidden="true" className="size-4 tv:size-8" />Vencido
           </span>
         )}
       </header>
@@ -201,30 +203,30 @@ function OrderCard({ card, now, busy, onAction, actionLabel, onReject }: {
           ];
           return (
             <li key={item.id} className="flex flex-col gap-2 border-t border-border p-3 first:border-t-0">
-              <p className="text-lg leading-snug font-bold text-ink">{item.dish_name} · {item.portion_name}</p>
+              <p className="text-lg leading-snug font-bold text-ink tv:text-4xl">{item.dish_name} · {item.portion_name}</p>
               {mods.length > 0 && (
                 <ul className="flex flex-wrap gap-1.5">
-                  {mods.map((m) => <li key={m} className="rounded-md border border-border bg-bg px-2 py-0.5 text-sm font-bold text-ink">{m}</li>)}
+                  {mods.map((m) => <li key={m} className="rounded-md border border-border bg-bg px-2 py-0.5 text-sm font-bold text-ink tv:text-3xl">{m}</li>)}
                 </ul>
               )}
-              {item.notes && <p className="text-sm text-ink-muted">Nota: {item.notes}</p>}
+              {item.notes && <p className="text-sm text-ink-muted tv:text-3xl">Nota: {item.notes}</p>}
               {allergy && (
-                <p className="flex items-center gap-2 rounded-lg border-2 border-brand-strong bg-surface px-3 py-2 text-sm font-black text-brand-strong">
-                  <TriangleAlert aria-hidden="true" className="size-5 shrink-0" />{allergy}
+                <p className="flex items-center gap-2 rounded-lg border-2 border-brand-strong bg-surface px-3 py-2 text-sm font-black text-brand-strong tv:text-3xl">
+                  <TriangleAlert aria-hidden="true" className="size-5 shrink-0 tv:size-8" />{allergy}
                 </p>
               )}
-              {onAction && actionLabel ? (
+              {actionLabel ? onAction && (
                 <button type="button" disabled={busy === item.id} onClick={() => onAction(item)}
                   className="min-h-14 w-full rounded-xl bg-brand-strong text-lg font-black text-surface disabled:opacity-50">
                   {actionLabel}
                 </button>
               ) : (
-                <p className={`flex items-center gap-2 text-base font-bold tabular-nums ${item.ready_overdue ? "text-brand-strong" : "text-ink"}`}>
-                  {item.ready_overdue ? <AlarmClock aria-hidden="true" className="size-5" /> : <Timer aria-hidden="true" className="size-5" />}
+                <p className={`flex items-center gap-2 text-base font-bold tabular-nums tv:text-3xl ${item.ready_overdue ? "text-brand-strong" : "text-ink"}`}>
+                  {item.ready_overdue ? <AlarmClock aria-hidden="true" className="size-5 tv:size-8" /> : <Timer aria-hidden="true" className="size-5 tv:size-8" />}
                   {now > 0 ? waitingLabel(item, now) : "Esperando retiro"}
                 </p>
               )}
-              {allergy && item.state !== "listo" && (
+              {onReject && allergy && item.state !== "listo" && (
                 <button type="button" disabled={busy === item.id} onClick={() => onReject(item)}
                   className="min-h-12 w-full rounded-xl border border-brand-strong bg-surface text-base font-bold text-brand-strong disabled:opacity-50">
                   No se puede sin alérgeno

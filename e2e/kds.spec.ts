@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 
 import { TERMS_VERSION } from "../src/lib/terms.ts";
@@ -8,11 +8,14 @@ import { TERMS_VERSION } from "../src/lib/terms.ts";
 // Tablet horizontal de 1024 px (RN-04 de SCRUM-26).
 test.use({ viewport: { width: 1024, height: 768 }, isMobile: false, hasTouch: true });
 
-test("la cocina empieza un plato, lo ve en Preparando y lo deshace", async ({ page }) => {
+const must = <T,>(r: { data: T; error: unknown }) => { expect(r.error).toBeNull(); return r.data as NonNullable<T>; };
+
+// Local propio con un pedido enviado (mesa 5, Silpancho con alergia a maní) y sesión iniciada como su dueño.
+async function seedAndLogin(page: Page) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const secret = process.env.SUPABASE_SECRET_KEY;
   test.skip(!url || !secret, "Requiere Supabase local y sus claves de prueba.");
-  if (!url || !secret) return;
+  if (!url || !secret) throw new Error("unreachable");
   test.skip(!["localhost", "127.0.0.1", "::1"].includes(new URL(url).hostname), "Solo se ejecuta con una base local descartable.");
 
   // Local propio con un pedido enviado (mismo patrón que catalogo.spec.ts). El dueño también puede abrir el KDS.
@@ -20,7 +23,6 @@ test("la cocina empieza un plato, lo ve en Preparando y lo deshace", async ({ pa
   const suffix = randomUUID().slice(0, 8);
   const email = `kds-${suffix}@example.org`;
   const password = `Kds-${randomUUID()}aA9`;
-  const must = <T,>(r: { data: T; error: unknown }) => { expect(r.error).toBeNull(); return r.data as NonNullable<T>; };
 
   const { data: created, error: userError } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
   expect(userError).toBeNull();
@@ -60,7 +62,11 @@ test("la cocina empieza un plato, lo ve en Preparando y lo deshace", async ({ pa
   await page.getByLabel("Contraseña", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Ingresar" }).click();
   await expect(page).toHaveURL(/\/admin$/);
+  return { admin, order };
+}
 
+test("la cocina empieza un plato, lo ve en Preparando y lo deshace", async ({ page }) => {
+  const { admin, order } = await seedAndLogin(page);
   await page.goto("/kds");
   const nuevos = page.getByRole("region", { name: "Nuevos" });
   const preparando = page.getByRole("region", { name: "Preparando" });
@@ -80,4 +86,33 @@ test("la cocina empieza un plato, lo ve en Preparando y lo deshace", async ({ pa
   await expect(preparando.getByText("Silpancho · Entera")).toHaveCount(0);
   const { data: item } = await admin.from("order_items").select("state").eq("order_id", order.id).single();
   expect(item?.state).toBe("nuevo");
+});
+
+// SCRUM-25: TV de 1920×1080 en solo lectura.
+test("el modo TV muestra el pedido sin controles, con letra grande y se actualiza solo", async ({ page }) => {
+  const { admin, order } = await seedAndLogin(page);
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto("/kds?modo=tv");
+
+  const nuevos = page.getByRole("region", { name: "Nuevos" });
+  const dish = nuevos.getByText("Silpancho · Entera");
+  await expect(dish).toBeVisible();
+  await expect(nuevos.getByText("ALERGIA: Maní")).toBeVisible();
+
+  // RN-01: ni ocultos ni deshabilitados; el DOM no tiene botones, enlaces ni campos.
+  const main = page.getByRole("main");
+  await expect(main.getByRole("button")).toHaveCount(0);
+  await expect(main.locator("button, a[href], input, select, textarea, [tabindex]:not([tabindex='-1'])")).toHaveCount(0);
+
+  // RN-02 / CA-02
+  const size = await dish.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  expect(size).toBeGreaterThanOrEqual(28);
+  const scroll = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+  expect(scroll[0]).toBeLessThanOrEqual(scroll[1]);
+
+  // CA-03: un cambio hecho en otro lado llega por el canal y la TV lo refleja.
+  must(await admin.from("order_items").update({ state: "preparando" }).eq("order_id", order.id).select("id"));
+  await expect(page.getByRole("region", { name: "Preparando" }).getByText("Silpancho · Entera")).toBeVisible();
+  await expect(dish).toHaveCount(0);
+  await expect(main.getByRole("button")).toHaveCount(0);
 });
