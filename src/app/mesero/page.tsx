@@ -6,6 +6,7 @@ import { requireRoles } from "@/lib/auth/staff";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
+import { Floor } from "./floor";
 import { PushReminder } from "./push-reminder";
 import { type Recipient, ShiftControl } from "./shift-control";
 import { StaffNotifications } from "./staff-notifications";
@@ -38,6 +39,7 @@ async function Mesero() {
           </Link>
         )}
       </nav>
+      {staff && <Floor localId={staff.local_id} staffId={staff.id} roles={roles} />}
     </>
   );
 }

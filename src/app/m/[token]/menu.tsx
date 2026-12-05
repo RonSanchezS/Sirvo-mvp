@@ -23,13 +23,34 @@ import { Cart } from "./cart";
 import { TableStatus } from "./table-status";
 import { SECTION_TITLE } from "./ui";
 
-type Category = { id: string; name: string };
-type Dish = {
+export type Category = { id: string; name: string };
+export type Dish = {
   id: string; category_id: string; name: string; description: string | null; image_path: string | null;
   dish_portions: Portion[]; dish_extras: Extra[]; dish_ingredients: { id: string; name: string }[];
   dish_allergens: { allergen_code: string }[];
 };
-type Allergen = { code: string; name: string };
+export type Allergen = { code: string; name: string };
+export type MenuData = { categories: Category[]; dishes: Dish[]; allergens: Allergen[] };
+/** Selección del mesero (F5.3): viaja en el jsonb de staff_submit_order en vez del carrito del dispositivo. */
+export type PickedItem = {
+  dish_id: string; portion_id: string; removed: string[]; extras: string[]; qty: number; notes: string | null;
+  allergens: string[]; allergy_note: string | null; label: string; unit_price_cents: number;
+};
+
+/** Menú activo del local. Lo usan el comensal y el pedido del mesero. */
+export async function loadMenu(localId: string): Promise<MenuData> {
+  const client = createBrowserSupabaseClient();
+  const [c, d, a] = await Promise.all([
+    client.from("categories").select("id, name").eq("local_id", localId).eq("active", true).order("position"),
+    client.from("dishes").select(
+      "id, category_id, name, description, image_path, dish_portions(id, name, price_cents, position), " +
+      "dish_extras(id, name, price_cents), dish_ingredients(id, name), dish_allergens(allergen_code)",
+    ).eq("local_id", localId).eq("active", true).order("position"),
+    client.from("allergens").select("code, name").order("name"),
+  ]);
+  if (c.error || d.error || a.error) throw new Error("menu");
+  return { categories: (c.data ?? []) as Category[], dishes: (d.data ?? []) as unknown as Dish[], allergens: (a.data ?? []) as Allergen[] };
+}
 
 const REFRESH_MS = 30_000;
 const soldOut = (a: Availability | undefined) => !!a && !a.available;
@@ -37,7 +58,7 @@ const soldOut = (a: Availability | undefined) => !!a && !a.available;
 export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onAccount }: {
   localId: string; sessionId: string; canOrder: boolean; localName: string; tableNumber: number; onAccount: () => void;
 }) {
-  const [data, setData] = useState<{ categories: Category[]; dishes: Dish[]; allergens: Allergen[] } | null>(null);
+  const [data, setData] = useState<MenuData | null>(null);
   const [error, setError] = useState(false);
   const [avail, setAvail] = useState<Map<string, Availability>>(new Map());
   const [tab, setTab] = useState<string | null>(null);
@@ -63,18 +84,9 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
   useEffect(() => {
     const client = createBrowserSupabaseClient();
     (async () => {
-      const [c, d, a] = await Promise.all([
-        client.from("categories").select("id, name").eq("local_id", localId).eq("active", true).order("position"),
-        client.from("dishes").select(
-          "id, category_id, name, description, image_path, dish_portions(id, name, price_cents, position), " +
-          "dish_extras(id, name, price_cents), dish_ingredients(id, name), dish_allergens(allergen_code)",
-        ).eq("local_id", localId).eq("active", true).order("position"),
-        client.from("allergens").select("code, name").order("name"),
-      ]);
-      if (c.error || d.error || a.error) return setError(true);
-      const categories = (c.data ?? []) as Category[];
-      setData({ categories, dishes: (d.data ?? []) as unknown as Dish[], allergens: (a.data ?? []) as Allergen[] });
-      setTab(categories[0]?.id ?? null);
+      const menu = await loadMenu(localId);
+      setData(menu);
+      setTab(menu.categories[0]?.id ?? null);
       await refreshCart();
     })().catch(() => setError(true));
 
@@ -228,9 +240,11 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
   );
 }
 
-function Detail({ dish, sessionId, allergens, remaining, canOrder, imageUrl, onClose, onAdd }: {
+export function Detail({ dish, sessionId, allergens, remaining, canOrder, imageUrl, onClose, onAdd, onPick }: {
   dish: Dish; sessionId: string; allergens: Allergen[]; remaining: number | null; canOrder: boolean; imageUrl: string | null;
   onClose: () => void; onAdd: (msg: string) => void;
+  /** Si está, la selección vuelve al llamador en vez de ir a add_to_cart (pedido del mesero). */
+  onPick?: (item: PickedItem) => void;
 }) {
   const portions = [...dish.dish_portions].sort((a, b) => a.position - b.position);
   const [portionId, setPortionId] = useState<string | null>(portions.length === 1 ? portions[0].id : null);
@@ -254,6 +268,13 @@ function Detail({ dish, sessionId, allergens, remaining, canOrder, imageUrl, onC
     const err = selectionError({ portionId, allergyNote, notes, qty }, remaining);
     setError(err ?? "");
     if (err) return;
+    if (onPick && portion && total !== null) {
+      return onPick({
+        dish_id: dish.id, portion_id: portion.id, removed, extras: extraIds, qty, notes: notes || null, allergens: codes,
+        allergy_note: allergyNote || null, label: portions.length > 1 ? `${dish.name} · ${portion.name}` : dish.name,
+        unit_price_cents: total / qty,
+      });
+    }
     setBusy(true);
     const res = await callRpc("add_to_cart", {
       p_session: sessionId, p_dish: dish.id, p_portion: portionId, p_removed: removed, p_extras: extraIds, p_qty: qty,
