@@ -40,7 +40,9 @@ Estados:
 | Pedidos Listos – App Mesero | `aefcdb867f1648c891fa4eb28c9c9dd8` | — | Pendiente (F5) |
 | Historial de Pedidos – App Mesero | `213ba1c0df8648858d7ed1c04b4534e3` | — | Pendiente (F5); quitar la propina (F0.2) |
 | Aviso "Mesa N abierta", traspaso al cerrar turno, Devoluciones, "Esperando retiro" | — | — | Sin diseño (F0.3/F0.4) |
-| Onboarding "Instala la app" (iPhone y Android) | — | — | Sin diseño (F0.4) |
+| Onboarding "Instala la app" (iPhone y Android) | — | `src/app/mesero/instalar/page.tsx`, `onboarding.tsx` | Sin diseño (F0.4); implementada en F5.1 con "Hacerlo después" y aviso persistente en `/mesero` (`push-reminder.tsx`) |
+| Ajustes del mesero ("Activar avisos") | — | `src/app/mesero/ajustes/page.tsx` | Sin diseño; implementada en F5.1 |
+| Toast con sonido de avisos en primer plano | — | `src/app/mesero/staff-notifications.tsx` | Sin diseño; implementado en F5.1 |
 
 ## KDS (`/kds`)
 

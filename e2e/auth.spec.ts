@@ -28,9 +28,13 @@ async function restore(key: string) {
     .eq("id", row.id);
 }
 
-async function loginByPin(page: Page, key: string) {
+// pushLater: simula "Hacerlo después" para que /mesero no lleve al onboarding de avisos (SCRUM-29).
+async function loginByPin(page: Page, key: string, pushLater = true) {
   await page.goto("/ingresar");
-  await page.evaluate((c) => localStorage.setItem("sirvo.localCode", c), code);
+  await page.evaluate(([c, later]) => {
+    localStorage.setItem("sirvo.localCode", c);
+    if (later) localStorage.setItem("sirvo:avisos-despues", "1");
+  }, [code, pushLater] as const);
   await page.reload();
   await page.getByLabel("Celular").fill(who(key).phone);
   await page.getByLabel("PIN", { exact: true }).fill(who(key).pin);
@@ -73,6 +77,18 @@ for (const [key, destination] of [
     if (key === "encargado") await expect(page.getByRole("link", { name: "Ir al panel" })).toBeVisible();
   });
 }
+
+test("SCRUM-29 QA-03: el primer ingreso guía la instalación y permite hacerlo después", async ({ page }) => {
+  await loginByPin(page, "mesero1", false);
+  await expect(page).toHaveURL(/\/mesero\/instalar$/);
+  await expect(page.getByRole("heading", { name: "1. Instala la app" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Activar avisos" })).toBeVisible();
+  await page.getByRole("button", { name: "Hacerlo después" }).click();
+  await expect(page).toHaveURL(/\/mesero$/);
+  await expect(page.getByText("Avisos desactivados", { exact: false })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Avisos desactivados", { exact: false })).toBeVisible();
+});
 
 test("CA-02/CA-04: PIN por cambiar va primero al cambio y valida el PIN nuevo", async ({ page }) => {
   await loginByPin(page, "mesero2");
