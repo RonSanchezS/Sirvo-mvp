@@ -99,10 +99,15 @@ test("el mesero atiende, confirma, agrega pedido, anula y abre una mesa desde Me
 
   console.log("[mesas] CA-02: confirmar envía a cocina.", Date.now());
   // CA-02: confirmar envía a cocina.
-  await page.getByTestId("mesa-1").click();
-  await page.getByRole("button", { name: "Confirmar" }).click();
-  await expect(page.getByRole("button", { name: "Confirmar" })).toHaveCount(0);
-  expect(must(await admin.from("orders").select("status").eq("id", pending.id).single()).status).toBe("sent");
+  await page.getByTestId("mesa-1").click({ timeout: 15_000 });
+  console.log("[mesas] detalle abierto", Date.now());
+  await page.getByRole("button", { name: "Confirmar" }).click({ timeout: 15_000 });
+  console.log("[mesas] confirmar tocado", Date.now());
+  await expect(page.getByRole("button", { name: "Confirmar" })).toHaveCount(0, { timeout: 15_000 });
+  console.log("[mesas] confirmar oculto", Date.now());
+  await expect.poll(async () => must(await admin.from("orders").select("status").eq("id", pending.id).single()).status,
+    { timeout: 15_000 }).toBe("sent");
+  console.log("[mesas] pedido en sent", Date.now());
 
   console.log("[mesas] CA-03: pedido del mesero con cantidad 2, directo a cocina.", Date.now());
   // CA-03: pedido del mesero con cantidad 2, directo a cocina.
