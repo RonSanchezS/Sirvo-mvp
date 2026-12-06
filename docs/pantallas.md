@@ -35,12 +35,15 @@ Estados:
 | Iniciar Sesión Mesero – La Casona Gourmet | `bf3b1075d0cd42408ffd9365913a87f3` | `src/app/ingresar/page.tsx` | Implementada |
 | Cambiar PIN – Primer Ingreso Mesero | `0991f56b8c8c49068536c89163ff1727` | `src/app/ingresar/cambiar-pin/page.tsx` | Implementada |
 | App Mesero – Gestión de Mesas y Pedidos | `ed4fb80fccaf45ac97a6ec8950fad836` | `src/app/mesero/page.tsx` | Pendiente (F5) |
-| Mesas – App Camarero | `2dc210a0d10e42a6b4b1bad4bb0f05f9`, `18377857989215443727`, `10258936688891664562` | `src/app/mesero/page.tsx` | Pendiente (F5); falta elegir la variante vigente |
+| Mesas – App Camarero (vigente: `2dc210a0d10e42a6b4b1bad4bb0f05f9`; `18377857989215443727` y `10258936688891664562` quedan como variantes) | `2dc210a0d10e42a6b4b1bad4bb0f05f9` | `src/app/mesero/floor.tsx` (`Floor`), `src/lib/floor.ts` | Ruta sin pase visual (F5.3): pestañas Mesas/Listos/Historial, grilla con estado en texto e icono, llamados, detalle de mesa y "Agregar pedido" (`waiter-order.tsx`); Historial es un aviso hasta F5.6 |
 | Detalle Mesa 5 – App Mesero | `a9efe0d4423e4a03a695422bc9d04689` | — | Pendiente (F5) |
 | Pedidos Listos – App Mesero | `aefcdb867f1648c891fa4eb28c9c9dd8` | — | Pendiente (F5) |
 | Historial de Pedidos – App Mesero | `213ba1c0df8648858d7ed1c04b4534e3` | — | Pendiente (F5); quitar la propina (F0.2) |
-| Aviso "Mesa N abierta", traspaso al cerrar turno, Devoluciones, "Esperando retiro" | — | — | Sin diseño (F0.3/F0.4) |
-| Onboarding "Instala la app" (iPhone y Android) | — | — | Sin diseño (F0.4) |
+| Aviso "Mesa N abierta", Devoluciones, "Esperando retiro" | — | — | Sin diseño (F0.3/F0.4) |
+| Cabecera "En turno" / "Comenzar turno" y traspaso al cerrar turno | — | `src/app/mesero/shift-control.tsx` | Sin diseño (F0.4); implementada en F5.2 |
+| Onboarding "Instala la app" (iPhone y Android) | — | `src/app/mesero/instalar/page.tsx`, `onboarding.tsx` | Sin diseño (F0.4); implementada en F5.1 con "Hacerlo después" y aviso persistente en `/mesero` (`push-reminder.tsx`) |
+| Ajustes del mesero ("Activar avisos") | — | `src/app/mesero/ajustes/page.tsx` | Sin diseño; implementada en F5.1 |
+| Toast con sonido de avisos en primer plano | — | `src/app/mesero/staff-notifications.tsx` | Sin diseño; implementado en F5.1 |
 
 ## KDS (`/kds`)
 

@@ -1,0 +1,228 @@
+"use client";
+
+import { Minus, Plus } from "lucide-react";
+import { useState } from "react";
+
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { clearOrderKey, getOrderKey } from "@/lib/cart";
+import { parsePriceCents } from "@/lib/catalog";
+import { getErrorMessage } from "@/lib/errors";
+import { formatBs } from "@/lib/money";
+import { callRpc } from "@/lib/rpc";
+import { splitEqual, sumItems } from "@/lib/split";
+import type { StatusItem } from "@/lib/table-status";
+
+import { CANCEL, DANGER, DIALOG, REASON, SECONDARY } from "./styles";
+
+export type BillItem = StatusItem & { unit_price_cents: number; qty: number };
+type Method = "efectivo" | "qr";
+
+const RETRY_MSG = "No pudimos registrar el cobro por la conexión. Toca el botón otra vez para reintentar.";
+const AMOUNT_MSG = "Escribe un monto válido en Bs, por ejemplo 25 o 25,50.";
+const FIELD = "min-h-12 w-full rounded-card border border-border bg-bg px-3 text-base font-normal text-ink";
+const PANEL = `${DIALOG} max-h-[90dvh] overflow-y-auto`;
+
+/** Centavos -> texto editable sin separador de miles, que parsePriceCents vuelve a leer. */
+const toInput = (cents: number) => (cents / 100).toFixed(2).replace(".", ",");
+
+/** D19: la clave se crea una vez por intención y se reusa en los reintentos (1, 2 y 4 s) y al volver a tocar el botón,
+ * hasta el ok o un error de negocio. Un doble toque o un reintento nunca crea un segundo pago. */
+async function sendOnce(scope: string, send: (key: string) => ReturnType<typeof callRpc>): Promise<string | null> {
+  const key = getOrderKey(sessionStorage, scope);
+  let res = await send(key);
+  for (let wait = 1000; !res.ok && res.retryable && wait <= 4000; wait *= 2) {
+    await new Promise((r) => setTimeout(r, wait));
+    res = await send(key);
+  }
+  if (res.ok || !res.retryable) clearOrderKey(sessionStorage, scope);
+  return res.ok ? null : res.retryable ? RETRY_MSG : getErrorMessage(res.code);
+}
+
+function MethodPicker({ value, onChange }: { value: Method; onChange: (m: Method) => void }) {
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-2 text-base font-semibold text-ink">Método</legend>
+      <div className="grid grid-cols-2 gap-2">
+        {([["efectivo", "Efectivo"], ["qr", "QR"]] as const).map(([id, label]) => (
+          <button key={id} type="button" aria-pressed={value === id} onClick={() => onChange(id)}
+            className={`min-h-12 rounded-lg border text-base font-semibold ${value === id ? "border-brand-strong bg-brand-strong text-white" : "border-border bg-surface text-ink"}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+/** F5.5: cobro parcial o total en efectivo o QR. Los atajos solo rellenan el monto; el servidor valida el saldo. */
+export function PaymentDialog({ open, onOpenChange, sessionId, tableNumber, balance, items, onDone }: {
+  open: boolean; onOpenChange: (o: boolean) => void; sessionId: string; tableNumber: number; balance: number;
+  items: BillItem[]; onDone: (msg: string) => void;
+}) {
+  const [amount, setAmount] = useState("");
+  const [method, setMethod] = useState<Method>("efectivo");
+  const [reference, setReference] = useState("");
+  const [parts, setParts] = useState(2);
+  const [byItems, setByItems] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const billable = items.filter((i) => i.state !== "anulado" && i.state !== "rechazado");
+  const split = balance > 0 ? splitEqual(balance, parts) : [];
+
+  function toggle(id: string) {
+    const next = picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id];
+    setPicked(next);
+    setAmount(toInput(sumItems(billable, next)));
+  }
+
+  async function submit() {
+    if (busy) return;
+    const cents = parsePriceCents(amount);
+    if (!cents.ok || cents.value <= 0) return setError(AMOUNT_MSG);
+    setBusy(true);
+    setError("");
+    const failure = await sendOnce(`pago-${sessionId}`, (key) => callRpc("register_payment", {
+      p_session: sessionId, p_method: method, p_amount_cents: cents.value, p_reference: reference.trim() || null, p_idempotency_key: key,
+    }));
+    setBusy(false);
+    if (failure) return setError(failure);
+    // El método vuelve a Efectivo: el siguiente pago no hereda el QR del anterior sin que el mesero lo vea.
+    setAmount(""); setReference(""); setPicked([]); setByItems(false); setMethod("efectivo"); setParts(2);
+    onDone(`Pago registrado: ${formatBs(cents.value)}.`);
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent showCloseButton={false} className={PANEL}>
+        <DialogTitle className="text-xl font-black text-ink">Cobrar mesa {tableNumber}</DialogTitle>
+        <DialogDescription className="text-base text-ink">
+          Saldo: <span className="font-bold">{formatBs(balance)}</span>
+        </DialogDescription>
+
+        <div className="flex flex-col gap-2">
+          <span className="text-base font-semibold text-ink">Atajos</span>
+          <div className="flex items-center gap-2">
+            <button type="button" aria-label="Menos partes" disabled={parts <= 1} onClick={() => setParts(parts - 1)}
+              className={`${SECONDARY} w-12 shrink-0 px-0`}>
+              <Minus aria-hidden="true" className="size-5" />
+            </button>
+            <button type="button" disabled={!split.length} onClick={() => { setByItems(false); setPicked([]); setAmount(toInput(split[0])); }}
+              className={`${SECONDARY} min-w-0 flex-1`}>
+              Partes iguales ({parts})
+            </button>
+            <button type="button" aria-label="Más partes" disabled={parts >= 20} onClick={() => setParts(parts + 1)}
+              className={`${SECONDARY} w-12 shrink-0 px-0`}>
+              <Plus aria-hidden="true" className="size-5" />
+            </button>
+          </div>
+          {split.length > 0 && <p className="text-sm text-ink-muted">{split.map((p) => formatBs(p)).join(" · ")}</p>}
+          <button type="button" aria-expanded={byItems} onClick={() => setByItems(!byItems)} className={SECONDARY}>Por ítems</button>
+          {byItems && (
+            <ul aria-label="Ítems a cobrar" className="flex flex-col gap-1">
+              {billable.map((i) => (
+                <li key={i.id}>
+                  <label className="flex min-h-12 items-center gap-3 text-base text-ink">
+                    <input type="checkbox" checked={picked.includes(i.id)} onChange={() => toggle(i.id)} className="size-5 shrink-0 accent-brand-strong" />
+                    <span className="min-w-0 flex-1 truncate">{i.dish_name} · {i.portion_name}</span>
+                    <span className="shrink-0">{formatBs(i.unit_price_cents * i.qty)}</span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <label className="flex flex-col gap-2 text-base font-semibold text-ink">
+          Monto (Bs)
+          <input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" autoComplete="off" placeholder="0,00" className={FIELD} />
+        </label>
+        <MethodPicker value={method} onChange={setMethod} />
+        <label className="flex flex-col gap-2 text-base font-semibold text-ink">
+          Referencia (opcional)
+          <input value={reference} onChange={(e) => setReference(e.target.value)} maxLength={80} autoComplete="off" className={FIELD} />
+        </label>
+
+        {error && <p role="alert" className="text-sm font-semibold text-brand-strong">{error}</p>}
+        <div className="grid grid-cols-2 gap-3">
+          <DialogClose className={CANCEL}>Cancelar</DialogClose>
+          <button type="button" disabled={busy || !amount.trim()} onClick={() => void submit()} className={DANGER}>
+            Registrar pago
+          </button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** D14: devolución de un ítem anulado cuando el saldo quedó negativo; solo encargado o dueño. */
+export function RefundDialog({ open, onOpenChange, sessionId, tableNumber, balance, items, onDone }: {
+  open: boolean; onOpenChange: (o: boolean) => void; sessionId: string; tableNumber: number; balance: number;
+  items: BillItem[]; onDone: (msg: string) => void;
+}) {
+  const voided = items.filter((i) => i.state === "anulado");
+  const [itemId, setItemId] = useState("");
+  const [amount, setAmount] = useState("");
+  const [method, setMethod] = useState<Method>("efectivo");
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  function pick(i: BillItem) {
+    setItemId(i.id);
+    setAmount(toInput(Math.min(i.unit_price_cents * i.qty, -balance)));
+  }
+
+  async function submit() {
+    if (busy || !itemId || !reason.trim()) return;
+    const cents = parsePriceCents(amount);
+    if (!cents.ok || cents.value <= 0) return setError(AMOUNT_MSG);
+    setBusy(true);
+    setError("");
+    const failure = await sendOnce(`devolucion-${sessionId}`, (key) => callRpc("register_refund", {
+      p_session: sessionId, p_item_id: itemId, p_method: method, p_amount: cents.value, p_reason: reason.trim(), p_key: key,
+    }));
+    setBusy(false);
+    if (failure) return setError(failure);
+    setItemId(""); setAmount(""); setReason(""); setMethod("efectivo");
+    onDone(`Devolución registrada: ${formatBs(cents.value)}.`);
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent showCloseButton={false} className={PANEL}>
+        <DialogTitle className="text-xl font-black text-ink">Devolución mesa {tableNumber}</DialogTitle>
+        <DialogDescription className="text-base text-ink">
+          A devolver como máximo: <span className="font-bold">{formatBs(-balance)}</span>. El motivo queda en la auditoría.
+        </DialogDescription>
+        <fieldset className="flex flex-col gap-1">
+          <legend className="mb-2 text-base font-semibold text-ink">Ítem anulado</legend>
+          {voided.map((i) => (
+            <label key={i.id} className="flex min-h-12 items-center gap-3 text-base text-ink">
+              <input type="radio" name="refund-item" checked={itemId === i.id} onChange={() => pick(i)} className="size-5 shrink-0 accent-brand-strong" />
+              <span className="min-w-0 flex-1 truncate">{i.dish_name} · {i.portion_name}</span>
+              <span className="shrink-0">{formatBs(i.unit_price_cents * i.qty)}</span>
+            </label>
+          ))}
+          {!voided.length && <p className="text-base text-ink-muted">No hay ítems anulados en esta mesa.</p>}
+        </fieldset>
+        <label className="flex flex-col gap-2 text-base font-semibold text-ink">
+          Monto (Bs)
+          <input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" autoComplete="off" placeholder="0,00" className={FIELD} />
+        </label>
+        <MethodPicker value={method} onChange={setMethod} />
+        <label className="flex flex-col gap-2 text-base font-semibold text-ink">
+          Motivo
+          <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={200} required className={REASON} />
+        </label>
+        {error && <p role="alert" className="text-sm font-semibold text-brand-strong">{error}</p>}
+        <div className="grid grid-cols-2 gap-3">
+          <DialogClose className={CANCEL}>Cancelar</DialogClose>
+          <button type="button" disabled={busy || !itemId || !amount.trim() || !reason.trim()} onClick={() => void submit()} className={DANGER}>
+            Registrar devolución
+          </button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

@@ -1,0 +1,60 @@
+import type { ItemState } from "./table-status";
+
+// F5.3: estado de cada mesa en la grilla del mesero (RN-01: texto e icono, propias primero).
+export const TABLE_STATUSES = {
+  llamando: "Llamando",
+  por_confirmar: "Por confirmar",
+  con_saldo: "Con saldo",
+  abierta: "Abierta",
+  libre: "Libre",
+} as const;
+export type TableStatus = keyof typeof TABLE_STATUSES;
+
+export type FloorTable = { id: string; number: number };
+export type FloorSession = { id: string; table_id: string; assigned_staff_id: string | null };
+export type FloorData = {
+  tables: FloorTable[];
+  sessions: FloorSession[];
+  calls: { id: string; session_id: string; created_at: string }[];
+  pending: { id: string; session_id: string }[];
+  balances: { session_id: string; balance_cents: number }[];
+};
+export type FloorRow = FloorTable & { session: FloorSession | null; status: TableStatus; mine: boolean };
+
+/** Lo urgente gana: llamado, luego pedido por confirmar, luego saldo pendiente. */
+export function tableStatus(session: FloorSession | null, data: Omit<FloorData, "tables" | "sessions">): TableStatus {
+  if (!session) return "libre";
+  if (data.calls.some((c) => c.session_id === session.id)) return "llamando";
+  if (data.pending.some((o) => o.session_id === session.id)) return "por_confirmar";
+  if (data.balances.some((b) => b.session_id === session.id && b.balance_cents > 0)) return "con_saldo";
+  return "abierta";
+}
+
+/** Mis mesas primero y, dentro de cada grupo, por número. */
+export function floorRows(data: FloorData, staffId: string): FloorRow[] {
+  return data.tables
+    .map((t) => {
+      const session = data.sessions.find((s) => s.table_id === t.id) ?? null;
+      return { ...t, session, status: tableStatus(session, data), mine: !!session && session.assigned_staff_id === staffId };
+    })
+    .sort((a, b) => Number(b.mine) - Number(a.mine) || a.number - b.number);
+}
+
+const OPERATORS = ["mesero", "encargado", "dueno"];
+const MANAGERS = ["encargado", "dueno"];
+
+/** Mismos roles que validan resolve_call, confirm_order, staff_submit_order, staff_open_table,
+ * deliver_item, transfer_session y release_table (D24). */
+export const canOperate = (roles: readonly string[]): boolean => roles.some((r) => OPERATORS.includes(r));
+
+/** Plantilla 4.2 de void_item: en nuevo anula también el mesero; después, solo encargado o dueño. */
+export function canVoid(roles: readonly string[], state: ItemState): boolean {
+  if (state === "anulado" || state === "rechazado") return false;
+  return roles.some((r) => (state === "nuevo" ? OPERATORS : MANAGERS).includes(r));
+}
+
+/** RN-01 de F5.5: mismos roles que valida register_payment (cocina no cobra). */
+export const canPay = (roles: readonly string[]): boolean => roles.some((r) => [...OPERATORS, "cajero"].includes(r));
+
+/** D14: solo encargado o dueño registran devoluciones, como valida register_refund. */
+export const canRefund = (roles: readonly string[]): boolean => roles.some((r) => MANAGERS.includes(r));
