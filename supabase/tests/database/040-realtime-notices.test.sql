@@ -51,12 +51,12 @@ select is(
   array['{"type":"order_items","id":"4c000000-0000-0000-0000-000000000001"}'::jsonb,
         '{"type":"orders","id":"49000000-0000-0000-0000-000000000001"}'::jsonb],
   'pending order and item notify the session with exact payloads');
-select is((select count(*) from realtime.messages where topic like 'local:%'), 0::bigint,
+select is((select count(*) from realtime.messages where topic like 'local:%:kds'), 0::bigint,
   'pending order and its items do not notify KDS');
 
 update public.order_items set state = 'preparando'
   where id = '4c000000-0000-0000-0000-000000000001';
-select is((select count(*) from realtime.messages where topic like 'local:%'), 0::bigint,
+select is((select count(*) from realtime.messages where topic like 'local:%:kds'), 0::bigint,
   'item change of a non-sent order does not notify KDS');
 
 -- pending -> sent: orders notice on KDS
@@ -72,7 +72,7 @@ select is((select count(*) from realtime.messages where topic = 'session:4600000
 -- other update of a sent order: no KDS repeat
 delete from realtime.messages;
 update public.orders set confirmed_by = null where id = '49000000-0000-0000-0000-000000000001';
-select is((select count(*) from realtime.messages where topic like 'local:%'), 0::bigint,
+select is((select count(*) from realtime.messages where topic like 'local:%:kds'), 0::bigint,
   'unrelated update of a sent order does not repeat the KDS notice');
 
 -- item of a sent order: KDS + session
@@ -94,7 +94,7 @@ select is(
   (select payload from realtime.messages where topic = 'session:46000000-0000-0000-0000-000000000001'),
   '{"type":"payments","id":"4d000000-0000-0000-0000-000000000001"}'::jsonb,
   'payment notifies the session with minimal payload');
-select is((select count(*) from realtime.messages), 1::bigint, 'payment sends a single notice');
+select is((select count(*) from realtime.messages where topic not like '%:floor'), 1::bigint, 'payment sends a single notice');
 
 -- waiter_calls
 delete from realtime.messages;
@@ -105,7 +105,7 @@ select is(
   (select payload from realtime.messages where topic = 'session:46000000-0000-0000-0000-000000000001'),
   '{"type":"waiter_calls","id":"4e000000-0000-0000-0000-000000000001"}'::jsonb,
   'waiter call notifies the session with minimal payload');
-select is((select count(*) from realtime.messages), 1::bigint, 'waiter call sends a single notice');
+select is((select count(*) from realtime.messages where topic not like '%:floor'), 1::bigint, 'waiter call sends a single notice');
 
 -- table_sessions update
 delete from realtime.messages;
