@@ -107,7 +107,8 @@ sirvo/
 │  ├─ seed.sql                      # datos sin usuarios de Auth
 │  └─ tests/database/               # pgTAP: 000-setup-tests-hooks.sql, NNN-<tema>.test.sql
 ├─ scripts/
-│  └─ seed-users.ts                 # crea usuarios de prueba con la Admin API (solo local)
+│  ├─ seed-users.ts                 # crea usuarios de prueba con la Admin API (solo local)
+│  └─ load/                         # prueba de carga F7.2: seed, k6.js, check.sql, cleanup (solo dev)
 ├─ public/
 │  ├─ sw.js                         # service worker: solo push y notificationclick
 │  └─ icons/                        # 192 y 512 px, más maskable

@@ -1,7 +1,7 @@
 # Runbook de Sirvo
 
 Guía para operar el piloto sin depender de quien escribió el código: alta asistida de un local,
-secretos, rotación del pepper de PIN, backups y restauración, incidentes y controles diarios.
+secretos, rotación del pepper de PIN, backups y restauración, incidentes, controles diarios, errores en Sentry y prueba de carga.
 
 No registres aquí valores de secretos ni capturas que los muestren. Donde veas `<...>`, reemplaza por el
 valor real **solo** en la pantalla o consola donde lo ejecutas.
@@ -53,11 +53,15 @@ Responsables: Vercel = Gary Sanchez; Supabase (development y production) = Chris
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Toda la app | Pública | Supabase → Project Settings → API Keys (`sb_publishable_...`) | La app no carga datos |
 | `SUPABASE_SECRET_KEY` | Servidor: login de PIN, alta de clientes y personal, `/sirvo`, push | **Secreta** | Supabase → API Keys (`sb_secret_...`) | Fallan login de personal, alta y `/sirvo` |
 | `STAFF_PIN_PEPPER` | `src/lib/pin.ts` (login, cambio y reseteo de PIN), `scripts/seed-users.ts` | **Secreta** | Generada: `openssl rand -base64 48` | "Falta configurar STAFF_PIN_PEPPER." Si cambia, ningún PIN sirve (sección 4) |
-| `INTERNAL_WEBHOOK_SECRET` | `/api/internal/push` | **Secreta** | Generada: `openssl rand -hex 32`; igual al secreto de Vault `internal_webhook_secret` | Push responde 401 |
+| `INTERNAL_WEBHOOK_SECRET` | `/api/internal/push`, `/api/internal/sentry-test` | **Secreta** | Generada: `openssl rand -hex 32`; igual al secreto de Vault `internal_webhook_secret` | Push responde 401 |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Celular del mesero y servidor de push | Pública | `npx web-push generate-vapid-keys` | Push responde 503 |
 | `VAPID_PRIVATE_KEY` | Servidor de push | **Secreta** | Mismo par VAPID | Push responde 503 |
 | `VAPID_SUBJECT` | Servidor de push | Pública | `mailto:` con correo real de Sirvo | Push responde 503 |
 | `NEXT_PUBLIC_APP_URL` | `/admin/mesas` y `/admin/mesas/imprimir` (URL de los QR y NFC) | Pública | Dominio público de la app, p. ej. `https://<dominio>` | "Falta configurar NEXT_PUBLIC_APP_URL." Si cambia, **todos los QR y NFC impresos dejan de servir** |
+| `NEXT_PUBLIC_SENTRY_DSN` | Toda la app (envío de errores a Sentry) | Pública (el DSN solo permite enviar eventos) | Sentry → proyecto → Settings → Client Keys (DSN) | Sentry apagado: la app funciona igual y no se reportan errores (sección 10) |
+| `NEXT_PUBLIC_SENTRY_ENVIRONMENT` | Toda la app (opcional) | Pública | `development` en Preview, `production` en Production | Usa el entorno de Vercel (`preview`/`production`) |
+| `SENTRY_AUTH_TOKEN` | Solo el build de Vercel (subida de source maps) | **Secreta** | Sentry → Settings → Auth Tokens (Organization token) | Las trazas de error se ven minificadas; el build no falla |
+| `SENTRY_ORG` / `SENTRY_PROJECT` | Solo el build de Vercel | Pública | Slugs de la organización y del proyecto en Sentry | Igual que `SENTRY_AUTH_TOKEN` |
 
 Solo de desarrollo y pruebas (no se cargan en Vercel): `CI` (Playwright), `NODE_ENV` (lo fija Next.js).
 
@@ -699,3 +703,159 @@ La primera consulta de 6.4. Esperado: 0 filas en las últimas 24 h.
   requiere al equipo técnico (Admin API de Supabase).
 - No hay reseteo masivo de PIN: tras rotar el pepper, cada local resetea a su personal a mano.
 - El enlace "aviso de privacidad" de la bienvenida del comensal apunta a `/privacidad`, que no existe.
+
+---
+
+## 10. Errores en Sentry (SCRUM-40 / F7.1)
+
+Sentry recibe los errores de la app (navegador y servidor) **sin datos personales**: `sendDefaultPii: false`,
+sin usuario, sin IP, sin cookies, sin cabeceras, sin query strings ni cuerpos; correos, teléfonos, PIN,
+nombres, referencias de pago y tokens de QR (`/m/<token>` → `/m/[token]`) se reemplazan antes de enviar
+(`src/lib/sentry.ts`). No hay Session Replay ni trazas de rendimiento (`tracesSampleRate: 0`). Sin
+`NEXT_PUBLIC_SENTRY_DSN` Sentry queda apagado y la app funciona igual.
+
+### 10.1 Configuración (una vez, a mano)
+
+1. En <https://sentry.io> crea (o usa) la organización de Sirvo y un proyecto **Next.js** por entorno, o uno
+   solo y separa por `environment` (supuesto: uno solo, `sirvo`).
+2. En el proyecto: *Settings → Security & Privacy* → activa **Data Scrubber** y **Use Default Scrubbers**,
+   y en *Prevent Storing of IP Addresses* márcalo. Es una segunda barrera además de la limpieza de la app.
+3. Copia el DSN (*Settings → Client Keys*) y crea un token de organización con permiso de subir source maps
+   (*Settings → Auth Tokens*).
+4. En Vercel → *Settings → Environment Variables* (Preview y Production): `NEXT_PUBLIC_SENTRY_DSN`,
+   `NEXT_PUBLIC_SENTRY_ENVIRONMENT` (`development` / `production`), `SENTRY_AUTH_TOKEN` (marcada *Sensitive*),
+   `SENTRY_ORG`, `SENTRY_PROJECT`. Ver tabla de la sección 1.
+5. Redespliega (*Deployments → … → Redeploy*): las variables `NEXT_PUBLIC_*` se fijan en el build.
+
+### 10.2 Prueba con error forzado (QA-01, QA-02)
+
+Primero en development. Reemplaza `<URL>` y `<INTERNAL_WEBHOOK_SECRET>` solo en tu consola:
+
+```bash
+curl -s -X POST "<URL>/api/internal/sentry-test" -H "x-internal-secret: <INTERNAL_WEBHOOK_SECRET>"
+```
+
+- Respuesta esperada: `{"eventId":"<id>","delivered":true}`. `401` = secreto distinto; `503` = falta el DSN
+  en ese despliegue; `delivered:false` = Sentry no respondió (la app no falla por eso, CA-03).
+- En Sentry → *Issues*, busca `sirvo_test:scrum-40` o pega el `eventId` en la búsqueda. Debe aparecer
+  "Error de prueba SCRUM-40" con el entorno correcto.
+- Inspección de privacidad: el mensaje lleva datos personales **sintéticos** a propósito; en el evento deben
+  verse como `[email]`, `[number]` y `/m/[token]`. En *JSON* del evento no debe haber `user`, `ip_address`,
+  `cookies`, `headers` ni `query_string`. Si aparece algo de eso, borra el evento y desactiva el DSN.
+- Resuelve el issue en Sentry después de la prueba.
+- QA-03 (Sentry caído): repite con un DSN inválido en Preview; la respuesta debe llegar con `delivered:false`
+  y el resto de la app debe seguir funcionando.
+
+### 10.3 Acceso
+
+- Solo el equipo de Sirvo con rol *Member* o superior en la organización de Sentry (supuesto: Gary Sanchez y
+  Christopher Morón). Nadie del restaurante tiene acceso.
+- Al dar de baja a alguien, quítalo de la organización y rota `SENTRY_AUTH_TOKEN` si lo creó esa persona.
+- Los errores no traen datos personales, pero sí rutas y mensajes internos: no compartas capturas fuera del equipo.
+
+---
+
+## 11. Prueba de carga (F7.2)
+
+Hora pico simulada con [k6](https://grafana.com/docs/k6/latest/set-up/install-k6/) (binario aparte, no va en
+`package.json`) contra **development**. Nunca contra production: los tres scripts se niegan si la URL contiene
+el ref de production (`ndjznhpsbrvttznvjqfs`) y `seed`/`cleanup` exigen además `--yes-dev` y que la URL de la
+API y la de la base sean del mismo proyecto. Archivos en `scripts/load/`.
+
+**Perfil** (`k6.js`, 15 min, 96 usuarios virtuales a la vez):
+
+- 90 comensales = 30 mesas × 3 dispositivos. Cada uno entra escalonado (0-30 s), inicia sesión anónima
+  (`POST /auth/v1/signup`) y repite: `join_table` → mira la carta 10-30 s → `add_to_cart` ×3 (3-10 s entre
+  cada uno) → `submit_order` con clave de idempotencia → come 60-180 s. El 10 % de los envíos se reintenta con
+  la **misma clave** (doble toque) y debe devolver el mismo pedido.
+- 5 meseros (login con correo derivado + contraseña derivada del PIN, como `/api/auth/pin`; `start_shift`).
+  Cada uno atiende las mesas `número % 5`: lee el salón por PostgREST como la app, `confirm_order` de los
+  pedidos por confirmar, `deliver_item` de lo listo y, si la mesa lleva más de 6 min abierta sin nada en
+  cocina, `register_payment` por el saldo (efectivo o QR; 10 % reintentado con la misma clave).
+- 1 KDS: `kds_items` cada 2-4 s y `set_item_state` nuevo → preparando → listo.
+- No simula Realtime (websockets) ni el servidor de Next/Vercel: mide Supabase (Auth + RPC). Los triggers
+  `realtime.send` sí corren en la base, así que su costo queda dentro del p95.
+
+**Criterios de aprobación** (umbrales de k6; si uno falla, k6 termina con código distinto de 0):
+
+| Umbral | Regla |
+|---|---|
+| `http_req_duration{rpc:<nombre>}` p(95) < 500 ms, **por cada RPC** | RN-02 (decisión: por RPC; también se exige el agregado) |
+| `http_req_duration{kind:rpc}` p(95) < 500 ms (agregado) | RN-02 según el supuesto del ticket |
+| `http_req_failed` = 0 (solo 5xx y errores de red; los 4xx de negocio no cuentan) | RN-03 |
+| `idempotency_mismatch` = 0 (reintento con la misma clave devolvió otro pedido o pago) | RN-04 |
+| `checks` > 90 % | Red de seguridad: evita "aprobar" si casi todo devolvió 4xx |
+| Consulta `check.sql`: 0 claves repetidas, 0 pedidos del mismo dispositivo < 10 s, 0 saldos negativos | RN-04, CA-03 |
+
+### 11.1 Antes de empezar (una vez, en Supabase development)
+
+1. *Authentication → Rate Limits*: **Anonymous sign-ins ≥ 1000 por hora** (el checklist de entornos ya lo
+   pide). Con el valor por defecto de Supabase (30/h por IP) los 90 comensales reciben `429` y la prueba no
+   es válida: **no** lo esquives con varias IPs, sube el límite. *Sign-ins and sign-ups* (30 por 5 min) alcanza
+   para los 6 logins del personal. Si repites la prueba en la misma hora suma otros 90 anónimos.
+2. CAPTCHA desactivado (D6); si estuviera activo, la carga no puede iniciar sesión.
+3. Avisa al equipo: durante 15 min development estará cargado (no hagas otras pruebas ahí).
+4. Ten a mano, solo en tu consola: Project URL, `sb_publishable_...`, `sb_secret_...`, `STAFF_PIN_PEPPER` de
+   development y la cadena de conexión de *Connect → Session pooler* (puerto 5432) con la contraseña de la base.
+
+### 11.2 Comandos (bash, desde la raíz del repo con `npm ci` hecho)
+
+```bash
+export SUPABASE_URL="https://<ref-dev>.supabase.co"
+export SUPABASE_PUBLISHABLE_KEY="<sb_publishable_...>"
+export SUPABASE_SECRET_KEY="<sb_secret_...>"
+export STAFF_PIN_PEPPER="<pepper de development>"
+export SUPABASE_DB_URL="postgresql://postgres.<ref-dev>:<password>@<host-pooler>:5432/postgres"
+
+# 1. Sembrar: org "LOADTEST F7.2 …", local loadtest-xxxx con suscripción activa, 30 mesas, 6 platos,
+#    5 meseros y 1 cocina. Escribe scripts/load/fixture.json (credenciales; ignorado por git).
+node scripts/load/seed.ts --yes-dev
+
+# 2. Ensayo corto (2 min, ritmo acelerado) para ver que todo responde 2xx antes de la corrida real.
+k6 run -e SUPABASE_URL="$SUPABASE_URL" -e SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY" \
+  -e DURATION=2m -e THINK_SCALE=0.2 scripts/load/k6.js
+
+# 3. Corrida oficial: 15 min. Guarda el resumen como evidencia.
+mkdir -p scripts/load/results
+k6 run -e SUPABASE_URL="$SUPABASE_URL" -e SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY" \
+  --summary-export scripts/load/results/summary.json scripts/load/k6.js | tee scripts/load/results/k6.txt
+
+# 4. Controles en la base (también se puede pegar scripts/load/check.sql en SQL Editor).
+npx supabase db query --db-url "$SUPABASE_DB_URL" -f scripts/load/check.sql
+
+# 5. Limpiar: borra solo los locales loadtest-* de organizaciones "LOADTEST F7.2 …", su personal,
+#    sus anónimos, pedidos, pagos y auditoría. Borra también el fixture.
+node scripts/load/cleanup.ts --yes-dev
+```
+
+- El ensayo del paso 2 deja datos: no hace falta limpiar antes del paso 3 (`check.sql` cuenta ambos; si
+  quieres números limpios, corre `cleanup` y `seed` otra vez entre 2 y 3).
+- Si `seed` falla a la mitad no deja filas (una sola transacción) y borra los usuarios de Auth que alcanzó a
+  crear. `cleanup` se puede repetir sin riesgo y también borra restos de corridas anteriores.
+- `cleanup` apaga dentro de su transacción el trigger "solo inserción" de `audit_log` (y el de "una porción
+  por plato") para poder borrar la auditoría del local de carga, y los vuelve a encender antes del `commit`.
+  Por eso solo se permite en development.
+
+### 11.3 Qué mirar en Supabase durante la corrida
+
+- *Reports → Database*: CPU y memoria de la instancia (sostenida > 80 % = el p95 no es confiable para más
+  locales), conexiones activas y *Disk IO budget* (si se agota, todo se vuelve lento al final).
+- *Reports → API / Auth*: peticiones por segundo, errores 5xx y 429.
+- *Logs → Postgres*: `deadlock detected`, `canceling statement due to statement timeout`, `too many connections`.
+- *Database → Query Performance*: las consultas más lentas (esperable: `kds_items`, `session_balance_v`).
+- Con la app abierta como mesero del local `loadtest-…` (código y PIN en el fixture) se ve el salón en vivo.
+
+### 11.4 Lectura del resultado
+
+- k6 imprime `✓`/`✗` en cada umbral; `http_req_duration{rpc:…}` da el p95 de cada RPC y `{kind:rpc}` el agregado.
+- `orders_submitted` debe coincidir con "pedidos" de `check.sql` (el reintento no crea pedido) y
+  `payments_registered` con "cobros". Una diferencia pequeña puede venir de peticiones que la base completó
+  pero k6 cortó al terminar (`gracefulStop`): anótala.
+- `checks` < 100 % es normal en poca medida: un cobro cierra la mesa mientras otro comensal arma su carrito
+  (`400 forbidden`). Revisa qué check falla en el resumen: si es `auth … 200`, mira el punto 11.1.
+
+### 11.5 Resultados
+
+| Fecha | Entorno | Duración / VUs | p95 agregado RPC | p95 por RPC (peor: nombre y ms) | 5xx | Mismatch idempotencia | Duplicados `check.sql` | Pedidos k6 / base | CPU base máx. | Resultado | Responsable | Evidencia |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| | development | 15 min / 96 | | | | | | | | | | |
