@@ -16,6 +16,7 @@ const errors = {
   pin_weak: "Elige un PIN más seguro.",
   locked: "El acceso está bloqueado. Contacta a la persona encargada.",
   terms_required: "Acepta los términos para continuar.",
+  invalid_range: "Revisa las fechas: el inicio no puede ser posterior al fin y el rango es de hasta 92 días.",
 } as const;
 
 type BusinessErrorCode = keyof typeof errors;

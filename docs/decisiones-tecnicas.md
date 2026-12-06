@@ -36,3 +36,19 @@
 - Sin `require_writable`: cobrar y devolver cierran servicio ya consumido, como F5.4.
 - La UI guarda la clave en `sessionStorage` por sesión de mesa hasta el ok o un error de negocio. Si el usuario cambia el monto después de un fallo de red y vuelve a tocar "Registrar pago", se reusa la clave: si el primer intento llegó, se devuelve ese pago y no se crea otro.
 - "Partes iguales (N)" rellena la primera parte (`floor(saldo/N)`); la última persona paga el saldo restante. "Por ítems" suma los ítems marcados sin descontar lo ya pagado: solo propone, el servidor valida el saldo.
+
+## F6.1 · Reporte básico (SCRUM-37)
+
+- `report_basic(p_local, p_from, p_to)` devuelve un `jsonb` `{days: [{day, orders, items, total_cents}], top: [{dish_id, dish_name, qty}]}`. Solo aparecen los días con pedidos `sent`; no se rellenan días vacíos.
+- Un pedido cuenta si su estado es `sent` (el único estado posterior a `pending_confirmation`) y cae en el día operativo de su `sent_at` (D15). Ítems y total excluyen `anulado` y `rechazado` (mismo criterio que el saldo); un pedido `sent` con todos sus ítems anulados cuenta como pedido con 0 ítems. El total es lo pedido, no lo cobrado.
+- Top: hasta 10 platos por cantidad; empate por nombre y luego por id. El nombre mostrado es el más reciente copiado en los ítems.
+- Nuevo código `invalid_range`: fechas nulas, `p_from > p_to` o más de 92 días (para acotar el escaneo). La pantalla valida lo mismo antes de llamar.
+
+## F6.3 · Ciclo de la suscripción (SCRUM-39)
+
+- `private.now()` devuelve `sirvo.fake_now` si está definido; si no, `now()`. Lo leen `job_subscription_cycle`, `job_cleanup` y `apply_due_sirvo_plan_changes`. Las RPC de usuario siguen con `now()`.
+- `sirvo-subscription-cycle` (cada hora, minuto 0): `cancel_at_period_end` vencido → `canceled` sin pasar por gracia; `trial`/`active` vencida → `grace` con `grace_ends_at` (D16) y un aviso `suscripcion` a cada dueño activo; `grace` con `grace_ends_at ≤ now` → `paused`. Cada transición se audita. Si `day_close_time` no es una hora en punto, la pausa llega en la siguiente ejecución (hasta 59 min después).
+- Las bajas de plan y la expiración Fundador siguen en `sirvo-apply-plan-changes` (cada minuto, de SCRUM-13); no se agregó una tarea diaria aparte.
+- `sirvo-cleanup` (08:30 UTC = 04:30 en La Paz): borra los anónimos cuya última actividad (`greatest(created_at, last_sign_in_at)`) es de hace más de 30 días, salvo los vinculados a personal o con un dispositivo en una mesa abierta. `session_devices` cae en cascada; los pedidos conservan `device_uid`. También borra los `cart_items` de sesiones cerradas.
+- Reactivación: `sirvo_register_subscription_payment` (desde `/sirvo`) ya deja `active` y limpia `grace_ends_at` desde cualquier estado.
+- `/admin` lee el estado con `admin_subscription_status(p_local)` (dueño y encargado), porque la RLS de `subscriptions` solo deja leer al dueño.
