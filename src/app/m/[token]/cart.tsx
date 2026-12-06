@@ -125,7 +125,7 @@ export function Cart({ items, sessionId, tableNumber, names, onChange, onClose }
                       className="flex size-11 items-center justify-center rounded-md bg-surface text-ink disabled:opacity-40">
                       <Minus aria-hidden="true" className="size-[18px]" />
                     </button>
-                    <span aria-label="Cantidad" className="px-2 text-[13px] font-semibold text-ink">{i.qty}</span>
+                    <span className="px-2 text-[13px] font-semibold text-ink"><span className="sr-only">Cantidad: </span>{i.qty}</span>
                     <button type="button" aria-label="Más" disabled={locked || i.qty >= 20}
                       onClick={() => void run("update_cart_item", { p_item: i.id, p_qty: i.qty + 1 })}
                       className="flex size-11 items-center justify-center rounded-md bg-surface text-ink disabled:opacity-40">
