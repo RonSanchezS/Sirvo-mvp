@@ -215,7 +215,7 @@ grant execute on function public.void_item(uuid, text) to authenticated;
 ### 4.3 Errores
 - `private.fail(code)` hace `raise exception using errcode = 'P0001', message = code`.
 - Los códigos permitidos (lista cerrada; para agregar uno, se agrega también en `src/lib/errors.ts`):
-  `not_authenticated, forbidden, not_found, invalid_state, reason_required, insufficient_availability, cart_expired, subscription_paused, read_only, table_not_free, amount_exceeds_balance, duplicate_reference, refund_not_allowed, pin_invalid, pin_weak, locked, terms_required`.
+  `not_authenticated, forbidden, not_found, invalid_state, reason_required, insufficient_availability, cart_expired, subscription_paused, read_only, table_not_free, amount_exceeds_balance, duplicate_reference, refund_not_allowed, pin_invalid, pin_weak, locked, terms_required, invalid_range`.
 - `src/lib/errors.ts` traduce cada código a un texto en español para el usuario. Un error desconocido se muestra como "Algo salió mal. Intenta de nuevo."
 
 ### 4.4 Funciones auxiliares en `private` (las crea F1.3)

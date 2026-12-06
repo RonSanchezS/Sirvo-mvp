@@ -36,3 +36,10 @@
 - Sin `require_writable`: cobrar y devolver cierran servicio ya consumido, como F5.4.
 - La UI guarda la clave en `sessionStorage` por sesión de mesa hasta el ok o un error de negocio. Si el usuario cambia el monto después de un fallo de red y vuelve a tocar "Registrar pago", se reusa la clave: si el primer intento llegó, se devuelve ese pago y no se crea otro.
 - "Partes iguales (N)" rellena la primera parte (`floor(saldo/N)`); la última persona paga el saldo restante. "Por ítems" suma los ítems marcados sin descontar lo ya pagado: solo propone, el servidor valida el saldo.
+
+## F6.1 · Reporte básico (SCRUM-37)
+
+- `report_basic(p_local, p_from, p_to)` devuelve un `jsonb` `{days: [{day, orders, items, total_cents}], top: [{dish_id, dish_name, qty}]}`. Solo aparecen los días con pedidos `sent`; no se rellenan días vacíos.
+- Un pedido cuenta si su estado es `sent` (el único estado posterior a `pending_confirmation`) y cae en el día operativo de su `sent_at` (D15). Ítems y total excluyen `anulado` y `rechazado` (mismo criterio que el saldo); un pedido `sent` con todos sus ítems anulados cuenta como pedido con 0 ítems. El total es lo pedido, no lo cobrado.
+- Top: hasta 10 platos por cantidad; empate por nombre y luego por id. El nombre mostrado es el más reciente copiado en los ítems.
+- Nuevo código `invalid_range`: fechas nulas, `p_from > p_to` o más de 92 días (para acotar el escaneo). La pantalla valida lo mismo antes de llamar.
