@@ -166,7 +166,8 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
         {!data.categories.length ? (
           <p className="py-8 text-center text-ink-muted">El menú aún no tiene platos.</p>
         ) : (
-          <ul role="tabpanel" id="panel-dishes" aria-labelledby={tab ? `tab-${tab}` : undefined} className="flex flex-col gap-3">
+          <div role="tabpanel" id="panel-dishes" aria-labelledby={tab ? `tab-${tab}` : undefined}>
+          <ul className="flex flex-col gap-3">
             {dishes.map((d) => {
               const a = avail.get(d.id);
               const out = soldOut(a);
@@ -185,7 +186,7 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
                   </div>
                   <div className="relative size-24 shrink-0 overflow-hidden rounded-card bg-bg">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    {src && <img src={src} alt={d.name} loading="lazy" className={`size-full object-cover ${out ? "opacity-50" : ""}`} />}
+                    {src && <img src={src} alt="" loading="lazy" className={`size-full object-cover ${out ? "opacity-50" : ""}`} />}
                     <button
                       type="button" disabled={out} aria-label={`Agregar ${d.name}`} onClick={() => setOpen(d)}
                       className="absolute right-1 bottom-1 flex size-11 items-center justify-center rounded-full bg-brand-strong text-surface disabled:bg-ink-muted"
@@ -197,6 +198,7 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
               );
             })}
           </ul>
+          </div>
         )}
       </div>
 
@@ -294,7 +296,7 @@ export function Detail({ dish, sessionId, allergens, remaining, canOrder, imageU
     <div role="dialog" aria-modal="true" aria-label={dish.name} className="fixed inset-0 z-20 overflow-y-auto bg-surface">
       <div className="mx-auto flex max-w-md flex-col pb-32">
         <div className="flex items-center justify-between px-4 pt-3 pb-1">
-          <button type="button" aria-label="Volver al menú" onClick={onClose}
+          <button type="button" aria-label="Volver al menú" onClick={onClose} autoFocus
             className="flex size-11 items-center justify-center rounded-full bg-bg text-ink hover:bg-border">
             <ArrowLeft aria-hidden="true" className="size-[18px]" />
           </button>
@@ -319,7 +321,7 @@ export function Detail({ dish, sessionId, allergens, remaining, canOrder, imageU
           </div>
           {dish.description && <p className="mt-1 text-sm leading-relaxed text-ink-muted">{dish.description}</p>}
           {own.size > 0 && (
-            <div className="mt-3 flex flex-wrap items-center gap-1" aria-label="Alérgenos del plato">
+            <div role="group" className="mt-3 flex flex-wrap items-center gap-1" aria-label="Alérgenos del plato">
               <span className="text-[11px] font-bold tracking-wide text-ink-muted">Contiene:</span>
               {allergens.filter((a) => own.has(a.code)).map((a) => (
                 <span key={a.code} className="rounded-md border border-border bg-bg px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-ink">{a.name}</span>
@@ -447,7 +449,7 @@ export function Detail({ dish, sessionId, allergens, remaining, canOrder, imageU
               className="flex size-11 items-center justify-center rounded-xl bg-surface text-ink disabled:opacity-40">
               <Minus aria-hidden="true" className="size-5" />
             </button>
-            <span aria-label="Cantidad" className="w-8 text-center text-lg font-bold text-ink">{qty}</span>
+            <span className="w-8 text-center text-lg font-bold text-ink"><span className="sr-only">Cantidad: </span>{qty}</span>
             <button type="button" aria-label="Más" disabled={qty >= MAX_QTY} onClick={() => setQty(qty + 1)}
               className="flex size-11 items-center justify-center rounded-xl bg-surface text-ink disabled:opacity-40">
               <Plus aria-hidden="true" className="size-5" />

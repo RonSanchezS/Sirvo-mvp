@@ -52,3 +52,10 @@
 - `sirvo-cleanup` (08:30 UTC = 04:30 en La Paz): borra los anónimos cuya última actividad (`greatest(created_at, last_sign_in_at)`) es de hace más de 30 días, salvo los vinculados a personal o con un dispositivo en una mesa abierta. `session_devices` cae en cascada; los pedidos conservan `device_uid`. También borra los `cart_items` de sesiones cerradas.
 - Reactivación: `sirvo_register_subscription_payment` (desde `/sirvo`) ya deja `active` y limpia `grace_ends_at` desde cualquier estado.
 - `/admin` lee el estado con `admin_subscription_status(p_local)` (dueño y encargado), porque la RLS de `subscriptions` solo deja leer al dueño.
+
+## F7.3 · Accesibilidad (SCRUM-41)
+
+- `e2e/accesibilidad.spec.ts` usa `@axe-core/playwright@~4.14.1` con las etiquetas `wcag2a`, `wcag2aa`, `wcag21a` y `wcag21aa`. Falla con cualquier violación `serious` o `critical`; las `moderate` y `minor` solo se imprimen (`[a11y] ruta: regla (impacto) ×n`). Las reglas `best-practice` (landmarks, `page-has-heading-one`) no entran en el criterio.
+- Zoom al 200 %: se mide como reflujo a 320 px CSS (una ventana de 640 px al 200 %, el ancho de WCAG 1.4.10), sin scroll horizontal en la página ni en los diálogos y con las acciones principales alcanzables. El KDS queda fuera de esa medición: está diseñado para tablet horizontal (`min-w-[1024px]`).
+- Con un diálogo modal de Base UI abierto, axe se limita al diálogo: Base UI marca el resto con `aria-hidden` y atrapa el foco, y axe lo reportaría como `aria-hidden-focus`.
+- Los diálogos propios del comensal y del detalle de mesa llevan el foco al botón de volver al abrirse (`autoFocus`). No devuelven el foco al cerrar ni cierran con Escape: queda anotado en `docs/accesibilidad.md`.
