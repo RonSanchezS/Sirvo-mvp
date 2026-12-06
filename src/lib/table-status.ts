@@ -19,7 +19,7 @@ export function itemStatusLabel(item: Pick<StatusItem, "state" | "void_reason">)
 }
 
 /** Agrupa los ítems por pedido, en el orden de los pedidos (los pedidos sin ítems se omiten). */
-export function groupByOrder(orders: StatusOrder[], items: StatusItem[]) {
+export function groupByOrder<T extends StatusItem>(orders: StatusOrder[], items: T[]) {
   return orders
     .map((order) => ({ order, items: items.filter((i) => i.order_id === order.id) }))
     .filter((g) => g.items.length > 0);
