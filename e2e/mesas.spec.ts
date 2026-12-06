@@ -14,10 +14,6 @@ test("el mesero atiende, confirma, agrega pedido, anula y abre una mesa desde Me
   test.skip(!url || !secret, "Requiere Supabase local y sus claves de prueba.");
   // Recorre todo el flujo de la pestaña Mesas en una sola prueba: más largo que el límite por defecto de 30 s.
   test.setTimeout(90_000);
-  // shortcut: trazas para ubicar un cuelgue en CI (no hay reporte de Playwright); quitar cuando pase.
-  console.log("[mesas] inicio", Date.now());
-  page.on("pageerror", (e) => console.log("[mesas] pageerror", e.message));
-  page.on("console", (m) => { if (m.type() === "error") console.log("[mesas] console", m.text().slice(0, 300)); });
   if (!url || !secret) throw new Error("unreachable");
   test.skip(!["localhost", "127.0.0.1", "::1"].includes(new URL(url).hostname), "Solo se ejecuta con una base local descartable.");
 
@@ -68,7 +64,6 @@ test("el mesero atiende, confirma, agrega pedido, anula y abre una mesa desde Me
   }).select("id").single());
   const call = must(await admin.from("waiter_calls").insert({ local_id: local.id, session_id: s1, device_uid: device }).select("id").single());
 
-  console.log("[mesas] seed listo", Date.now());
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/ingresar");
   await page.evaluate((c) => {
@@ -81,7 +76,6 @@ test("el mesero atiende, confirma, agrega pedido, anula y abre una mesa desde Me
   await page.getByRole("button", { name: "Ingresar" }).click();
   await expect(page).toHaveURL(/\/mesero$/);
 
-  console.log("[mesas] QA-01: pestañas, mis mesas primero y estados con texto.", Date.now());
   // QA-01: pestañas, mis mesas primero y estados con texto.
   for (const name of ["Mesas", "Listos", "Historial"]) await expect(page.getByRole("tab", { name: new RegExp(`^${name}`) })).toBeVisible();
   await expect(page.getByTestId("mesa-1")).toContainText("Llamando");
@@ -91,25 +85,19 @@ test("el mesero atiende, confirma, agrega pedido, anula y abre una mesa desde Me
   expect(order).toEqual(["mesa-1", "mesa-2", "mesa-3"]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
-  console.log("[mesas] CA-02: \"Atendido\" resuelve el llamado y la mesa pasa a \"Por ", Date.now());
   // CA-02: "Atendido" resuelve el llamado y la mesa pasa a "Por confirmar".
   await page.getByRole("button", { name: "Atendido, mesa 1" }).click();
   await expect(page.getByTestId("mesa-1")).toContainText("Por confirmar");
   expect(must(await admin.from("waiter_calls").select("resolved_by").eq("id", call.id).single()).resolved_by).toBe(meseroId);
 
-  console.log("[mesas] CA-02: confirmar envía a cocina.", Date.now());
   // CA-02: confirmar envía a cocina.
-  await page.getByTestId("mesa-1").click({ timeout: 15_000 });
-  console.log("[mesas] detalle abierto", Date.now());
-  await page.getByRole("button", { name: "Confirmar" }).click({ timeout: 15_000 });
-  console.log("[mesas] confirmar tocado", Date.now());
-  await expect(page.getByRole("button", { name: "Confirmar" })).toHaveCount(0, { timeout: 15_000 });
-  console.log("[mesas] confirmar oculto", Date.now());
-  await expect.poll(async () => must(await admin.from("orders").select("status").eq("id", pending.id).single()).status,
-    { timeout: 15_000 }).toBe("sent");
-  console.log("[mesas] pedido en sent", Date.now());
+  await page.getByTestId("mesa-1").click();
+  // exact: el nombre de la tarjeta de la mesa (detrás del detalle) también contiene "Por confirmar".
+  const confirm = page.getByRole("dialog", { name: "Mesa 1" }).getByRole("button", { name: "Confirmar", exact: true });
+  await confirm.click();
+  await expect(confirm).toHaveCount(0);
+  expect(must(await admin.from("orders").select("status").eq("id", pending.id).single()).status).toBe("sent");
 
-  console.log("[mesas] CA-03: pedido del mesero con cantidad 2, directo a cocina.", Date.now());
   // CA-03: pedido del mesero con cantidad 2, directo a cocina.
   await page.getByRole("button", { name: "Agregar pedido" }).click();
   await page.getByRole("button", { name: "Agregar Sopa" }).click();
@@ -124,7 +112,6 @@ test("el mesero atiende, confirma, agrega pedido, anula y abre una mesa desde Me
   const staffItems = must(await admin.from("order_items").select("id").eq("order_id", staffOrders[0].id));
   expect(staffItems).toHaveLength(2);
 
-  console.log("[mesas] CA-02: anular pide motivo.", Date.now());
   // CA-02: anular pide motivo.
   await page.getByRole("button", { name: "Anular Sopa" }).first().click();
   const dialog = page.getByRole("dialog", { name: /Anular Sopa/ });
@@ -135,7 +122,6 @@ test("el mesero atiende, confirma, agrega pedido, anula y abre una mesa desde Me
   expect(must(await admin.from("order_items").select("state, void_reason").eq("id", firstItem.id).single()))
     .toEqual({ state: "anulado", void_reason: "Pidió otro plato" });
 
-  console.log("[mesas] Listos: un plato listo de mi mesa aparece en la pestaña.", Date.now());
   // Listos: un plato listo de mi mesa aparece en la pestaña.
   must(await admin.from("order_items").update({ state: "listo", ready_at: new Date().toISOString() })
     .eq("id", staffItems[0].id).select("id"));
@@ -145,7 +131,6 @@ test("el mesero atiende, confirma, agrega pedido, anula y abre una mesa desde Me
   await page.getByRole("tab", { name: "Historial" }).click();
   await expect(page.getByRole("tabpanel")).toContainText("pronto");
 
-  console.log("[mesas] CA-03: abrir a mano la mesa libre.", Date.now());
   // CA-03: abrir a mano la mesa libre.
   await page.getByRole("tab", { name: "Mesas" }).click();
   await page.getByTestId("mesa-3").click();
