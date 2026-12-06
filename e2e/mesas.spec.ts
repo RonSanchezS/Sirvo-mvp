@@ -92,8 +92,10 @@ test("el mesero atiende, confirma, agrega pedido, anula y abre una mesa desde Me
 
   // CA-02: confirmar envía a cocina.
   await page.getByTestId("mesa-1").click();
-  await page.getByRole("button", { name: "Confirmar" }).click();
-  await expect(page.getByRole("button", { name: "Confirmar" })).toHaveCount(0);
+  // exact: el nombre de la tarjeta de la mesa (detrás del detalle) también contiene "Por confirmar".
+  const confirm = page.getByRole("dialog", { name: "Mesa 1" }).getByRole("button", { name: "Confirmar", exact: true });
+  await confirm.click();
+  await expect(confirm).toHaveCount(0);
   expect(must(await admin.from("orders").select("status").eq("id", pending.id).single()).status).toBe("sent");
 
   // CA-03: pedido del mesero con cantidad 2, directo a cocina.

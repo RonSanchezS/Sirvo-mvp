@@ -105,8 +105,5 @@ test("el mesero entrega un plato, traslada la mesa a una libre y la libera con m
   await expect(page.getByTestId("mesa-3")).toContainText("Libre");
   await expect(page.getByTestId("mesa-1")).toContainText("Libre");
   expect(must(await admin.from("table_sessions").select("status").eq("id", s1).single()).status).toBe("closed");
-  const audit = must(await admin.from("audit_log").select("reason, after").eq("action", "release_table").eq("entity_id", s1));
-  expect(audit).toHaveLength(1);
-  expect(audit[0].reason).toBe("Se fueron sin pagar");
-  expect((audit[0].after as { pending_balance_cents: number }).pending_balance_cents).toBe(1500);
+  // audit_log no se expone ni a service_role; la auditoría (motivo y saldo pendiente) la cubre 260-deliver-transfer-release.test.sql.
 });
