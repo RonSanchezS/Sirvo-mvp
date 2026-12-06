@@ -8,7 +8,8 @@ import { derivePassword, staffEmail } from "../src/lib/pin.ts";
 const must = <T,>(r: { data: T; error: unknown }) => { expect(r.error).toBeNull(); return r.data as NonNullable<T>; };
 
 // SCRUM-35: mismo arranque que entregar.spec.ts. Mesa 1 del mesero con dos platos entregados (Bs 35,00).
-test("el mesero cobra en dos partes y la mesa se cierra sola", async ({ page }) => {
+// SCRUM-34: el mesero está en turno; el Historial empieza vacío y al final muestra la mesa cerrada.
+test("el mesero cobra en dos partes, la mesa se cierra sola y aparece en su historial", async ({ page }) => {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const secret = process.env.SUPABASE_SECRET_KEY;
   test.skip(!url || !secret, "Requiere Supabase local y sus claves de prueba.");
@@ -43,6 +44,7 @@ test("el mesero cobra en dos partes y la mesa se cierra sola", async ({ page }) 
     { local_id: local.id, staff_id: meseroId, role: "mesero" },
     { local_id: local.id, staff_id: otherId, role: "mesero" },
   ]).select("staff_id"));
+  must(await admin.from("shifts").insert({ local_id: local.id, staff_id: meseroId }).select("id"));
   const tables = must(await admin.from("tables").insert([1, 2, 3].map((number) => ({ local_id: local.id, number }))).select("id, number"))
     .sort((a, b) => a.number - b.number);
   const sessions = must(await admin.from("table_sessions").insert([
@@ -73,6 +75,11 @@ test("el mesero cobra en dos partes y la mesa se cierra sola", async ({ page }) 
   await page.getByLabel("PIN", { exact: true }).fill(pin);
   await page.getByRole("button", { name: "Ingresar" }).click();
   await expect(page).toHaveURL(/\/mesero$/);
+
+  // SCRUM-34 CA-03: turno sin cierres -> estado vacío.
+  await page.getByRole("tab", { name: "Historial" }).click();
+  await expect(page.getByRole("tabpanel")).toHaveText("Todavía no cerraste mesas en este turno.");
+  await page.getByRole("tab", { name: "Mesas" }).click();
 
   await page.getByTestId("mesa-1").click();
   const account = page.getByRole("region", { name: "Cuenta" });
@@ -107,4 +114,16 @@ test("el mesero cobra en dos partes y la mesa se cierra sola", async ({ page }) 
   await expect(page.getByTestId("mesa-1")).toContainText("Libre");
   expect(must(await admin.from("table_sessions").select("status").eq("id", s1).single()).status).toBe("closed");
   expect((await payments()).map((p) => `${p.method}:${p.amount_cents}`)).toEqual(["qr:1750", "efectivo:1750"]);
+
+  // SCRUM-34 CA-01/CA-02: solo la mesa cerrada del mesero, con total, pagos por método y hora; sin propina.
+  await page.getByRole("tab", { name: "Historial" }).click();
+  const history = page.getByRole("tabpanel");
+  await expect(history.getByRole("listitem")).toHaveCount(1);
+  const closed = history.getByRole("listitem").first();
+  await expect(closed).toContainText("Mesa 1");
+  await expect(closed).toContainText("Bs 35,00");
+  await expect(closed).toContainText(/Efectivo\s*Bs 17,50/);
+  await expect(closed).toContainText(/QR\s*Bs 17,50/);
+  await expect(closed).toContainText(/Cerrada a las \d{2}:\d{2}/);
+  await expect(history.getByText(/propina/i)).toHaveCount(0);
 });
