@@ -87,7 +87,8 @@ export function PaymentDialog({ open, onOpenChange, sessionId, tableNumber, bala
     }));
     setBusy(false);
     if (failure) return setError(failure);
-    setAmount(""); setReference(""); setPicked([]); setByItems(false);
+    // El método vuelve a Efectivo: el siguiente pago no hereda el QR del anterior sin que el mesero lo vea.
+    setAmount(""); setReference(""); setPicked([]); setByItems(false); setMethod("efectivo"); setParts(2);
     onDone(`Pago registrado: ${formatBs(cents.value)}.`);
   }
 
@@ -183,7 +184,7 @@ export function RefundDialog({ open, onOpenChange, sessionId, tableNumber, balan
     }));
     setBusy(false);
     if (failure) return setError(failure);
-    setItemId(""); setAmount(""); setReason("");
+    setItemId(""); setAmount(""); setReason(""); setMethod("efectivo");
     onDone(`Devolución registrada: ${formatBs(cents.value)}.`);
   }
 
