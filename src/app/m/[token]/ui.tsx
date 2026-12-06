@@ -19,7 +19,8 @@ export function ScreenHeader({ title, tableNumber, onBack, backLabel = "Volver a
     <header className="sticky top-0 z-10 border-b border-border bg-surface">
       <div className="mx-auto flex h-14 max-w-md items-center justify-between gap-2 px-4">
         <div className="flex min-w-0 items-center gap-1">
-          <button type="button" aria-label={backLabel} onClick={onBack}
+          {/* Todas las pantallas con este encabezado son diálogos: el foco entra con ellas. */}
+          <button type="button" aria-label={backLabel} onClick={onBack} autoFocus
             className="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-full text-ink hover:bg-bg">
             <ArrowLeft aria-hidden="true" className="size-6" />
           </button>
