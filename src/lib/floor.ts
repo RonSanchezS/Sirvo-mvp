@@ -43,7 +43,8 @@ export function floorRows(data: FloorData, staffId: string): FloorRow[] {
 const OPERATORS = ["mesero", "encargado", "dueno"];
 const MANAGERS = ["encargado", "dueno"];
 
-/** Mismos roles que validan resolve_call, confirm_order, staff_submit_order y staff_open_table. */
+/** Mismos roles que validan resolve_call, confirm_order, staff_submit_order, staff_open_table,
+ * deliver_item, transfer_session y release_table (D24). */
 export const canOperate = (roles: readonly string[]): boolean => roles.some((r) => OPERATORS.includes(r));
 
 /** Plantilla 4.2 de void_item: en nuevo anula también el mesero; después, solo encargado o dueño. */
