@@ -18,6 +18,7 @@ import { callRpc } from "@/lib/rpc";
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
 import { groupByOrder, type StatusOrder } from "@/lib/table-status";
 
+import { ShiftHistory } from "./history";
 import { type BillItem, PaymentDialog, RefundDialog } from "./payment";
 import { BTN, CANCEL, DANGER, DIALOG, PRIMARY, REASON, SECONDARY } from "./styles";
 import { WaiterOrder } from "./waiter-order";
@@ -177,7 +178,7 @@ export function Floor({ localId, staffId, roles }: { localId: string; staffId: s
 
       {tab === "historial" && (
         <div role="tabpanel" id="panel-historial" aria-labelledby="tab-historial">
-          <p className="text-ink-muted">El historial de pedidos llegará pronto.</p>
+          <ShiftHistory version={version} />
         </div>
       )}
 
