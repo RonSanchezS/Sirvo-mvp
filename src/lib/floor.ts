@@ -40,6 +40,13 @@ export function floorRows(data: FloorData, staffId: string): FloorRow[] {
     .sort((a, b) => Number(b.mine) - Number(a.mine) || a.number - b.number);
 }
 
+/** «Listos» muestra solo mis mesas; `others` cuenta los de otras mesas para no presentar la lista vacía como «no hay nada». */
+export function splitReady<T extends { session_id: string }>(ready: T[], rows: FloorRow[]): { mine: T[]; others: number } {
+  const mine = new Set(rows.filter((r) => r.mine).map((r) => r.session?.id));
+  const own = ready.filter((i) => mine.has(i.session_id));
+  return { mine: own, others: ready.length - own.length };
+}
+
 const OPERATORS = ["mesero", "encargado", "dueno"];
 const MANAGERS = ["encargado", "dueno"];
 

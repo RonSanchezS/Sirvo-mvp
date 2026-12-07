@@ -11,7 +11,7 @@ import { StateBadge } from "@/components/state-badge";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { getErrorMessage } from "@/lib/errors";
 import {
-  canOperate, canPay, canRefund, canVoid, type FloorData, type FloorRow, floorRows, TABLE_STATUSES, type TableStatus,
+  canOperate, canPay, canRefund, canVoid, type FloorData, type FloorRow, floorRows, splitReady, TABLE_STATUSES, type TableStatus,
 } from "@/lib/floor";
 import { formatBs } from "@/lib/money";
 import { callRpc } from "@/lib/rpc";
@@ -110,7 +110,7 @@ export function Floor({ localId, staffId, roles }: { localId: string; staffId: s
   const operator = canOperate(roles);
   const rows = floorRows(data, staffId);
   const mine = new Set(rows.filter((r) => r.mine).map((r) => r.session?.id));
-  const myReady = ready.filter((i) => mine.has(i.session_id));
+  const { mine: myReady, others: othersReady } = splitReady(ready, rows);
   const tableOf = (sessionId: string) => rows.find((r) => r.session?.id === sessionId)?.number;
   const calls = [...data.calls].sort((a, b) => Number(mine.has(b.session_id)) - Number(mine.has(a.session_id)));
   const selected = rows.find((r) => r.id === openId) ?? null;
@@ -188,7 +188,12 @@ export function Floor({ localId, staffId, roles }: { localId: string; staffId: s
               ))}
             </ul>
           ) : !loaded || error ? <p className="text-ink-muted">{error ? "No pudimos cargar tus platos listos todavía." : "Cargando platos listos…"}</p>
-            : <p className="text-ink-muted">No tienes platos listos para retirar.</p>}
+            : (
+              <p className="text-ink-muted">
+                No tienes platos listos para retirar.
+                {othersReady > 0 && ` Hay ${othersReady} ${othersReady === 1 ? "plato listo" : "platos listos"} en otras mesas: ábrelas desde Mesas.`}
+              </p>
+            )}
         </div>
       )}
 
