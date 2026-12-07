@@ -28,6 +28,9 @@ export async function createStaffAction(_prev: StaffState, form: FormData): Prom
   if (!local) return { error: "No tienes permiso para realizar esta acción." };
   const result = await createStaff(deps, local.id, {
     name: form.get("name"), phone: form.get("phone"), roles: form.getAll("roles"),
+  }).catch((e: unknown) => {
+    console.error("createStaffAction: excepción inesperada", e instanceof Error ? e.name : typeof e);
+    return { ok: false as const, error: "No se pudo crear la cuenta. Intenta de nuevo." };
   });
   if (!result.ok) return { error: result.error };
   revalidatePath("/admin/personal");
