@@ -52,27 +52,54 @@ export async function createStaff(
   const { name, phone, roles } = parsed.data;
   const id = newId();
   const pin = newPin();
+  const fail = { ok: false as const, error: "No se pudo crear la cuenta. Intenta de nuevo." };
+
+  // Antes de crear nada: si falta STAFF_PIN_PEPPER no queda ninguna fila a medias.
+  let password: string;
+  try {
+    password = derivePassword(id, pin);
+  } catch (e) {
+    console.error("staff_create: no se pudo derivar la clave", errorName(e));
+    return fail;
+  }
 
   const created = await deps.rpc("staff_create", { p_id: id, p_local: localId, p_name: name, p_phone: phone, p_roles: roles });
   if (created.error) return { ok: false, error: rpcMessage(created.error) };
 
-  const discard = () => deps.rpc("staff_discard", { p_id: id });
-  const fail = { ok: false as const, error: "No se pudo crear la cuenta. Intenta de nuevo." };
+  // Compensación a prueba de excepciones: nunca debe impedir devolver el error controlado.
+  const attempt = async (step: string, run: () => PromiseLike<{ error: unknown }>) => {
+    try {
+      const { error } = await run();
+      if (error) console.error(`staff_create: falló ${step}`, errorName(error));
+    } catch (e) {
+      console.error(`staff_create: falló ${step}`, errorName(e));
+    }
+  };
+  const discard = () => attempt("staff_discard", () => deps.rpc("staff_discard", { p_id: id }));
 
-  const { data, error } = await deps.auth.createUser({
-    email: staffEmail(id), password: derivePassword(id, pin), email_confirm: true,
-  });
-  if (error || !data.user) {
+  let authId: string | undefined;
+  try {
+    const { data, error } = await deps.auth.createUser({ email: staffEmail(id), password, email_confirm: true });
+    if (error || !data.user) throw error ?? new Error("auth_no_user");
+    authId = data.user.id;
+    const linked = await deps.rpc("staff_link_auth", { p_id: id, p_auth_user_id: authId });
+    if (linked.error) throw linked.error;
+    return { ok: true, pin };
+  } catch (e) {
+    console.error("staff_create: falló el alta", errorName(e));
+    if (authId) await attempt("deleteUser", () => deps.auth.deleteUser(authId!));
     await discard();
     return fail;
   }
-  const linked = await deps.rpc("staff_link_auth", { p_id: id, p_auth_user_id: data.user.id });
-  if (linked.error) {
-    await deps.auth.deleteUser(data.user.id);
-    await discard();
-    return fail;
+}
+
+// Solo el tipo/código del error: los mensajes podrían incluir datos sensibles.
+function errorName(e: unknown): string {
+  if (e && typeof e === "object") {
+    const { name, code } = e as { name?: string; code?: string };
+    return [name, code].filter(Boolean).join(":") || "error";
   }
-  return { ok: true, pin };
+  return typeof e;
 }
 
 /** RN-05: la base autoriza, audita y desbloquea; luego Auth recibe la clave temporal. */

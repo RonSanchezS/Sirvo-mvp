@@ -73,6 +73,50 @@ describe("createStaff", () => {
     expect(d.auth.deleteUser).toHaveBeenCalledWith("auth-1");
     expect(names(d)).toEqual(["staff_create", "staff_link_auth", "staff_discard"]);
   });
+
+  it.each([["mesero"], ["cocina"]])("CA-05: sin STAFF_PIN_PEPPER (%s) falla de forma controlada y no crea ninguna fila", async (role) => {
+    vi.stubEnv("STAFF_PIN_PEPPER", "");
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const d = deps();
+    expect(await createStaff(d, "l", { ...input, roles: [role] }, () => "s-1", () => "482913"))
+      .toEqual({ ok: false, error: "No se pudo crear la cuenta. Intenta de nuevo." });
+    expect(d.rpc).not.toHaveBeenCalled();
+    expect(JSON.stringify(spy.mock.calls)).not.toContain("482913");
+    spy.mockRestore();
+  });
+
+  it("CA-02/03: si Auth lanza una excepción, descarta la fila provisional", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const d = deps({ auth: { createUser: vi.fn(() => Promise.reject(new Error("network down 482913"))) } });
+    expect((await createStaff(d, "l", input, () => "s-1", () => "482913")).ok).toBe(false);
+    expect(names(d)).toEqual(["staff_create", "staff_discard"]);
+    expect(JSON.stringify(spy.mock.calls)).not.toContain("482913");
+    spy.mockRestore();
+  });
+
+  it("CA-02: si el vínculo lanza una excepción, borra Auth y la fila; un fallo al compensar no escapa", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const d = deps({
+      rpc: (name) => (name === "staff_link_auth" ? Promise.reject(new Error("x")) : ok()),
+      auth: { deleteUser: vi.fn(() => Promise.reject(new Error("y"))) },
+    });
+    expect((await createStaff(d, "l", input, () => "s-1")).ok).toBe(false);
+    expect(d.auth.deleteUser).toHaveBeenCalledWith("auth-1");
+    expect(names(d)).toEqual(["staff_create", "staff_link_auth", "staff_discard"]);
+    spy.mockRestore();
+  });
+
+  it("CA-04: tras un fallo compensado se puede reintentar con el mismo celular", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const createUser = vi.fn()
+      .mockRejectedValueOnce(new Error("boom"))
+      .mockResolvedValue({ data: { user: { id: "auth-2" } }, error: null });
+    const d = deps({ auth: { createUser } });
+    expect((await createStaff(d, "l", input, () => "s-1")).ok).toBe(false);
+    expect((await createStaff(d, "l", input, () => "s-2", () => "482913")).ok).toBe(true);
+    expect(names(d)).toEqual(["staff_create", "staff_discard", "staff_create", "staff_link_auth"]);
+    spy.mockRestore();
+  });
 });
 
 describe("resetStaffPin", () => {
