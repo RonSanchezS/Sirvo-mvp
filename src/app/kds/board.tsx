@@ -11,6 +11,7 @@ import {
   allergyText, canUndo, groupKdsColumns, KDS_COLUMNS, type KdsCard, type KdsItem, type KdsState, pageStarts, UNDO_MS, waitingLabel,
 } from "@/lib/kds";
 import { callRpc } from "@/lib/rpc";
+import { watchResync } from "@/lib/resync";
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
 
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("es-BO", { hour: "2-digit", minute: "2-digit", hour12: false });
@@ -30,15 +31,19 @@ export function useKdsItems(localId: string) {
     if (r.ok) setItems(r.data ?? []);
   }, [localId]);
 
+  // Reintenta solo mientras haya error y al volver la red/pestaña.
+  useEffect(() => watchResync(error, () => void refetch()), [error, refetch]);
+
   useEffect(() => {
     const client = createBrowserSupabaseClient();
     const channel = client.channel(`local:${localId}:kds`, { config: { private: true } });
-    client.realtime.setAuth().then(() => {
+    const listen = () => {
       void refetch(); // también al montar si el canal tarda o falla
       channel.on("broadcast", { event: "change" }, () => void refetch())
         // SUBSCRIBED llega al montar y en cada reconexión: recupera los avisos perdidos.
         .subscribe((status) => { setChannelStatus(status); if (status === "SUBSCRIBED") void refetch(); });
-    });
+    };
+    client.realtime.setAuth().then(listen, listen);
     return () => void client.removeChannel(channel);
   }, [localId, refetch]);
 

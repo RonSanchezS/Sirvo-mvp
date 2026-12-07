@@ -15,6 +15,7 @@ import {
 } from "@/lib/floor";
 import { formatBs } from "@/lib/money";
 import { callRpc } from "@/lib/rpc";
+import { watchResync } from "@/lib/resync";
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
 import { groupByOrder, type StatusOrder } from "@/lib/table-status";
 
@@ -40,55 +41,68 @@ function useFloor(localId: string) {
   const [data, setData] = useState<FloorData>(EMPTY);
   const [ready, setReady] = useState<Ready[]>([]);
   const [error, setError] = useState(false);
+  const [loaded, setLoaded] = useState(false); // evita pintar listas vacías antes de la primera lectura
   const [version, setVersion] = useState(0);
   const seq = useRef(0);
 
   const refetch = useCallback(async () => {
     const n = ++seq.current;
     const c = createBrowserSupabaseClient();
-    const [t, s, calls, pending, items] = await Promise.all([
-      c.from("tables").select("id, number").eq("local_id", localId).eq("active", true).order("number"),
-      c.from("table_sessions").select("id, table_id, assigned_staff_id").eq("local_id", localId).eq("status", "open"),
-      c.from("waiter_calls").select("id, session_id, created_at").eq("local_id", localId).is("resolved_at", null).order("created_at"),
-      c.from("orders").select("id, session_id").eq("local_id", localId).eq("status", "pending_confirmation"),
-      c.from("order_items").select("id, session_id, dish_name, portion_name").eq("local_id", localId).eq("state", "listo").order("ready_at"),
-    ]);
-    const ids = (s.data ?? []).map((x) => x.id);
-    const b = ids.length
-      ? await c.from("session_balance_v").select("session_id, balance_cents").in("session_id", ids)
-      : { data: [], error: null };
-    if (n !== seq.current) return; // una respuesta vieja no pisa a una más nueva
-    if (t.error || s.error || calls.error || pending.error || items.error || b.error) return setError(true);
-    setError(false);
-    const open = new Set(ids);
-    setData({
-      tables: t.data ?? [], sessions: s.data ?? [], pending: pending.data ?? [], balances: (b.data ?? []) as FloorData["balances"],
-      calls: (calls.data ?? []).filter((x) => open.has(x.session_id)),
-    });
-    setReady((items.data ?? []).filter((x) => open.has(x.session_id)));
-    setVersion((v) => v + 1);
+    try {
+      const [t, s, calls, pending, items] = await Promise.all([
+        c.from("tables").select("id, number").eq("local_id", localId).eq("active", true).order("number"),
+        c.from("table_sessions").select("id, table_id, assigned_staff_id").eq("local_id", localId).eq("status", "open"),
+        c.from("waiter_calls").select("id, session_id, created_at").eq("local_id", localId).is("resolved_at", null).order("created_at"),
+        c.from("orders").select("id, session_id").eq("local_id", localId).eq("status", "pending_confirmation"),
+        c.from("order_items").select("id, session_id, dish_name, portion_name").eq("local_id", localId).eq("state", "listo").order("ready_at"),
+      ]);
+      const ids = (s.data ?? []).map((x) => x.id);
+      const b = ids.length
+        ? await c.from("session_balance_v").select("session_id, balance_cents").in("session_id", ids)
+        : { data: [], error: null };
+      if (n !== seq.current) return; // una respuesta vieja no pisa a una más nueva
+      const failed = t.error ?? s.error ?? calls.error ?? pending.error ?? items.error ?? b.error;
+      if (failed) { console.warn("[floor] refetch failed", failed.code ?? "unknown"); return setError(true); }
+      setError(false);
+      setLoaded(true);
+      const open = new Set(ids);
+      setData({
+        tables: t.data ?? [], sessions: s.data ?? [], pending: pending.data ?? [], balances: (b.data ?? []) as FloorData["balances"],
+        calls: (calls.data ?? []).filter((x) => open.has(x.session_id)),
+      });
+      setReady((items.data ?? []).filter((x) => open.has(x.session_id)));
+      setVersion((v) => v + 1);
+    } catch {
+      if (n !== seq.current) return;
+      console.warn("[floor] refetch threw");
+      setError(true);
+    }
   }, [localId]);
+
+  // Reintenta solo mientras haya error y al volver la red/pestaña: no hace falta recargar la página.
+  useEffect(() => watchResync(error, () => void refetch()), [error, refetch]);
 
   useEffect(() => {
     const client = createBrowserSupabaseClient();
     const channel = client.channel(`local:${localId}:floor`, { config: { private: true } });
-    client.realtime.setAuth().then(() => {
+    const listen = () => {
       void refetch();
       channel.on("broadcast", { event: "change" }, () => void refetch())
         // SUBSCRIBED llega al montar y en cada reconexión: recupera los avisos perdidos.
         .subscribe((status) => { if (status === "SUBSCRIBED") void refetch(); });
-    });
+    };
+    client.realtime.setAuth().then(listen, () => { console.warn("[floor] realtime auth failed"); listen(); });
     return () => void client.removeChannel(channel);
   }, [localId, refetch]);
 
-  return { data, ready, error, version, refetch };
+  return { data, ready, error, loaded, version, refetch };
 }
 
 const TABS = [["mesas", "Mesas"], ["listos", "Listos"], ["historial", "Historial"]] as const;
 
 /** F5.3: pestañas Mesas, Listos e Historial de la app del mesero. */
 export function Floor({ localId, staffId, roles }: { localId: string; staffId: string; roles: string[] }) {
-  const { data, ready, error, version, refetch } = useFloor(localId);
+  const { data, ready, error, loaded, version, refetch } = useFloor(localId);
   const [tab, setTab] = useState<(typeof TABS)[number][0]>("mesas");
   const [openId, setOpenId] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -149,7 +163,8 @@ export function Floor({ localId, staffId, roles }: { localId: string; staffId: s
           )}
           <TableGroup title="Mis mesas" rows={rows.filter((r) => r.mine)} onOpen={setOpenId} />
           <TableGroup title="Otras mesas" rows={rows.filter((r) => !r.mine)} onOpen={setOpenId} />
-          {!rows.length && !error && <p className="text-ink-muted">Todavía no hay mesas.</p>}
+          {!loaded && !error && <p role="status" className="text-ink-muted">Cargando el salón…</p>}
+          {loaded && !rows.length && <p className="text-ink-muted">Todavía no hay mesas.</p>}
         </div>
       )}
 
@@ -172,7 +187,8 @@ export function Floor({ localId, staffId, roles }: { localId: string; staffId: s
                 </li>
               ))}
             </ul>
-          ) : <p className="text-ink-muted">No tienes platos listos para retirar.</p>}
+          ) : !loaded || error ? <p className="text-ink-muted">{error ? "No pudimos cargar tus platos listos todavía." : "Cargando platos listos…"}</p>
+            : <p className="text-ink-muted">No tienes platos listos para retirar.</p>}
         </div>
       )}
 
@@ -235,6 +251,8 @@ function TableDetail({ row, localId, roles, version, busy, failure, calls, free,
   const [paying, setPaying] = useState(false);
   const [refunding, setRefunding] = useState(false);
   const [notice, setNotice] = useState("");
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [detailLoaded, setDetailLoaded] = useState(false);
   const sessionId = row.session?.id;
   const operator = canOperate(roles);
 
@@ -247,9 +265,12 @@ function TableDetail({ row, localId, roles, version, busy, failure, calls, free,
       c.from("order_items").select("id, order_id, dish_name, portion_name, state, void_reason, created_at, unit_price_cents, qty")
         .eq("session_id", sessionId).order("created_at"),
     ]).then(([o, i]) => {
+      if (o.error || i.error) return setLoadFailed(true); // conserva lo último que se vio
+      setLoadFailed(false);
+      setDetailLoaded(true);
       setOrders((o.data ?? []) as StatusOrder[]);
       setItems((i.data ?? []) as BillItem[]);
-    });
+    }, () => setLoadFailed(true));
   }, [sessionId, version]);
 
   const groups = sessionId ? groupByOrder(orders, items) : [];
@@ -333,7 +354,8 @@ function TableDetail({ row, localId, roles, version, busy, failure, calls, free,
             )}
           </section>
         ))}
-        {sessionId && !groups.length && <p className="text-ink-muted">Sin pedidos todavía.</p>}
+        {loadFailed && <p role="alert" className="text-sm font-semibold text-brand-strong">No pudimos actualizar los pedidos de la mesa. Reintentando…</p>}
+        {sessionId && !groups.length && detailLoaded && !loadFailed && <p className="text-ink-muted">Sin pedidos todavía.</p>}
 
         {sessionId && (
           <section aria-label="Cuenta" className={`${CARD} flex min-w-0 flex-col gap-3 p-3`}>

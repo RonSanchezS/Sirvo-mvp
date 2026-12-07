@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import {
   groupByOrder, itemStatusLabel, type StatusItem, type StatusOrder, TABLE_CLOSED_MSG,
 } from "@/lib/table-status";
+import { watchResync } from "@/lib/resync";
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
 
 import { CallWaiter } from "./call-waiter";
@@ -21,32 +22,44 @@ export function TableStatus({ sessionId, tableNumber, onClose, onAccount }: {
   const [items, setItems] = useState<StatusItem[]>([]);
   const [closed, setClosed] = useState(false);
   const [error, setError] = useState(false);
+  const [loaded, setLoaded] = useState(false); // evita pintar «sin pedidos» antes de la primera lectura
 
   // RLS deja leer al dispositivo solo los pedidos y la sesión de su mesa.
   const refetch = useCallback(async () => {
     const client = createBrowserSupabaseClient();
-    const [o, i, s] = await Promise.all([
-      client.from("orders").select("id, status, created_at").eq("session_id", sessionId).order("created_at"),
-      client.from("order_items").select("id, order_id, dish_name, portion_name, state, void_reason, created_at")
-        .eq("session_id", sessionId).order("created_at"),
-      client.from("table_sessions").select("status").eq("id", sessionId).maybeSingle(),
-    ]);
-    if (o.error || i.error || s.error) return setError(true);
-    setError(false);
-    setOrders((o.data ?? []) as StatusOrder[]);
-    setItems((i.data ?? []) as StatusItem[]);
-    setClosed(s.data?.status === "closed");
+    try {
+      const [o, i, s] = await Promise.all([
+        client.from("orders").select("id, status, created_at").eq("session_id", sessionId).order("created_at"),
+        client.from("order_items").select("id, order_id, dish_name, portion_name, state, void_reason, created_at")
+          .eq("session_id", sessionId).order("created_at"),
+        client.from("table_sessions").select("status").eq("id", sessionId).maybeSingle(),
+      ]);
+      const failed = o.error ?? i.error ?? s.error;
+      if (failed) { console.warn("[table-status] refetch failed", failed.code ?? "unknown"); return setError(true); }
+      setError(false);
+      setLoaded(true);
+      setOrders((o.data ?? []) as StatusOrder[]);
+      setItems((i.data ?? []) as StatusItem[]);
+      setClosed(s.data?.status === "closed");
+    } catch {
+      console.warn("[table-status] refetch threw");
+      setError(true);
+    }
   }, [sessionId]);
+
+  // Reintenta solo mientras haya error y al volver la red/pestaña: no hace falta recargar la página.
+  useEffect(() => watchResync(error, () => void refetch()), [error, refetch]);
 
   useEffect(() => {
     const client = createBrowserSupabaseClient();
     const channel = client.channel(`session:${sessionId}`, { config: { private: true } });
-    client.realtime.setAuth().then(() => {
+    const listen = () => {
       void refetch(); // también al montar si el canal tarda o falla
       channel.on("broadcast", { event: "change" }, () => void refetch())
         // SUBSCRIBED llega al montar y en cada reconexión: recupera los avisos perdidos.
         .subscribe((status) => { if (status === "SUBSCRIBED") void refetch(); });
-    });
+    };
+    client.realtime.setAuth().then(listen, () => { console.warn("[table-status] realtime auth failed"); listen(); });
     return () => void client.removeChannel(channel);
   }, [sessionId, refetch]);
 
@@ -66,7 +79,8 @@ export function TableStatus({ sessionId, tableNumber, onClose, onAccount }: {
             <WifiOff aria-hidden="true" className="size-5 shrink-0 text-brand-strong" />No pudimos actualizar el estado. Reintentando al reconectar.
           </p>
         )}
-        {!groups.length && !error && <p className="py-8 text-center text-ink-muted">Aún no hay pedidos en la mesa.</p>}
+        {!loaded && !error && <p role="status" className="py-8 text-center text-ink-muted">Cargando el pedido…</p>}
+        {loaded && !groups.length && <p className="py-8 text-center text-ink-muted">Aún no hay pedidos en la mesa.</p>}
         {groups.map(({ order, items: its }, n) => (
           <section key={order.id} aria-label={`Pedido ${n + 1}`} className={`${CARD} flex flex-col gap-3 p-4`}>
             <div className="flex items-start justify-between gap-2">
