@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { canOperate, canPay, canRefund, canVoid, type FloorData, floorRows, TABLE_STATUSES, tableStatus } from "@/lib/floor";
+import { canOperate, canPay, canRefund, canVoid, type FloorData, floorRows, splitReady, TABLE_STATUSES, tableStatus } from "@/lib/floor";
 
 const empty = { calls: [], pending: [], balances: [] };
 const s = (id: string, table_id: string, assigned_staff_id: string | null = null) => ({ id, table_id, assigned_staff_id });
@@ -32,6 +32,16 @@ describe("floorRows", () => {
     expect(rows.map((r) => [r.number, r.mine, r.status])).toEqual([
       [3, true, "abierta"], [4, true, "abierta"], [1, false, "abierta"], [2, false, "libre"],
     ]);
+  });
+});
+
+describe("splitReady", () => {
+  it("SCRUM-48: Listos solo trae mis mesas y cuenta los de otras mesas", () => {
+    const data: FloorData = { tables: [{ id: "t1", number: 1 }, { id: "t5", number: 5 }], sessions: [s("a", "t1", "yo"), s("b", "t5", "otro")], ...empty };
+    const rows = floorRows(data, "yo");
+    const r = splitReady([{ session_id: "a" }, { session_id: "b" }, { session_id: "b" }], rows);
+    expect(r).toEqual({ mine: [{ session_id: "a" }], others: 2 });
+    expect(splitReady([], rows)).toEqual({ mine: [], others: 0 });
   });
 });
 

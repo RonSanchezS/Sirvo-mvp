@@ -52,3 +52,12 @@
 - `sirvo-cleanup` (08:30 UTC = 04:30 en La Paz): borra los anónimos cuya última actividad (`greatest(created_at, last_sign_in_at)`) es de hace más de 30 días, salvo los vinculados a personal o con un dispositivo en una mesa abierta. `session_devices` cae en cascada; los pedidos conservan `device_uid`. También borra los `cart_items` de sesiones cerradas.
 - Reactivación: `sirvo_register_subscription_payment` (desde `/sirvo`) ya deja `active` y limpia `grace_ends_at` desde cualquier estado.
 - `/admin` lee el estado con `admin_subscription_status(p_local)` (dueño y encargado), porque la RLS de `subscriptions` solo deja leer al dueño.
+
+## Reconexión de vistas en vivo (SCRUM-48)
+
+- Causa confirmada en código: antes de este cambio, comensal, salón y KDS solo volvían a leer con un aviso de Realtime o con `SUBSCRIBED`. Si una lectura fallaba y el canal no se reconectaba, el error quedaba fijo hasta recargar. Además, un fallo de `realtime.setAuth()` dejaba la vista sin leer ni suscribirse, y una excepción de red no se capturaba. Lo que provocó el primer fallo en la prueba de El Fogón QA no se pudo confirmar: no hay capturas, registros de red ni trazas del despliegue de ese momento.
+- Hipótesis pendiente (comensal): que la sesión anónima del celular haya perdido el token (rotación de refresh token, `refresh_token_reuse_interval = 10`) y las lecturas fallaran por permisos hasta que recargar la URL NFC creó y vinculó una sesión nueva. Para confirmarla, el diagnóstico registra el código de error.
+- «Listos» vacío en el mesero: no era un fallo de lectura. La pestaña muestra solo los platos de **mis mesas** y Mesa 5 estaba en «Otras mesas». Ahora el mensaje vacío avisa cuántos platos listos hay en otras mesas (`splitReady`).
+- Recuperación (`src/lib/resync.ts`): mientras haya error se reintenta con espera creciente de 2 s a 15 s, y siempre se vuelve a leer al recuperar la red (`online`) o al volver a la pestaña (`visibilitychange`). No hace falta ninguna acción del usuario.
+- Estados vacíos: «Cargando…» hasta la primera lectura correcta; un fallo nunca muestra «sin pedidos» ni «sin mesas».
+- Diagnóstico: `console.warn` con prefijo de vista (`[table-status]`, `[floor]`) y solo el código de error de PostgREST; sin ids, nombres, tokens ni credenciales.
