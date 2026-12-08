@@ -19,8 +19,11 @@ export function CallWaiter({ sessionId, className }: { sessionId: string; classN
     // RLS limita la lectura a los llamados de la mesa; se filtra por el propio dispositivo.
     const client = createBrowserSupabaseClient();
     void client.auth.getUser().then(async ({ data }) => {
+      // Sin usuario no hay llamado propio que leer; antes se enviaba device_uid="" (22P02 en los logs).
+      const uid = data.user?.id;
+      if (!uid) return setReady(true);
       const { data: rows } = await client.from("waiter_calls").select("id")
-        .eq("session_id", sessionId).eq("device_uid", data.user?.id ?? "").is("resolved_at", null).limit(1);
+        .eq("session_id", sessionId).eq("device_uid", uid).is("resolved_at", null).limit(1);
       setCalled(!!rows?.length);
       setReady(true);
     });
