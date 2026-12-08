@@ -9,7 +9,7 @@ import {
   groupByOrder, itemStatusLabel, type StatusItem, type StatusOrder, TABLE_CLOSED_MSG,
 } from "@/lib/table-status";
 import { watchResync } from "@/lib/resync";
-import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
+import { createBrowserSupabaseClient, hasBrowserSession } from "@/lib/supabase/browser";
 
 import { CallWaiter } from "./call-waiter";
 import { CARD, ScreenHeader } from "./ui";
@@ -28,6 +28,8 @@ export function TableStatus({ sessionId, tableNumber, onClose, onAccount }: {
   const refetch = useCallback(async () => {
     const client = createBrowserSupabaseClient();
     try {
+      // Sin sesión el layout vuelve a ingresar y a unirse a la mesa; mientras tanto no se lee como `anon`.
+      if (!(await hasBrowserSession(client))) { console.warn("[table-status] no session"); return setError(true); }
       const [o, i, s] = await Promise.all([
         client.from("orders").select("id, status, created_at").eq("session_id", sessionId).order("created_at"),
         client.from("order_items").select("id, order_id, dish_name, portion_name, state, void_reason, created_at")

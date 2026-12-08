@@ -1,5 +1,5 @@
 begin;
-select plan(30);
+select plan(34);
 
 insert into auth.users (id, aud, role, email, is_anonymous) values
   ('21000000-0000-0000-0000-000000000001', 'authenticated', 'authenticated', null, true),
@@ -84,6 +84,11 @@ select is((select count(*) from public.dishes where id in (
   '28000000-0000-0000-0000-000000000001', '28000000-0000-0000-0000-000000000002'
 )), 1::bigint, 'dishes in inactive categories are hidden');
 select throws_ok($$select qr_token from public.tables$$, '42501', null, 'unauthenticated visitors cannot read table tokens');
+-- Reconexión: sin JWT las lecturas del comensal y del salón salen como anon y fallan con 42501 (logs del 6-7 dic).
+select throws_ok($$select id from public.orders$$, '42501', null, 'without a session orders are denied, not empty');
+select throws_ok($$select id from public.order_items$$, '42501', null, 'without a session order items are denied');
+select throws_ok($$select id from public.table_sessions$$, '42501', null, 'without a session table sessions are denied');
+select throws_ok($$select id from public.waiter_calls$$, '42501', null, 'without a session waiter calls are denied');
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"21000000-0000-0000-0000-000000000001","role":"authenticated","is_anonymous":true}';

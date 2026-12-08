@@ -16,7 +16,7 @@ import {
 import { formatBs } from "@/lib/money";
 import { callRpc } from "@/lib/rpc";
 import { watchResync } from "@/lib/resync";
-import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
+import { createBrowserSupabaseClient, hasBrowserSession } from "@/lib/supabase/browser";
 import { groupByOrder, type StatusOrder } from "@/lib/table-status";
 
 import { ShiftHistory } from "./history";
@@ -42,6 +42,7 @@ function useFloor(localId: string) {
   const [ready, setReady] = useState<Ready[]>([]);
   const [error, setError] = useState(false);
   const [loaded, setLoaded] = useState(false); // evita pintar listas vacías antes de la primera lectura
+  const [signedOut, setSignedOut] = useState(false);
   const [version, setVersion] = useState(0);
   const seq = useRef(0);
 
@@ -49,6 +50,11 @@ function useFloor(localId: string) {
     const n = ++seq.current;
     const c = createBrowserSupabaseClient();
     try {
+      // Sin sesión todas las lecturas fallan con 42501; se reintenta solo la comprobación local (p. ej. tras ingresar en otra pestaña).
+      const session = await hasBrowserSession(c);
+      if (n !== seq.current) return;
+      setSignedOut(!session);
+      if (!session) { console.warn("[floor] no session"); return setError(true); }
       const [t, s, calls, pending, items] = await Promise.all([
         c.from("tables").select("id, number").eq("local_id", localId).eq("active", true).order("number"),
         c.from("table_sessions").select("id, table_id, assigned_staff_id").eq("local_id", localId).eq("status", "open"),
@@ -95,14 +101,14 @@ function useFloor(localId: string) {
     return () => void client.removeChannel(channel);
   }, [localId, refetch]);
 
-  return { data, ready, error, loaded, version, refetch };
+  return { data, ready, error, loaded, signedOut, version, refetch };
 }
 
 const TABS = [["mesas", "Mesas"], ["listos", "Listos"], ["historial", "Historial"]] as const;
 
 /** F5.3: pestañas Mesas, Listos e Historial de la app del mesero. */
 export function Floor({ localId, staffId, roles }: { localId: string; staffId: string; roles: string[] }) {
-  const { data, ready, error, loaded, version, refetch } = useFloor(localId);
+  const { data, ready, error, loaded, signedOut, version, refetch } = useFloor(localId);
   const [tab, setTab] = useState<(typeof TABS)[number][0]>("mesas");
   const [openId, setOpenId] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -138,7 +144,11 @@ export function Floor({ localId, staffId, roles }: { localId: string; staffId: s
         ))}
       </div>
 
-      {error && <p role="alert" className="text-sm font-semibold text-brand-strong">No pudimos actualizar el salón. Reintentando…</p>}
+      {signedOut ? (
+        <p role="alert" className="text-sm font-semibold text-brand-strong">
+          Tu sesión se cerró. <a href="/ingresar" className="underline">Vuelve a ingresar</a> para ver el salón.
+        </p>
+      ) : error && <p role="alert" className="text-sm font-semibold text-brand-strong">No pudimos actualizar el salón. Reintentando…</p>}
       {failure && !selected && <p role="alert" className="text-sm font-semibold text-brand-strong">{failure}</p>}
 
       {tab === "mesas" && (

@@ -10,12 +10,22 @@ export default function MesaLayout({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const supabase = createBrowserSupabaseClient();
-    (async () => {
+    const start = () => (async () => {
       const { data } = await supabase.auth.getSession();
       if (data.session) return "ready" as const;
       const { error } = await supabase.auth.signInAnonymously();
       return error ? ("error" as const) : ("ready" as const);
     })().then(setState, () => setState("error"));
+    start();
+    // si la sesión anónima se pierde (refresh rechazado), las lecturas salían como `anon` (42501) y el canal
+    // se negaba hasta recargar. Se vuelve a ingresar y, al desmontar y montar la página, join_table vincula el celular.
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+      if (event !== "SIGNED_OUT") return;
+      console.warn("[mesa] session lost, signing in again");
+      setState("loading");
+      setTimeout(start, 0); // fuera del callback de Auth, que se espera en orden
+    });
+    return () => subscription.unsubscribe();
   }, []);
 
   if (state === "error") {

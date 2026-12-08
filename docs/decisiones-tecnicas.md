@@ -61,3 +61,23 @@
 - Recuperación (`src/lib/resync.ts`): mientras haya error se reintenta con espera creciente de 2 s a 15 s, y siempre se vuelve a leer al recuperar la red (`online`) o al volver a la pestaña (`visibilitychange`). No hace falta ninguna acción del usuario.
 - Estados vacíos: «Cargando…» hasta la primera lectura correcta; un fallo nunca muestra «sin pedidos» ni «sin mesas».
 - Diagnóstico: `console.warn` con prefijo de vista (`[table-status]`, `[floor]`) y solo el código de error de PostgREST; sin ids, nombres, tokens ni credenciales.
+
+### Errores de Supabase del 6 y 7 de diciembre (complemento de SCRUM-48)
+
+Análisis contra el código. No se revisaron los logs de Vercel ni se correlacionaron solicitudes una por una: no hubo acceso a ellos desde esta revisión.
+
+| Grupo | Causa | Estado |
+|---|---|---|
+| `42501 permission denied for table orders/order_items/table_sessions/waiter_calls/tables` | «permission denied for table» es falta de GRANT, no RLS: la RLS devolvería filas vacías. `anon` no tiene SELECT en esas tablas (`schema_private`: `alter default privileges … revoke all … from anon`). Por lo tanto las lecturas llegaron **sin JWT de usuario**: el navegador había perdido la sesión. El grupo de 30 del 7 de dic coincide con las 5 lecturas del salón × 6 reintentos de `watchResync` (SCRUM-48). | Confirmado en código (es el rol, no la política). Falta confirmar en logs por qué se perdió la sesión. |
+| Realtime `Unauthorized … session:<id>` | La política `realtime_broadcast_subscribe` es solo `to authenticated` y `can_listen` exige `auth.uid()`. Sin sesión, o con un usuario anónimo nuevo aún no vinculado a la mesa, se niega. Mismo momento (23:27) que el `42501` de `orders`. | Misma causa probable que `42501`. |
+| `22P02 invalid input syntax for type uuid: ""` en `waiter_calls` | `call-waiter.tsx` enviaba `device_uid = data.user?.id ?? ""` cuando `getUser()` no devolvía usuario. | Confirmado y corregido. |
+| `P0001 amount_exceeds_balance` | Validación RN-02 del cobro; la UI muestra «El monto supera el saldo disponible.» | Esperado. |
+| `P0001 not_found` en `join_table` | Token de mesa inexistente, inactivo o rotado; la UI muestra «QR no válido». | Esperado. |
+
+No se concedió nada a `anon`: la denegación es correcta. La corrección es no leer sin sesión y recuperar la sesión:
+
+- `hasBrowserSession()` (`src/lib/supabase/browser.ts`): comensal y salón lo comprueban antes de leer. Sin sesión no envían consultas, así que los reintentos ya no generan `42501` en ráfaga (la comprobación es local).
+- Comensal (`m/[token]/layout.tsx`): con `SIGNED_OUT` vuelve a ingresar como anónimo y vuelve a montar la página, cuyo `join_table` vincula el celular a la mesa. Es lo mismo que hacía la recarga manual en la prueba.
+- Mesero: «Tu sesión se cerró. Vuelve a ingresar» en lugar de «No pudimos actualizar el salón». Si ingresa en otra pestaña, el siguiente reintento lo recupera.
+- Diagnóstico: `[table-status] no session`, `[floor] no session`, `[mesa] session lost, signing in again`, sin ids ni tokens.
+- Pendiente de confirmar en los logs de Auth: el motivo de la pérdida de sesión (`refresh_token_already_used` / `refresh_token_not_found`) y que el despliegue de Vercel apunta al proyecto `ndjznhpsbrvttznvjqfs`.
