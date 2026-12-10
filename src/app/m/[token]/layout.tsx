@@ -2,6 +2,7 @@
 
 import { type ReactNode, useEffect, useState } from "react";
 
+import { MotionProvider } from "@/components/motion/provider";
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
 
 // CA-01: sesión anónima persistida en el celular; si ya hay sesión, se reutiliza.
@@ -35,5 +36,5 @@ export default function MesaLayout({ children }: { children: ReactNode }) {
       </p>
     );
   }
-  return state === "ready" ? children : null;
+  return <MotionProvider>{state === "ready" ? children : null}</MotionProvider>;
 }

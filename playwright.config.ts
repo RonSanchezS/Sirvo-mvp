@@ -25,7 +25,7 @@ Object.assign(process.env, env);
 export default defineConfig({
   testDir: "e2e",
   workers: 1, // comparten la BD local
-  use: { baseURL: "http://localhost:3000" },
+  use: { baseURL: "http://localhost:3000", reducedMotion: "reduce" },
   projects: [{ name: "mobile", use: { ...devices["Pixel 7"] } }],
   webServer: {
     command: "npm run build && npm run start",

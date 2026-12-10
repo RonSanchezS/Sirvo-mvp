@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { OfflineBanner } from "@/components/offline-banner";
+import { MotionProvider } from "@/components/motion/provider";
 import { requireRoles } from "@/lib/auth/staff";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
@@ -67,11 +68,13 @@ async function loadShift(client: Client, staffId: string, localId: string) {
 
 export default function MeseroPage() {
   return (
-    <main className="flex flex-col gap-4 p-6">
-      <OfflineBanner />
-      <Suspense>
-        <Mesero />
-      </Suspense>
-    </main>
+    <MotionProvider>
+      <main className="flex flex-col gap-4 p-6">
+        <OfflineBanner />
+        <Suspense>
+          <Mesero />
+        </Suspense>
+      </main>
+    </MotionProvider>
   );
 }

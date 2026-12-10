@@ -108,3 +108,11 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* ANIM-1 (M10): tw-animate-css no respeta «reducir movimiento»; los Dialog de base-ui solo funden. */
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="dialog-content"] {
+    --tw-enter-scale: 1 !important;
+    --tw-exit-scale: 1 !important;
+  }
+}
