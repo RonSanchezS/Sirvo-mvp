@@ -155,21 +155,25 @@ import {
 
 import { FADE, SCREEN, SHEET, shouldDismissSheet, SPRING } from "@/lib/motion";
 
-function restoreFocus(el: Element | null) {
-  if (el instanceof HTMLElement && el.isConnected) el.focus({ preventScroll: true });
+/** Solo si el foco sigue en el diálogo (o se perdió al body): no se lo quita a otro diálogo abierto durante la salida. */
+function restoreFocus(el: Element | null, dialog: HTMLElement | null) {
+  const active = document.activeElement;
+  const owned = !active || active === document.body || !!dialog?.contains(active);
+  if (owned && el instanceof HTMLElement && el.isConnected) el.focus({ preventScroll: true });
 }
 
 /** Foco al diálogo al abrir; vuelve al elemento que lo abrió al empezar la salida o al desmontar. */
 export function useDialogFocus(ref: RefObject<HTMLElement | null>, present: boolean) {
   const opener = useRef<Element | null>(null);
   useEffect(() => {
+    const dialog = ref.current;
     opener.current = document.activeElement;
-    ref.current?.focus({ preventScroll: true });
-    return () => restoreFocus(opener.current);
+    dialog?.focus({ preventScroll: true });
+    return () => restoreFocus(opener.current, dialog);
   }, [ref]);
   useEffect(() => {
-    if (!present) restoreFocus(opener.current);
-  }, [present]);
+    if (!present) restoreFocus(opener.current, ref.current);
+  }, [present, ref]);
 }
 
 export type ScreenProps = {
@@ -255,6 +259,8 @@ export function Sheet({ label, onDismiss, footer, children }: SheetProps) {
 Notas para quien implementa:
 
 - `inert` es una prop booleana en React 19. `aria-hidden` se quita (`undefined`) mientras está presente.
+- `restoreFocus` solo devuelve el foco si el diálogo todavía lo tiene (o quedó en `body`). Sin esa guarda, el desmontaje al terminar la salida volvía a enfocar el botón de origen y le quitaba el foco a una pantalla u hoja abierta durante esa salida (§9.5 del plan). Corregido en ANIM-2.
+- `dragListener={false}` además evita que Motion ponga `touch-action: pan-x` en toda la hoja (rompería su scroll vertical); el `touch-none` va solo en `SheetDragZone`.
 - `useReducedMotion()` puede devolver `null` antes de leer la preferencia: se trata como «sin preferencia».
 - No agregar `max-w-md` ni padding aquí: cada pantalla conserva sus contenedores internos actuales.
 
