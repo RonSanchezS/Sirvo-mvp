@@ -3,8 +3,10 @@
 import { Banknote, CircleCheck, CirclePlus, Clock, Hourglass, ReceiptText, WifiOff } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
+import { Screen } from "@/components/motion/screen";
 import { ITEM_STATES } from "@/components/state-badge";
 import { Button } from "@/components/ui/button";
+import { SkeletonList } from "@/components/ui/skeleton";
 import {
   groupByOrder, itemStatusLabel, type StatusItem, type StatusOrder, TABLE_CLOSED_MSG,
 } from "@/lib/table-status";
@@ -68,7 +70,7 @@ export function TableStatus({ sessionId, tableNumber, onClose, onAccount }: {
   const groups = groupByOrder(orders, items);
   // Stitch "Estado del Pedido – Mesa 5": una tarjeta por pedido con el estado de cada ítem (texto + icono, nunca solo color).
   return (
-    <div role="dialog" aria-modal="true" aria-label="Pedido de la mesa" className="fixed inset-0 z-20 overflow-y-auto bg-bg">
+    <Screen label="Pedido de la mesa">
       <ScreenHeader title="Pedido de la mesa" tableNumber={tableNumber} onBack={onClose} />
       <div className="mx-auto flex max-w-md flex-col gap-4 px-4 pt-4 pb-8">
         {closed && (
@@ -81,7 +83,7 @@ export function TableStatus({ sessionId, tableNumber, onClose, onAccount }: {
             <WifiOff aria-hidden="true" className="size-5 shrink-0 text-brand-strong" />No pudimos actualizar el estado. Reintentando al reconectar.
           </p>
         )}
-        {!loaded && !error && <p role="status" className="py-8 text-center text-ink-muted">Cargando el pedido…</p>}
+        {!loaded && !error && <SkeletonList label="Cargando el pedido…" rows={2} itemClassName="h-[164px]" />}
         {loaded && !groups.length && <p className="py-8 text-center text-ink-muted">Aún no hay pedidos en la mesa.</p>}
         {groups.map(({ order, items: its }, n) => (
           <section key={order.id} aria-label={`Pedido ${n + 1}`} className={`${CARD} flex flex-col gap-3 p-4`}>
@@ -141,6 +143,6 @@ export function TableStatus({ sessionId, tableNumber, onClose, onAccount }: {
           <CallWaiter sessionId={sessionId} className="w-full text-sm text-ink-muted hover:text-ink" />
         </div>
       </div>
-    </div>
+    </Screen>
   );
 }

@@ -3,7 +3,9 @@
 import { Banknote, ReceiptText, Share2 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 
+import { Screen } from "@/components/motion/screen";
 import { Button } from "@/components/ui/button";
+import { SkeletonList } from "@/components/ui/skeleton";
 import { buildShareText, whatsappUrl, type Account } from "@/lib/account";
 import { getErrorMessage } from "@/lib/errors";
 import { formatBs } from "@/lib/money";
@@ -55,11 +57,11 @@ export function AccountView({ sessionId, localName, tableNumber, onClose }: {
 
   // "Tu cuenta": sin diseño en Stitch; sigue las tarjetas de "Revisar Pedido" (F0.2: sin propina, sin tarjeta).
   return (
-    <div role="dialog" aria-modal="true" aria-label="Tu cuenta" className="fixed inset-0 z-30 overflow-y-auto bg-bg">
+    <Screen label="Tu cuenta" layer="z-30">
       <ScreenHeader title="Tu cuenta" tableNumber={tableNumber} onBack={onClose} backLabel="Cerrar" />
       <div className="mx-auto flex max-w-md flex-col gap-3 px-4 pt-4 pb-8">
         {error && <p role="alert" className={`${CARD} p-3 font-semibold text-ink`}>No pudimos cargar la cuenta. Intenta de nuevo.</p>}
-        {!account && !error && <p className="py-8 text-center text-ink-muted">Cargando…</p>}
+        {!account && !error && <SkeletonList label="Cargando…" rows={2} itemClassName="h-[220px]" />}
         {account && (
           <>
             <section aria-label="Detalle" className={`${CARD} flex flex-col gap-3 p-4`}>
@@ -129,6 +131,6 @@ export function AccountView({ sessionId, localName, tableNumber, onClose }: {
           </>
         )}
       </div>
-    </div>
+    </Screen>
   );
 }

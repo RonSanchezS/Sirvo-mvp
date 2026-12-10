@@ -3,6 +3,7 @@
 import { Ban, Banknote, CircleCheck, Clock, Minus, Plus, Trash2, UtensilsCrossed } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { Screen } from "@/components/motion/screen";
 import { Button } from "@/components/ui/button";
 import {
   type CartItem, cartTotalCents, clearOrderKey, formatCountdown, getOrderKey, isExpired, msUntilExpiry, type RefreshResult,
@@ -73,9 +74,19 @@ export function Cart({ items, sessionId, tableNumber, names, onChange, onClose }
 
   // Stitch "Revisar Pedido – Mesa 5" con F0.2: un solo total, sin propina ni tarjeta.
   return (
-    <div role="dialog" aria-modal="true" aria-label="Carrito" className="fixed inset-0 z-20 overflow-y-auto bg-bg">
+    <Screen label="Carrito" footer={
+      <div className="border-t border-border bg-surface px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <div className="mx-auto max-w-md">
+          <Button className="h-[52px] w-full gap-2 rounded-xl text-lg font-semibold"
+            disabled={busy || !items.length || expired || items.some((i) => soldOut.has(i.id))} onClick={() => void submit()}>
+            <UtensilsCrossed aria-hidden="true" className="size-[22px]" />
+            {error === RETRY_MSG ? "Reintentar" : "Enviar pedido"}
+          </Button>
+        </div>
+      </div>
+    }>
       <ScreenHeader title="Tu pedido" tableNumber={tableNumber} onBack={onClose} />
-      <div className="mx-auto flex max-w-md flex-col gap-3 px-4 pt-4 pb-32">
+      <div className="mx-auto flex max-w-md flex-col gap-3 px-4 pt-4 pb-6">
         <div className="flex items-center justify-between gap-2">
           <button type="button" onClick={onClose}
             className="-ml-1 inline-flex min-h-11 items-center gap-1 px-1 text-[13px] font-semibold text-brand-strong">
@@ -159,16 +170,6 @@ export function Cart({ items, sessionId, tableNumber, names, onChange, onClose }
           <Banknote aria-hidden="true" className="size-5 shrink-0" />Pagas al final, en efectivo o con QR.
         </p>
       </div>
-
-      <div className="fixed inset-x-0 bottom-0 border-t border-border bg-surface px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <div className="mx-auto max-w-md">
-          <Button className="h-[52px] w-full gap-2 rounded-xl text-lg font-semibold"
-            disabled={busy || !items.length || expired || items.some((i) => soldOut.has(i.id))} onClick={() => void submit()}>
-            <UtensilsCrossed aria-hidden="true" className="size-[22px]" />
-            {error === RETRY_MSG ? "Reintentar" : "Enviar pedido"}
-          </Button>
-        </div>
-      </div>
-    </div>
+    </Screen>
   );
 }

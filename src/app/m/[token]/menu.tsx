@@ -4,6 +4,7 @@ import {
   ArrowLeft, ArrowRight, Ban, Check, ChevronRight, CircleAlert, CircleCheck, Info, Minus, Plus, ReceiptText, ShoppingBag,
   UtensilsCrossed, X,
 } from "lucide-react";
+import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 import { useCallback, useEffect, useState } from "react";
 
@@ -230,15 +231,19 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
           onAdd={(msg) => { setOpen(null); setNotice(msg); void refreshCart(); }}
         />
       )}
-      {showStatus && (
-        <TableStatus sessionId={sessionId} tableNumber={tableNumber} onClose={() => setShowStatus(false)} onAccount={onAccount} />
-      )}
-      {showCart && (
-        <Cart
+      <AnimatePresence>
+        {showStatus && (
+        <TableStatus key="table-status" sessionId={sessionId} tableNumber={tableNumber} onClose={() => setShowStatus(false)} onAccount={onAccount} />
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {showCart && (
+        <Cart key="cart"
           items={cart} sessionId={sessionId} tableNumber={tableNumber} names={new Map(data.dishes.map((d) => [d.id, d.name]))}
           onChange={refreshCart} onClose={() => setShowCart(false)}
         />
-      )}
+        )}
+      </AnimatePresence>
     </section>
   );
 }

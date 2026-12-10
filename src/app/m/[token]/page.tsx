@@ -3,6 +3,7 @@
 import { ArrowRight, Armchair, BookOpen, CircleAlert, UtensilsCrossed } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 import { useEffect, useState } from "react";
 
@@ -95,9 +96,11 @@ export default function MesaPage() {
           </div>
         </main>
       )}
-      {showAccount && (
-        <AccountView sessionId={join.session_id} localName={join.local_name} tableNumber={join.table_number} onClose={() => setShowAccount(false)} />
-      )}
+      <AnimatePresence>
+        {showAccount && (
+        <AccountView key="account" sessionId={join.session_id} localName={join.local_name} tableNumber={join.table_number} onClose={() => setShowAccount(false)} />
+        )}
+      </AnimatePresence>
     </>
   );
 }

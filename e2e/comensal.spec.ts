@@ -1,0 +1,64 @@
+import { randomUUID } from "node:crypto";
+
+import { expect, test } from "@playwright/test";
+import { createClient } from "@supabase/supabase-js";
+
+const must = <T,>(r: { data: T; error: unknown }) => { expect(r.error).toBeNull(); return r.data as NonNullable<T>; };
+
+// ANIM-4: las pantallas del comensal conservan role="dialog", reciben el foco al abrir y lo devuelven al cerrar.
+test("el comensal abre y cierra sus pantallas con el foco correcto", async ({ page }) => {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const secret = process.env.SUPABASE_SECRET_KEY;
+  test.skip(!url || !secret, "Requiere Supabase local y sus claves de prueba.");
+  if (!url || !secret) throw new Error("unreachable");
+  test.skip(!["localhost", "127.0.0.1", "::1"].includes(new URL(url).hostname), "Solo se ejecuta con una base local descartable.");
+  test.setTimeout(60_000);
+
+  const admin = createClient(url, secret, { auth: { persistSession: false } });
+  const suffix = randomUUID().slice(0, 8);
+  const org = must(await admin.from("organizations").insert({ name: `Org Comensal ${suffix}` }).select("id").single());
+  const local = must(await admin.from("locals").insert({
+    org_id: org.id, name: `Local Comensal ${suffix}`, slug: `comensal-${suffix}`, staff_code: `C${suffix.slice(0, 5).toUpperCase()}`,
+  }).select("id").single());
+  const plan = must(await admin.from("plans").select("id").eq("key", "entrada").single());
+  must(await admin.from("subscriptions").insert({
+    payer_type: "org", payer_id: org.id, plan_id: plan.id, period: "mensual", status: "active",
+  }).select("id"));
+  const category = must(await admin.from("categories").insert({ local_id: local.id, name: "Platos", position: 1, active: true }).select("id").single());
+  const dish = must(await admin.from("dishes").insert({ local_id: local.id, category_id: category.id, name: "Sopa", position: 1 }).select("id").single());
+  must(await admin.from("dish_portions").insert({ local_id: local.id, dish_id: dish.id, name: "Única", price_cents: 1500, position: 1 }).select("id"));
+  const table = must(await admin.from("tables").insert({ local_id: local.id, number: 1 }).select("qr_token").single());
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/m/${table.qr_token}`);
+  await page.getByRole("button", { name: "Ver menú" }).click();
+
+  // Un plato al carrito (el detalle se prueba como hoja en ANIM-5).
+  await page.getByRole("button", { name: "Agregar Sopa" }).click();
+  await page.getByRole("dialog", { name: "Sopa" }).getByRole("button", { name: /Agregar al pedido/ }).click();
+
+  // Carrito
+  const bar = page.getByRole("button", { name: /Ver pedido \(1\)/ });
+  await bar.click();
+  const cart = page.getByRole("dialog", { name: "Carrito" });
+  await expect(cart).toBeFocused();
+  await cart.getByRole("button", { name: "Volver al menú" }).click();
+  await expect(cart).toHaveCount(0);
+  await expect(bar).toBeFocused();
+
+  // Pedido de la mesa y, encima, Tu cuenta
+  const statusButton = page.getByRole("button", { name: "Pedido de la mesa" });
+  await statusButton.click();
+  const status = page.getByRole("dialog", { name: "Pedido de la mesa" });
+  await expect(status).toBeFocused();
+  const ask = status.getByRole("button", { name: "Pedir la cuenta" });
+  await ask.click();
+  const account = page.getByRole("dialog", { name: "Tu cuenta" });
+  await expect(account).toBeFocused();
+  await account.getByRole("button", { name: "Cerrar" }).click();
+  await expect(account).toHaveCount(0);
+  await expect(ask).toBeFocused();
+  await status.getByRole("button", { name: "Volver al menú" }).click();
+  await expect(status).toHaveCount(0);
+  await expect(statusButton).toBeFocused();
+});
