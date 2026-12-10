@@ -1,8 +1,11 @@
 "use client";
 
 import { Ban, Banknote, CircleCheck, Clock, Minus, Plus, Trash2, UtensilsCrossed } from "lucide-react";
+import { AnimatePresence } from "motion/react";
+import * as m from "motion/react-m";
 import { useEffect, useState } from "react";
 
+import { Pop } from "@/components/motion/pop";
 import { Screen } from "@/components/motion/screen";
 import { Button } from "@/components/ui/button";
 import {
@@ -11,6 +14,7 @@ import {
 } from "@/lib/cart";
 import { getErrorMessage } from "@/lib/errors";
 import { formatBs } from "@/lib/money";
+import { CONFIRM, FADE, LIST_ITEM, SPRING } from "@/lib/motion";
 import { callRpc } from "@/lib/rpc";
 
 import { CARD, ScreenHeader } from "./ui";
@@ -100,9 +104,11 @@ export function Cart({ items, sessionId, tableNumber, names, onChange, onClose }
         </div>
 
         {sent && (
-          <p role="status" className={`${CARD} flex items-center gap-2 p-4 text-lg font-semibold text-ink`}>
-            <CircleCheck aria-hidden="true" className="size-6 shrink-0 text-brand-strong" />{sent}
-          </p>
+          <m.p role="status" variants={CONFIRM} initial="initial" animate="animate" className={`${CARD} flex items-center gap-2 p-4 text-lg font-semibold text-ink`}>
+            <m.span className="inline-flex" initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ ...SPRING.pop, delay: 0.12 }}>
+              <CircleCheck aria-hidden="true" className="size-6 shrink-0 text-brand-strong" />
+            </m.span>{sent}
+          </m.p>
         )}
         {!items.length && !sent && <p className="py-8 text-center text-ink-muted">Tu carrito está vacío.</p>}
         {expired && (
@@ -117,12 +123,14 @@ export function Cart({ items, sessionId, tableNumber, names, onChange, onClose }
         )}
 
         <ul className="flex flex-col gap-2">
+          <AnimatePresence initial={false}>
           {items.map((i) => {
             const out = soldOut.has(i.id);
             const locked = busy || out || isExpired(i, now);
             const name = names.get(i.dish_id) ?? "Plato";
             return (
-              <li key={i.id} data-testid={`carrito-${names.get(i.dish_id) ?? i.dish_id}`} className={`${CARD} flex flex-col gap-2 p-4`}>
+              <m.li key={i.id} layout="position" variants={LIST_ITEM} initial="initial" animate="animate" exit="exit"
+                transition={{ layout: SPRING.layout }} data-testid={`carrito-${names.get(i.dish_id) ?? i.dish_id}`} className={`${CARD} flex flex-col gap-2 p-4`}>
                 <p className="text-lg font-semibold text-ink">{name}</p>
                 {out && (
                   <p className="inline-flex items-center gap-1 text-sm font-semibold text-brand-strong">
@@ -136,7 +144,7 @@ export function Cart({ items, sessionId, tableNumber, names, onChange, onClose }
                       className="flex size-11 items-center justify-center rounded-md bg-surface text-ink disabled:opacity-40">
                       <Minus aria-hidden="true" className="size-[18px]" />
                     </button>
-                    <span aria-label="Cantidad" className="px-2 text-[13px] font-semibold text-ink">{i.qty}</span>
+                    <span aria-label="Cantidad" className="px-2 text-[13px] font-semibold text-ink"><Pop value={i.qty}>{i.qty}</Pop></span>
                     <button type="button" aria-label="Más" disabled={locked || i.qty >= 20}
                       onClick={() => void run("update_cart_item", { p_item: i.id, p_qty: i.qty + 1 })}
                       className="flex size-11 items-center justify-center rounded-md bg-surface text-ink disabled:opacity-40">
@@ -144,7 +152,7 @@ export function Cart({ items, sessionId, tableNumber, names, onChange, onClose }
                     </button>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="text-lg font-bold tracking-tight text-ink">{formatBs(i.unit_price_cents * i.qty)}</span>
+                    <Pop value={i.unit_price_cents * i.qty} className="text-lg font-bold tracking-tight text-ink">{formatBs(i.unit_price_cents * i.qty)}</Pop>
                     <button type="button" aria-label={`Quitar ${name}`} disabled={busy}
                       onClick={() => void run("remove_cart_item", { p_item: i.id })}
                       className="flex size-11 items-center justify-center rounded-full text-ink-muted hover:bg-bg hover:text-brand-strong disabled:opacity-40">
@@ -152,23 +160,27 @@ export function Cart({ items, sessionId, tableNumber, names, onChange, onClose }
                     </button>
                   </div>
                 </div>
-              </li>
+              </m.li>
             );
           })}
+          </AnimatePresence>
         </ul>
 
         {error && <p role="alert" className="font-semibold text-brand-strong">{error}</p>}
 
-        {items.length > 0 && (
-          <div className={`${CARD} flex items-baseline justify-between p-4`}>
-            <span className="text-lg font-semibold text-ink">Total</span>
-            <span className="text-2xl font-bold tracking-tight text-brand">{formatBs(cartTotalCents(items, soldOut))}</span>
-          </div>
-        )}
+        <AnimatePresence initial={false}>
+          {items.length > 0 && (
+            <m.div key="total" layout="position" variants={FADE} initial="initial" animate="animate" exit="exit"
+              transition={{ layout: SPRING.layout }} className={`${CARD} flex items-baseline justify-between p-4`}>
+              <span className="text-lg font-semibold text-ink">Total</span>
+              <Pop value={cartTotalCents(items, soldOut)} className="text-2xl font-bold tracking-tight text-brand">{formatBs(cartTotalCents(items, soldOut))}</Pop>
+            </m.div>
+          )}
+        </AnimatePresence>
 
-        <p className="flex items-center gap-2 rounded-card bg-surface p-4 text-[13px] text-ink-muted">
+        <m.p layout="position" transition={{ layout: SPRING.layout }} className="flex items-center gap-2 rounded-card bg-surface p-4 text-[13px] text-ink-muted">
           <Banknote aria-hidden="true" className="size-5 shrink-0" />Pagas al final, en efectivo o con QR.
-        </p>
+        </m.p>
       </div>
     </Screen>
   );

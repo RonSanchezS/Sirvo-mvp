@@ -6,8 +6,9 @@ import {
 } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
-import { useCallback, useEffect, useState } from "react";
+import { type SyntheticEvent, useCallback, useEffect, useState } from "react";
 
+import { Pop } from "@/components/motion/pop";
 import { Sheet, SheetDragZone } from "@/components/motion/screen";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,7 +18,7 @@ import {
 import { type CartItem, cartTotalCents } from "@/lib/cart";
 import { getErrorMessage } from "@/lib/errors";
 import { NOT_ORDERING_NOTICE } from "@/lib/join";
-import { LIST_ITEM } from "@/lib/motion";
+import { BAR, LIST_ITEM, SPRING } from "@/lib/motion";
 import { formatBs } from "@/lib/money";
 import { callRpc } from "@/lib/rpc";
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
@@ -59,6 +60,8 @@ export async function loadMenu(localId: string): Promise<MenuData> {
 
 const REFRESH_MS = 30_000;
 const soldOut = (a: Availability | undefined) => !!a && !a.available;
+/** C17: la foto funde al cargar; si falla queda el fondo del contenedor, como antes. */
+const markLoaded = (e: SyntheticEvent<HTMLImageElement>) => { e.currentTarget.dataset.loaded = "true"; };
 
 export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onAccount }: {
   localId: string; sessionId: string; canOrder: boolean; localName: string; tableNumber: number; onAccount: () => void;
@@ -149,29 +152,32 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
         )}
       </header>
 
-      <div className="flex flex-col gap-3 px-4 pt-3 pb-28">
+      <div className="relative flex flex-col gap-3 px-4 pt-3 pb-28">
         {!canOrder && (
           <p role="status" className="flex items-center gap-2 rounded-card border border-border bg-surface px-3.5 py-2.5 text-[13px] font-bold text-ink">
             <CircleAlert aria-hidden="true" className="size-5 shrink-0 text-brand-strong" />
             {NOT_ORDERING_NOTICE}
           </p>
         )}
-        {notice && (
-          <p role="status" className="flex items-center gap-2 rounded-card border border-border bg-surface px-3.5 py-2.5 text-[13px] font-semibold text-ink">
-            <CircleCheck aria-hidden="true" className="size-5 shrink-0" />
-            {notice}
-          </p>
-        )}
-        <button type="button" onClick={() => setShowStatus(true)}
+        <AnimatePresence initial={false} mode="popLayout">
+          {notice && (
+            <m.p key={notice} variants={LIST_ITEM} initial="initial" animate="animate" exit="exit" role="status"
+              className="flex items-center gap-2 rounded-card border border-border bg-surface px-3.5 py-2.5 text-[13px] font-semibold text-ink">
+              <CircleCheck aria-hidden="true" className="size-5 shrink-0" />
+              {notice}
+            </m.p>
+          )}
+        </AnimatePresence>
+        <m.button type="button" layout="position" transition={{ layout: SPRING.layout }} onClick={() => setShowStatus(true)}
           className="flex min-h-12 items-center justify-between gap-2 rounded-card border border-border bg-surface px-3.5 text-left text-[15px] font-semibold text-ink hover:bg-bg">
           <span className="flex items-center gap-2"><ReceiptText aria-hidden="true" className="size-5 text-ink-muted" />Pedido de la mesa</span>
           <ChevronRight aria-hidden="true" className="size-5 text-ink-muted" />
-        </button>
+        </m.button>
 
         {!data.categories.length ? (
           <p className="py-8 text-center text-ink-muted">El menú aún no tiene platos.</p>
         ) : (
-          <ul key={tab ?? "none"} role="tabpanel" id="panel-dishes" aria-labelledby={tab ? `tab-${tab}` : undefined} className="flex flex-col gap-3">
+          <m.ul key={tab ?? "none"} layout="position" transition={{ layout: SPRING.layout }} role="tabpanel" id="panel-dishes" aria-labelledby={tab ? `tab-${tab}` : undefined} className="flex flex-col gap-3">
             {dishes.map((d, i) => {
               const a = avail.get(d.id);
               const out = soldOut(a);
@@ -190,7 +196,8 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
                   </div>
                   <div className="relative size-24 shrink-0 overflow-hidden rounded-card bg-bg">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    {src && <img src={src} alt={d.name} loading="lazy" className={`size-full object-cover ${out ? "opacity-50" : ""}`} />}
+                    {src && <img src={src} alt={d.name} loading="lazy" onLoad={markLoaded} onError={markLoaded}
+                      className={`size-full object-cover opacity-0 transition-opacity duration-200 motion-reduce:transition-none ${out ? "data-[loaded=true]:opacity-50" : "data-[loaded=true]:opacity-100"}`} />}
                     <button
                       type="button" disabled={out} aria-label={`Agregar ${d.name}`} onClick={() => setOpen(d)}
                       className="absolute right-1 bottom-1 flex size-11 items-center justify-center rounded-full bg-brand-strong text-surface disabled:bg-ink-muted"
@@ -201,28 +208,31 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
                 </m.li>
               );
             })}
-          </ul>
+          </m.ul>
         )}
       </div>
 
-      {count > 0 && (
-        <div className="fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-10 mx-auto max-w-md">
+      <AnimatePresence>
+        {count > 0 && (
+        <m.div key="cart-bar" variants={BAR} initial="initial" animate="animate" exit="exit"
+          className="fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-10 mx-auto max-w-md">
           <button type="button" onClick={() => setShowCart(true)}
             className="flex min-h-[54px] w-full items-center justify-between gap-2 rounded-card bg-brand-strong px-3 py-2.5 whitespace-nowrap text-surface">
             <span className="flex items-center gap-2">
               <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand">
                 <ShoppingBag aria-hidden="true" className="size-5" />
               </span>
-              <span className="text-[15px] font-bold">Ver pedido ({count})</span>
+              <Pop value={count} className="text-[15px] font-bold">Ver pedido ({count})</Pop>
               <span aria-hidden="true" className="size-1 rounded-full bg-surface/60" />
-              <span className="text-[15px] font-bold">{formatBs(cartTotalCents(cart))}</span>
+              <Pop value={cartTotalCents(cart)} className="text-[15px] font-bold">{formatBs(cartTotalCents(cart))}</Pop>
             </span>
             <span className="flex items-center gap-1 rounded-lg bg-surface/15 px-2.5 py-1.5 text-[13px] font-bold">
               Resumen<ArrowRight aria-hidden="true" className="size-[18px]" />
             </span>
           </button>
-        </div>
-      )}
+        </m.div>
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
         {open && (
@@ -339,7 +349,8 @@ export function Detail({ dish, sessionId, allergens, remaining, canOrder, imageU
         {imageUrl && (
           <div className="px-4 pt-2">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={imageUrl} alt={dish.name} className="h-56 w-full rounded-2xl bg-bg object-cover" />
+            <img src={imageUrl} alt={dish.name} onLoad={markLoaded} onError={markLoaded}
+              className="h-56 w-full rounded-2xl bg-bg object-cover opacity-0 transition-opacity duration-200 motion-reduce:transition-none data-[loaded=true]:opacity-100" />
           </div>
         )}
 

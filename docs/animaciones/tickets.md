@@ -339,12 +339,12 @@ Pasos (cada uno sigue su especificación al pie de la letra):
 7. `e2e/comensal.spec.ts`: después de `await expect(cart).toBeFocused();` agrega:
 
 ```ts
-  await cart.getByRole("button", { name: "Más" }).click();
+  await cart.getByRole("button", { name: "Más", exact: true }).click();
   await expect(cart.getByLabel("Cantidad")).toHaveText("2");
   await expect(cart.getByText("Bs 30,00").first()).toBeVisible();
 ```
 
-   y cambia el regex de la barra a `/Ver pedido \(2\)/` en las aserciones de foco posteriores (declara una segunda variable `const bar2 = page.getByRole("button", { name: /Ver pedido \(2\)/ });` y úsala en `await expect(bar2).toBeFocused();`).
+   (`exact: true` es necesario: sin él «Más» también coincide con «Agregar más» y Playwright falla por modo estricto.) Cambia el regex de la barra a `/Ver pedido \(2\)/` en las aserciones de foco posteriores (declara una segunda variable `const bar2 = page.getByRole("button", { name: /Ver pedido \(2\)/ });` y úsala en `await expect(bar2).toBeFocused();`).
 
 Pruebas: además de la e2e, `npm test` (Pop/Flash ya probados en ANIM-2).
 

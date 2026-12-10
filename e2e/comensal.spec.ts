@@ -59,9 +59,13 @@ test("el comensal abre y cierra sus pantallas con el foco correcto", async ({ pa
   await bar.click();
   const cart = page.getByRole("dialog", { name: "Carrito" });
   await expect(cart).toBeFocused();
+  await cart.getByRole("button", { name: "Más", exact: true }).click();
+  await expect(cart.getByLabel("Cantidad")).toHaveText("2");
+  await expect(cart.getByText("Bs 30,00").first()).toBeVisible();
   await cart.getByRole("button", { name: "Volver al menú" }).click();
   await expect(cart).toHaveCount(0);
-  await expect(bar).toBeFocused();
+  const bar2 = page.getByRole("button", { name: /Ver pedido \(2\)/ });
+  await expect(bar2).toBeFocused();
 
   // Pedido de la mesa y, encima, Tu cuenta
   const statusButton = page.getByRole("button", { name: "Pedido de la mesa" });

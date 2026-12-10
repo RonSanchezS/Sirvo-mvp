@@ -1,8 +1,11 @@
 "use client";
 
 import { Banknote, CircleCheck, CirclePlus, Clock, Hourglass, ReceiptText, WifiOff } from "lucide-react";
+import { AnimatePresence } from "motion/react";
+import * as m from "motion/react-m";
 import { useCallback, useEffect, useState } from "react";
 
+import { Flash, Pop } from "@/components/motion/pop";
 import { Screen } from "@/components/motion/screen";
 import { ITEM_STATES } from "@/components/state-badge";
 import { Button } from "@/components/ui/button";
@@ -10,6 +13,7 @@ import { SkeletonList } from "@/components/ui/skeleton";
 import {
   groupByOrder, itemStatusLabel, type StatusItem, type StatusOrder, TABLE_CLOSED_MSG,
 } from "@/lib/table-status";
+import { LIST_ITEM, SPRING } from "@/lib/motion";
 import { watchResync } from "@/lib/resync";
 import { createBrowserSupabaseClient, hasBrowserSession } from "@/lib/supabase/browser";
 
@@ -85,8 +89,11 @@ export function TableStatus({ sessionId, tableNumber, onClose, onAccount }: {
         )}
         {!loaded && !error && <SkeletonList label="Cargando el pedido…" rows={2} itemClassName="h-[164px]" />}
         {loaded && !groups.length && <p className="py-8 text-center text-ink-muted">Aún no hay pedidos en la mesa.</p>}
+        <AnimatePresence initial={false}>
         {groups.map(({ order, items: its }, n) => (
-          <section key={order.id} aria-label={`Pedido ${n + 1}`} className={`${CARD} flex flex-col gap-3 p-4`}>
+          <m.section key={order.id} layout="position" variants={LIST_ITEM} initial="initial" animate="animate"
+            transition={{ layout: SPRING.layout }} aria-label={`Pedido ${n + 1}`} className={`${CARD} relative flex flex-col gap-3 p-4`}>
+            <Flash trigger={order.status === "sent" ? "sent" : null} />
             <div className="flex items-start justify-between gap-2">
               <h3 className="text-2xl font-bold tracking-tight text-brand">Pedido {n + 1}</h3>
               <span className="inline-flex items-center gap-1 text-[11px] font-bold tracking-wide text-ink-muted">
@@ -107,20 +114,22 @@ export function TableStatus({ sessionId, tableNumber, onClose, onAccount }: {
                 const Icon = ITEM_STATES[i.state].icon;
                 const done = i.state === "anulado" || i.state === "rechazado";
                 return (
-                  <li key={i.id} className="flex items-start justify-between gap-3 border-t border-border py-2.5 first:border-t-0">
+                  <li key={i.id} className="relative flex items-start justify-between gap-3 border-t border-border py-2.5 first:border-t-0">
+                    <Flash trigger={i.state} />
                     <span className={`min-w-0 text-[15px] font-semibold ${done ? "text-ink-muted line-through" : "text-ink"}`}>
                       {i.dish_name} · {i.portion_name}
                     </span>
                     <span className="inline-flex shrink-0 items-center gap-1 text-right text-[13px] font-semibold text-ink">
-                      <Icon aria-hidden="true" className={`size-4 ${i.state === "listo" ? "text-brand-strong" : ""}`} />
+                      <Pop value={i.state} className="inline-flex"><Icon aria-hidden="true" className={`size-4 ${i.state === "listo" ? "text-brand-strong" : ""}`} /></Pop>
                       {itemStatusLabel(i)}
                     </span>
                   </li>
                 );
               })}
             </ul>
-          </section>
+          </m.section>
         ))}
+        </AnimatePresence>
 
         <div className="flex items-center gap-3 rounded-card border border-border bg-surface p-3">
           <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-bg text-ink-muted">
