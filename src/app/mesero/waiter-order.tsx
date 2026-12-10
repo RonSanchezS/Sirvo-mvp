@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { type Dish, Detail, loadMenu, type MenuData, type PickedItem } from "@/app/m/[token]/menu";
 import { CARD, ScreenHeader } from "@/app/m/[token]/ui";
 import { Button } from "@/components/ui/button";
+import { SkeletonList } from "@/components/ui/skeleton";
 import { clearOrderKey, getOrderKey } from "@/lib/cart";
 import { getErrorMessage } from "@/lib/errors";
 import { type Availability, availabilityMap, fromPriceCents } from "@/lib/menu";
@@ -85,7 +86,7 @@ export function WaiterOrder({ localId, sessionId, tableNumber, onClose, onSent }
 
       <div className="mx-auto flex max-w-md min-w-0 flex-col gap-3 px-4 pt-3 pb-32">
         {loadError && <p role="alert" className="font-semibold text-brand-strong">No pudimos cargar el menú.</p>}
-        {!menu && !loadError && <p className="text-ink-muted">Cargando menú…</p>}
+        {!menu && !loadError && <SkeletonList label="Cargando menú…" rows={4} itemClassName="h-[74px]" />}
 
         {picked.length > 0 && (
           <ul aria-label="Pedido" className="flex flex-col gap-2">

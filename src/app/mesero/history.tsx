@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { CARD } from "@/app/m/[token]/ui";
+import { SkeletonList } from "@/components/ui/skeleton";
 import { formatBs } from "@/lib/money";
 import { callRpc } from "@/lib/rpc";
 
@@ -29,7 +30,7 @@ export function ShiftHistory({ version }: { version: number }) {
   }, [version]);
 
   if (error) return <p role="alert" className="text-ink">No pudimos cargar el historial. Revisa tu conexión.</p>;
-  if (!rows) return <p className="text-ink-muted">Cargando historial…</p>;
+  if (!rows) return <SkeletonList label="Cargando historial…" rows={3} itemClassName="h-[126px]" />;
   if (!rows.length) return <p className="text-ink-muted">Todavía no cerraste mesas en este turno.</p>;
 
   return (

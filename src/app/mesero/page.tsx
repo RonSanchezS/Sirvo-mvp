@@ -10,6 +10,7 @@ import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { Floor } from "./floor";
 import { PushReminder } from "./push-reminder";
 import { type Recipient, ShiftControl } from "./shift-control";
+import { MeseroSkeleton } from "./skeletons";
 import { StaffNotifications } from "./staff-notifications";
 
 async function Mesero() {
@@ -71,7 +72,7 @@ export default function MeseroPage() {
     <MotionProvider>
       <main className="flex flex-col gap-4 p-6">
         <OfflineBanner />
-        <Suspense>
+        <Suspense fallback={<MeseroSkeleton />}>
           <Mesero />
         </Suspense>
       </main>

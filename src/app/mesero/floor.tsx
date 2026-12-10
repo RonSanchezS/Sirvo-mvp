@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { CARD, ScreenHeader } from "@/app/m/[token]/ui";
 import { StateBadge } from "@/components/state-badge";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { SkeletonList } from "@/components/ui/skeleton";
 import { getErrorMessage } from "@/lib/errors";
 import {
   canOperate, canPay, canRefund, canVoid, type FloorData, type FloorRow, floorRows, splitReady, TABLE_STATUSES, type TableStatus,
@@ -21,6 +22,7 @@ import { groupByOrder, type StatusOrder } from "@/lib/table-status";
 
 import { ShiftHistory } from "./history";
 import { type BillItem, PaymentDialog, RefundDialog } from "./payment";
+import { FloorSkeleton } from "./skeletons";
 import { BTN, CANCEL, DANGER, DIALOG, PRIMARY, REASON, SECONDARY } from "./styles";
 import { WaiterOrder } from "./waiter-order";
 
@@ -173,7 +175,7 @@ export function Floor({ localId, staffId, roles }: { localId: string; staffId: s
           )}
           <TableGroup title="Mis mesas" rows={rows.filter((r) => r.mine)} onOpen={setOpenId} />
           <TableGroup title="Otras mesas" rows={rows.filter((r) => !r.mine)} onOpen={setOpenId} />
-          {!loaded && !error && <p role="status" className="text-ink-muted">Cargando el salón…</p>}
+          {!loaded && !error && <FloorSkeleton />}
           {loaded && !rows.length && <p className="text-ink-muted">Todavía no hay mesas.</p>}
         </div>
       )}
@@ -197,7 +199,8 @@ export function Floor({ localId, staffId, roles }: { localId: string; staffId: s
                 </li>
               ))}
             </ul>
-          ) : !loaded || error ? <p className="text-ink-muted">{error ? "No pudimos cargar tus platos listos todavía." : "Cargando platos listos…"}</p>
+          ) : error ? <p className="text-ink-muted">No pudimos cargar tus platos listos todavía.</p>
+            : !loaded ? <SkeletonList label="Cargando platos listos…" rows={2} itemClassName="h-[74px]" />
             : (
               <p className="text-ink-muted">
                 No tienes platos listos para retirar.
