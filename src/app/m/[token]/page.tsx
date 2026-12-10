@@ -3,14 +3,17 @@
 import { ArrowRight, Armchair, BookOpen, CircleAlert, UtensilsCrossed } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import * as m from "motion/react-m";
 import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { joinErrorMessage, NOT_ORDERING_NOTICE, type JoinResult } from "@/lib/join";
+import { FADE, FADE_IN } from "@/lib/motion";
 import { callRpc } from "@/lib/rpc";
 
 import { AccountView } from "./account";
 import { Menu } from "./menu";
+import { WelcomeSkeleton } from "./skeletons";
 
 type State = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; join: JoinResult };
 
@@ -31,7 +34,7 @@ export default function MesaPage() {
     );
   }, [token]);
 
-  if (state.kind === "loading") return <p className="p-6 text-center text-ink-muted">Cargando…</p>;
+  if (state.kind === "loading") return <WelcomeSkeleton />;
   if (state.kind === "error") {
     return (
       <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-4 p-6 text-center">
@@ -47,13 +50,15 @@ export default function MesaPage() {
   return (
     <>
       {showMenu ? (
-        <Menu
-          localId={join.local_id} sessionId={join.session_id} canOrder={join.can_order}
-          localName={join.local_name} tableNumber={join.table_number} onAccount={() => setShowAccount(true)}
-        />
+        <m.div variants={FADE} initial="initial" animate="animate">
+          <Menu
+            localId={join.local_id} sessionId={join.session_id} canOrder={join.can_order}
+            localName={join.local_name} tableNumber={join.table_number} onAccount={() => setShowAccount(true)}
+          />
+        </m.div>
       ) : (
         // Stitch "Bienvenida Mesa 5": marca y mesa arriba, saludo al centro, acción abajo.
-        <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-between gap-8 px-6 pt-10 pb-6 text-center">
+        <main className={`mx-auto flex min-h-dvh max-w-md flex-col items-center justify-between gap-8 px-6 pt-10 pb-6 text-center ${FADE_IN}`}>
           <div className="flex w-full flex-col items-center gap-4">
             <span className="flex size-20 items-center justify-center rounded-full bg-brand text-surface">
               <UtensilsCrossed aria-hidden="true" className="size-9" />

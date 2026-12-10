@@ -4,6 +4,7 @@ import {
   ArrowLeft, ArrowRight, Ban, Check, ChevronRight, CircleAlert, CircleCheck, Info, Minus, Plus, ReceiptText, ShoppingBag,
   UtensilsCrossed, X,
 } from "lucide-react";
+import * as m from "motion/react-m";
 import { useCallback, useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -14,12 +15,14 @@ import {
 import { type CartItem, cartTotalCents } from "@/lib/cart";
 import { getErrorMessage } from "@/lib/errors";
 import { NOT_ORDERING_NOTICE } from "@/lib/join";
+import { LIST_ITEM } from "@/lib/motion";
 import { formatBs } from "@/lib/money";
 import { callRpc } from "@/lib/rpc";
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
 
 import { CallWaiter } from "./call-waiter";
 import { Cart } from "./cart";
+import { MenuSkeleton } from "./skeletons";
 import { TableStatus } from "./table-status";
 import { SECTION_TITLE } from "./ui";
 
@@ -104,7 +107,7 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
   }, [localId, sessionId, refreshAvailability, refreshCart]);
 
   if (error) return <p role="alert" className="p-6 text-center font-semibold text-ink">No pudimos cargar el menú. Recarga la página.</p>;
-  if (!data) return <p className="p-6 text-center text-ink-muted">Cargando menú…</p>;
+  if (!data) return <MenuSkeleton />;
 
   const client = createBrowserSupabaseClient();
   const imageUrl = (p: string | null) => (p ? client.storage.from("dish-images").getPublicUrl(p).data.publicUrl : null);
@@ -135,7 +138,7 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
               <button
                 key={c.id} type="button" role="tab" id={`tab-${c.id}`} aria-selected={tab === c.id} aria-controls="panel-dishes"
                 onClick={() => setTab(c.id)}
-                className={`min-h-11 shrink-0 rounded-full border px-4 text-sm font-semibold ${
+                className={`min-h-11 shrink-0 rounded-full border px-4 text-sm font-semibold transition-colors duration-100 motion-reduce:transition-none ${
                   tab === c.id ? "border-brand-strong bg-brand-strong text-surface" : "border-border bg-surface text-ink-muted"
                 }`}
               >{c.name}</button>
@@ -166,14 +169,14 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
         {!data.categories.length ? (
           <p className="py-8 text-center text-ink-muted">El menú aún no tiene platos.</p>
         ) : (
-          <ul role="tabpanel" id="panel-dishes" aria-labelledby={tab ? `tab-${tab}` : undefined} className="flex flex-col gap-3">
-            {dishes.map((d) => {
+          <ul key={tab ?? "none"} role="tabpanel" id="panel-dishes" aria-labelledby={tab ? `tab-${tab}` : undefined} className="flex flex-col gap-3">
+            {dishes.map((d, i) => {
               const a = avail.get(d.id);
               const out = soldOut(a);
               const from = fromPriceCents(d.dish_portions);
               const src = imageUrl(d.image_path);
               return (
-                <li key={d.id} data-testid={`plato-${d.name}`} className="flex items-center justify-between gap-3 rounded-card border border-border bg-surface p-3">
+                <m.li key={d.id} custom={i} variants={LIST_ITEM} initial="initial" animate="animate" data-testid={`plato-${d.name}`} className="flex items-center justify-between gap-3 rounded-card border border-border bg-surface p-3">
                   <div className="flex min-w-0 flex-1 flex-col pr-1">
                     {out && (
                       <span className="mb-1 inline-flex w-fit items-center gap-1 rounded-full border border-border bg-bg px-2 py-0.5 text-[11px] font-bold tracking-wide text-ink">
@@ -193,7 +196,7 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
                       <Plus aria-hidden="true" className="size-5" strokeWidth={3} />
                     </button>
                   </div>
-                </li>
+                </m.li>
               );
             })}
           </ul>

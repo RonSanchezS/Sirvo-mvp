@@ -5,6 +5,8 @@ import { type ReactNode, useEffect, useState } from "react";
 import { MotionProvider } from "@/components/motion/provider";
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
 
+import { WelcomeSkeleton } from "./skeletons";
+
 // CA-01: sesión anónima persistida en el celular; si ya hay sesión, se reutiliza.
 export default function MesaLayout({ children }: { children: ReactNode }) {
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
@@ -36,5 +38,5 @@ export default function MesaLayout({ children }: { children: ReactNode }) {
       </p>
     );
   }
-  return <MotionProvider>{state === "ready" ? children : null}</MotionProvider>;
+  return <MotionProvider>{state === "ready" ? children : <WelcomeSkeleton />}</MotionProvider>;
 }
