@@ -11,6 +11,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { CARD, ScreenHeader } from "@/app/m/[token]/ui";
 import { StateBadge } from "@/components/state-badge";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Flash, Pop } from "@/components/motion/pop";
 import { Screen } from "@/components/motion/screen";
 import { SkeletonList } from "@/components/ui/skeleton";
 import { getErrorMessage } from "@/lib/errors";
@@ -18,7 +19,7 @@ import {
   canOperate, canPay, canRefund, canVoid, type FloorData, type FloorRow, floorRows, splitReady, TABLE_STATUSES, type TableStatus,
 } from "@/lib/floor";
 import { formatBs } from "@/lib/money";
-import { FADE_IN, SPRING } from "@/lib/motion";
+import { FADE_IN, LIST_ITEM, SPRING } from "@/lib/motion";
 import { callRpc } from "@/lib/rpc";
 import { watchResync } from "@/lib/resync";
 import { createBrowserSupabaseClient, hasBrowserSession } from "@/lib/supabase/browser";
@@ -149,7 +150,7 @@ export function Floor({ localId, staffId, roles }: { localId: string; staffId: s
               <m.span layoutId="floor-tab-indicator" transition={SPRING.layout} aria-hidden="true"
                 className="absolute inset-0 rounded-md bg-brand-strong" />
             )}
-            <span className="relative">{label}{id === "listos" && myReady.length > 0 ? ` (${myReady.length})` : ""}</span>
+            <span className="relative">{label}{id === "listos" && myReady.length > 0 && <> <Pop value={myReady.length}>({myReady.length})</Pop></>}</span>
           </button>
         ))}
       </div>
@@ -164,9 +165,11 @@ export function Floor({ localId, staffId, roles }: { localId: string; staffId: s
       {tab === "mesas" && (
         <div role="tabpanel" id="panel-mesas" aria-labelledby="tab-mesas" className={`flex min-w-0 flex-col gap-4 ${FADE_IN}`}>
           {calls.length > 0 && (
-            <ul aria-label="Llamados" className="flex flex-col gap-2">
+            <m.ul layout="position" transition={{ layout: SPRING.layout }} aria-label="Llamados" className="flex flex-col gap-2">
+              <AnimatePresence initial={false}>
               {calls.map((c) => (
-                <li key={c.id} className={`${CARD} flex min-w-0 items-center justify-between gap-3 border-brand-strong p-3`}>
+                <m.li key={c.id} layout="position" variants={LIST_ITEM} initial="initial" animate="animate" exit="exit"
+                  transition={{ layout: SPRING.layout }} className={`${CARD} flex min-w-0 items-center justify-between gap-3 border-brand-strong p-3`}>
                   <span className="flex min-w-0 items-center gap-2 text-base font-semibold text-ink">
                     <BellRing aria-hidden="true" className="size-5 shrink-0 text-brand-strong" />
                     <span className="truncate">Mesa {tableOf(c.session_id)} te llama</span>
@@ -177,9 +180,10 @@ export function Floor({ localId, staffId, roles }: { localId: string; staffId: s
                       <Check aria-hidden="true" className="size-5" />Atendido
                     </button>
                   )}
-                </li>
+                </m.li>
               ))}
-            </ul>
+              </AnimatePresence>
+            </m.ul>
           )}
           <TableGroup title="Mis mesas" rows={rows.filter((r) => r.mine)} onOpen={setOpenId} />
           <TableGroup title="Otras mesas" rows={rows.filter((r) => !r.mine)} onOpen={setOpenId} />
@@ -192,8 +196,10 @@ export function Floor({ localId, staffId, roles }: { localId: string; staffId: s
         <div role="tabpanel" id="panel-listos" aria-labelledby="tab-listos" className={FADE_IN}>
           {myReady.length ? (
             <ul className="flex flex-col gap-2">
+              <AnimatePresence initial={false}>
               {myReady.map((i) => (
-                <li key={i.id} className={`${CARD} flex min-w-0 items-center justify-between gap-3 p-3`}>
+                <m.li key={i.id} layout="position" variants={LIST_ITEM} initial="initial" animate="animate" exit="exit"
+                  transition={{ layout: SPRING.layout }} className={`${CARD} flex min-w-0 items-center justify-between gap-3 p-3`}>
                   <span className="min-w-0">
                     <span className="block truncate text-base font-semibold text-ink">{i.dish_name}</span>
                     <span className="block text-sm text-ink-muted">Mesa {tableOf(i.session_id)} · {i.portion_name}</span>
@@ -204,8 +210,9 @@ export function Floor({ localId, staffId, roles }: { localId: string; staffId: s
                       <HandPlatter aria-hidden="true" className="size-5" />Entregar
                     </button>
                   ) : <StateBadge state="listo" className="shrink-0" />}
-                </li>
+                </m.li>
               ))}
+              </AnimatePresence>
             </ul>
           ) : error ? <p className="text-ink-muted">No pudimos cargar tus platos listos todavía.</p>
             : !loaded ? <SkeletonList label="Cargando platos listos…" rows={2} itemClassName="h-[74px]" />
@@ -240,27 +247,28 @@ export function Floor({ localId, staffId, roles }: { localId: string; staffId: s
 function TableGroup({ title, rows, onOpen }: { title: string; rows: FloorRow[]; onOpen: (id: string) => void }) {
   if (!rows.length) return null;
   return (
-    <div className="flex min-w-0 flex-col gap-2">
+    <m.div layout="position" transition={{ layout: SPRING.layout }} className="flex min-w-0 flex-col gap-2">
       <h2 className="text-lg font-semibold text-ink">{title}</h2>
       {/* Stitch "Mesas – App Camarero" (2dc210a0…): grilla de tarjetas con número grande y estado. */}
       <ul className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-2">
         {rows.map((r) => {
           const Icon = ICONS[r.status];
           return (
-            <li key={r.id} className="min-w-0">
+            <m.li key={r.id} layout="position" layoutId={`mesa-${r.id}`} transition={{ layout: SPRING.layout }} className="min-w-0">
               <button type="button" onClick={() => onOpen(r.id)} data-testid={`mesa-${r.number}`}
-                className={`${CARD} flex min-h-24 w-full min-w-0 flex-col items-start justify-between gap-2 p-3 text-left ${TONE[r.status]}`}>
+                className={`${CARD} relative flex min-h-24 w-full min-w-0 flex-col items-start justify-between gap-2 p-3 text-left ${TONE[r.status]}`}>
                 <span className="text-2xl font-bold text-ink">Mesa {r.number}</span>
                 <span className="inline-flex min-w-0 items-center gap-1.5 text-sm font-semibold">
                   <Icon aria-hidden="true" className="size-4 shrink-0" />
                   <span className="truncate">{TABLE_STATUSES[r.status]}</span>
                 </span>
+                <Flash trigger={r.status === "por_confirmar" || r.status === "llamando" ? r.status : null} />
               </button>
-            </li>
+            </m.li>
           );
         })}
       </ul>
-    </div>
+    </m.div>
   );
 }
 
@@ -345,8 +353,10 @@ function TableDetail({ row, localId, roles, version, busy, failure, calls, free,
         ))}
 
         {groups.map(({ order, items: list }) => (
-          <section key={order.id} aria-label={order.status === "pending_confirmation" ? "Pedido por confirmar" : "Pedido"}
-            className={`${CARD} flex min-w-0 flex-col gap-2 p-3 ${order.status === "pending_confirmation" ? "border-brand-strong" : ""}`}>
+          <m.section key={order.id} layout="position" transition={{ layout: SPRING.layout }}
+            aria-label={order.status === "pending_confirmation" ? "Pedido por confirmar" : "Pedido"}
+            className={`${CARD} relative flex min-w-0 flex-col gap-2 p-3 ${order.status === "pending_confirmation" ? "border-brand-strong" : ""}`}>
+            <Flash trigger={order.status} />
             <h3 className="flex items-center gap-2 text-base font-semibold text-ink">
               {order.status === "pending_confirmation" && <Hourglass aria-hidden="true" className="size-5 text-brand-strong" />}
               {order.status === "pending_confirmation" ? "Por confirmar" : "Pedido"} ·{" "}
@@ -354,12 +364,13 @@ function TableDetail({ row, localId, roles, version, busy, failure, calls, free,
             </h3>
             <ul className="flex flex-col gap-2">
               {list.map((i) => (
-                <li key={i.id} className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                <li key={i.id} className="relative flex min-w-0 flex-wrap items-center justify-between gap-2">
+                  <Flash trigger={i.state} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-base text-ink">{i.dish_name}</span>
                     <span className="block text-sm text-ink-muted">{i.portion_name}{i.void_reason ? ` · ${i.void_reason}` : ""}</span>
                   </span>
-                  <StateBadge state={i.state} />
+                  <Pop value={i.state}><StateBadge state={i.state} /></Pop>
                   {i.state === "listo" && operator && (
                     <button type="button" disabled={busy} aria-label={`Entregar ${i.dish_name}`}
                       onClick={() => void onRun("deliver_item", { p_item: i.id })} className={PRIMARY}>
@@ -381,13 +392,13 @@ function TableDetail({ row, localId, roles, version, busy, failure, calls, free,
                 <Check aria-hidden="true" className="size-5" />Confirmar
               </button>
             )}
-          </section>
+          </m.section>
         ))}
         {loadFailed && <p role="alert" className="text-sm font-semibold text-brand-strong">No pudimos actualizar los pedidos de la mesa. Reintentando…</p>}
         {sessionId && !groups.length && detailLoaded && !loadFailed && <p className="text-ink-muted">Sin pedidos todavía.</p>}
 
         {sessionId && (
-          <section aria-label="Cuenta" className={`${CARD} flex min-w-0 flex-col gap-3 p-3`}>
+          <m.section layout="position" transition={{ layout: SPRING.layout }} aria-label="Cuenta" className={`${CARD} flex min-w-0 flex-col gap-3 p-3`}>
             <p className="flex items-center justify-between gap-2 text-base text-ink">
               <span className="font-semibold">{balance < 0 ? "A devolver" : "Saldo"}</span>
               <span className="text-xl font-bold">{formatBs(balance < 0 ? -balance : balance)}</span>
@@ -402,17 +413,17 @@ function TableDetail({ row, localId, roles, version, busy, failure, calls, free,
                 <Undo2 aria-hidden="true" className="size-5" />Registrar devolución
               </button>
             )}
-          </section>
+          </m.section>
         )}
 
         {sessionId && operator && (
-          <button type="button" className={PRIMARY} onClick={() => { setNotice(""); setOrdering(true); }}>
+          <m.button layout="position" transition={{ layout: SPRING.layout }} type="button" className={PRIMARY} onClick={() => { setNotice(""); setOrdering(true); }}>
             <UtensilsCrossed aria-hidden="true" className="size-5" />Agregar pedido
-          </button>
+          </m.button>
         )}
 
         {sessionId && operator && (
-          <div className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-2">
+          <m.div layout="position" transition={{ layout: SPRING.layout }} className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-2">
             <button type="button" disabled={busy} className={SECONDARY} onClick={() => setMoving(true)}>
               <ArrowRightLeft aria-hidden="true" className="size-5 shrink-0" />Trasladar
             </button>
@@ -420,7 +431,7 @@ function TableDetail({ row, localId, roles, version, busy, failure, calls, free,
               onClick={() => { setReason(""); setReleasing(true); }}>
               <DoorOpen aria-hidden="true" className="size-5 shrink-0" />Liberar
             </button>
-          </div>
+          </m.div>
         )}
       </div>
 

@@ -292,7 +292,7 @@ KDS: [K1](#k1) · [K2](#k2) · [K3](#k3) · [K4](#k4) · [K5](#k5)
 
 **Contador «Listos (n)».** Archivo: `src/app/mesero/floor.tsx:142`.
 
-- Objetivo: la etiqueta pasa a `<span className="relative">{label}{id === "listos" && myReady.length > 0 && <> (<Pop value={myReady.length}>{myReady.length}</Pop>)</>}</span>`. El texto resultante es idéntico («Listos (2)»; «Listos» sin número si es 0).
+- Objetivo: la etiqueta pasa a `<span className="relative">{label}{id === "listos" && myReady.length > 0 && <> <Pop value={myReady.length}>({myReady.length})</Pop></>}</span>`. El espacio va como texto fuera de `Pop` (es un `span inline-block`: un espacio inicial dentro de él se colapsaría) y el rebote envuelve «(n)». El nombre accesible es idéntico («Listos (2)»; «Listos» sin número si es 0).
 - Reduce: sin rebote.
 - Aceptación: `getByRole("tab", { name: /^Listos/ })` funciona; el número rebota una vez por cambio.
 
