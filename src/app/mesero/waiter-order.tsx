@@ -1,6 +1,7 @@
 "use client";
 
 import { Ban, Plus, Trash2, UtensilsCrossed } from "lucide-react";
+import { AnimatePresence } from "motion/react";
 import { useEffect, useState } from "react";
 
 import { type Dish, Detail, loadMenu, type MenuData, type PickedItem } from "@/app/m/[token]/menu";
@@ -136,11 +137,13 @@ export function WaiterOrder({ localId, sessionId, tableNumber, onClose, onSent }
         </div>
       </div>
 
-      {open && menu && (
-        <Detail dish={open} sessionId={sessionId} allergens={menu.allergens} remaining={avail.get(open.id)?.remaining ?? null}
-          canOrder imageUrl={imageUrl(open.image_path)} onClose={() => setOpen(null)} onAdd={() => setOpen(null)}
-          onPick={(item) => { setPicked([...picked, item]); setOpen(null); }} />
-      )}
+      <AnimatePresence>
+        {open && menu && (
+          <Detail key={open.id} dish={open} sessionId={sessionId} allergens={menu.allergens} remaining={avail.get(open.id)?.remaining ?? null}
+            canOrder imageUrl={imageUrl(open.image_path)} onClose={() => setOpen(null)} onAdd={() => setOpen(null)}
+            onPick={(item) => { setPicked([...picked, item]); setOpen(null); }} />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

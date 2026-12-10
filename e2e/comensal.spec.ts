@@ -33,7 +33,24 @@ test("el comensal abre y cierra sus pantallas con el foco correcto", async ({ pa
   await page.goto(`/m/${table.qr_token}`);
   await page.getByRole("button", { name: "Ver menú" }).click();
 
-  // Un plato al carrito (el detalle se prueba como hoja en ANIM-5).
+  // Hoja del plato: foco, cierre con botón y cierre arrastrando el asa.
+  const addSopa = page.getByRole("button", { name: "Agregar Sopa" });
+  await addSopa.click();
+  const sheet = page.getByRole("dialog", { name: "Sopa" });
+  await expect(sheet).toBeFocused();
+  await sheet.getByRole("button", { name: "Cerrar" }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(addSopa).toBeFocused();
+
+  await addSopa.click();
+  const box = (await sheet.getByRole("button", { name: "Cerrar" }).boundingBox())!;
+  await page.mouse.move(box.x - 60, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x - 60, box.y + 250, { steps: 10 });
+  await page.mouse.up();
+  await expect(sheet).toHaveCount(0);
+
+  // Un plato al carrito.
   await page.getByRole("button", { name: "Agregar Sopa" }).click();
   await page.getByRole("dialog", { name: "Sopa" }).getByRole("button", { name: /Agregar al pedido/ }).click();
 

@@ -8,6 +8,7 @@ import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 import { useCallback, useEffect, useState } from "react";
 
+import { Sheet, SheetDragZone } from "@/components/motion/screen";
 import { Button } from "@/components/ui/button";
 import {
   availabilityMap, type Availability, type Extra, fromPriceCents, lineTotalCents, MAX_QTY, MAX_TEXT,
@@ -223,14 +224,16 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
         </div>
       )}
 
-      {open && (
-        <Detail
-          dish={open} sessionId={sessionId} allergens={data.allergens} remaining={avail.get(open.id)?.remaining ?? null} canOrder={canOrder}
-          imageUrl={imageUrl(open.image_path)}
-          onClose={() => setOpen(null)}
-          onAdd={(msg) => { setOpen(null); setNotice(msg); void refreshCart(); }}
-        />
-      )}
+      <AnimatePresence>
+        {open && (
+          <Detail key={open.id}
+            dish={open} sessionId={sessionId} allergens={data.allergens} remaining={avail.get(open.id)?.remaining ?? null} canOrder={canOrder}
+            imageUrl={imageUrl(open.image_path)}
+            onClose={() => setOpen(null)}
+            onAdd={(msg) => { setOpen(null); setNotice(msg); void refreshCart(); }}
+          />
+        )}
+      </AnimatePresence>
       <AnimatePresence>
         {showStatus && (
         <TableStatus key="table-status" sessionId={sessionId} tableNumber={tableNumber} onClose={() => setShowStatus(false)} onAccount={onAccount} />
@@ -299,9 +302,29 @@ export function Detail({ dish, sessionId, allergens, remaining, canOrder, imageU
 
   // Stitch "Detalle de Plato – Silpancho": hoja a pantalla completa con barra inferior fija.
   return (
-    <div role="dialog" aria-modal="true" aria-label={dish.name} className="fixed inset-0 z-20 overflow-y-auto bg-surface">
-      <div className="mx-auto flex max-w-md flex-col pb-32">
-        <div className="flex items-center justify-between px-4 pt-3 pb-1">
+    <Sheet label={dish.name} onDismiss={onClose}
+      footer={
+          <div className="border-t border-border bg-surface px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <div className="mx-auto flex max-w-md items-center gap-3">
+              <div className="flex shrink-0 items-center rounded-2xl bg-bg p-1">
+                <button type="button" aria-label="Menos" disabled={qty <= 1} onClick={() => setQty(qty - 1)}
+                  className="flex size-11 items-center justify-center rounded-xl bg-surface text-ink disabled:opacity-40">
+                  <Minus aria-hidden="true" className="size-5" />
+                </button>
+                <span aria-label="Cantidad" className="w-8 text-center text-lg font-bold text-ink">{qty}</span>
+                <button type="button" aria-label="Más" disabled={qty >= MAX_QTY} onClick={() => setQty(qty + 1)}
+                  className="flex size-11 items-center justify-center rounded-xl bg-surface text-ink disabled:opacity-40">
+                  <Plus aria-hidden="true" className="size-5" />
+                </button>
+              </div>
+              <Button className="h-13 min-w-0 flex-1 rounded-2xl px-3 text-sm font-bold" disabled={!canOrder || busy} onClick={() => void submit()}>
+                <span className="truncate">Agregar al pedido{total !== null ? ` · ${formatBs(total)}` : ""}</span>
+              </Button>
+            </div>
+          </div>
+    }>
+      <div className="mx-auto flex max-w-md flex-col pb-6">
+        <SheetDragZone className="flex items-center justify-between px-4 pt-3 pb-1">
           <button type="button" aria-label="Volver al menú" onClick={onClose}
             className="flex size-11 items-center justify-center rounded-full bg-bg text-ink hover:bg-border">
             <ArrowLeft aria-hidden="true" className="size-[18px]" />
@@ -311,7 +334,7 @@ export function Detail({ dish, sessionId, allergens, remaining, canOrder, imageU
             className="flex size-11 items-center justify-center rounded-full bg-bg text-ink hover:bg-border">
             <X aria-hidden="true" className="size-[18px]" />
           </button>
-        </div>
+        </SheetDragZone>
 
         {imageUrl && (
           <div className="px-4 pt-2">
@@ -346,7 +369,7 @@ export function Detail({ dish, sessionId, allergens, remaining, canOrder, imageU
           <div className="mt-3.5 grid grid-cols-2 gap-2 rounded-xl bg-bg p-1">
             {portions.map((p) => (
               <label key={p.id}
-                className="flex min-h-14 cursor-pointer flex-col items-center justify-center rounded-lg px-3 py-3 text-center text-ink-muted has-checked:bg-brand-strong has-checked:text-surface has-focus-visible:ring-3 has-focus-visible:ring-ring/50">
+                className="flex min-h-14 cursor-pointer flex-col transition-colors duration-100 motion-reduce:transition-none items-center justify-center rounded-lg px-3 py-3 text-center text-ink-muted has-checked:bg-brand-strong has-checked:text-surface has-focus-visible:ring-3 has-focus-visible:ring-ring/50">
                 <input type="radio" name="portion" value={p.id} checked={portionId === p.id} onChange={() => setPortionId(p.id)} className="sr-only" />
                 <span className="text-[15px] font-semibold">{p.name}</span>
                 <span className="mt-0.5 text-[11px] font-bold tracking-wide">{formatBs(p.price_cents)}</span>
@@ -447,25 +470,6 @@ export function Detail({ dish, sessionId, allergens, remaining, canOrder, imageU
           {!canOrder && <p role="status" className="font-semibold text-ink">{NOT_ORDERING_NOTICE}</p>}
         </div>
       </div>
-
-      <div className="fixed inset-x-0 bottom-0 border-t border-border bg-surface px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <div className="mx-auto flex max-w-md items-center gap-3">
-          <div className="flex shrink-0 items-center rounded-2xl bg-bg p-1">
-            <button type="button" aria-label="Menos" disabled={qty <= 1} onClick={() => setQty(qty - 1)}
-              className="flex size-11 items-center justify-center rounded-xl bg-surface text-ink disabled:opacity-40">
-              <Minus aria-hidden="true" className="size-5" />
-            </button>
-            <span aria-label="Cantidad" className="w-8 text-center text-lg font-bold text-ink">{qty}</span>
-            <button type="button" aria-label="Más" disabled={qty >= MAX_QTY} onClick={() => setQty(qty + 1)}
-              className="flex size-11 items-center justify-center rounded-xl bg-surface text-ink disabled:opacity-40">
-              <Plus aria-hidden="true" className="size-5" />
-            </button>
-          </div>
-          <Button className="h-13 min-w-0 flex-1 rounded-2xl px-3 text-sm font-bold" disabled={!canOrder || busy} onClick={() => void submit()}>
-            <span className="truncate">Agregar al pedido{total !== null ? ` · ${formatBs(total)}` : ""}</span>
-          </Button>
-        </div>
-      </div>
-    </div>
+    </Sheet>
   );
 }
