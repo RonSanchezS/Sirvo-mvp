@@ -2,16 +2,19 @@
 
 import { Ban, Plus, Trash2, UtensilsCrossed } from "lucide-react";
 import { AnimatePresence } from "motion/react";
+import * as m from "motion/react-m";
 import { useEffect, useState } from "react";
 
 import { type Dish, Detail, loadMenu, type MenuData, type PickedItem } from "@/app/m/[token]/menu";
 import { CARD, ScreenHeader } from "@/app/m/[token]/ui";
+import { Screen } from "@/components/motion/screen";
 import { Button } from "@/components/ui/button";
 import { SkeletonList } from "@/components/ui/skeleton";
 import { clearOrderKey, getOrderKey } from "@/lib/cart";
 import { getErrorMessage } from "@/lib/errors";
 import { type Availability, availabilityMap, fromPriceCents } from "@/lib/menu";
 import { formatBs } from "@/lib/money";
+import { LIST_ITEM } from "@/lib/motion";
 import { callRpc } from "@/lib/rpc";
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
 
@@ -69,13 +72,23 @@ export function WaiterOrder({ localId, sessionId, tableNumber, onClose, onSent }
   const dishes = menu?.dishes.filter((d) => d.category_id === tab && d.dish_portions.length > 0) ?? [];
 
   return (
-    <div role="dialog" aria-modal="true" aria-label={`Agregar pedido, mesa ${tableNumber}`} className="fixed inset-0 z-20 overflow-y-auto bg-bg">
+    <>
+    <Screen label={`Agregar pedido, mesa ${tableNumber}`} footer={
+      <div className="border-t border-border bg-surface px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <div className="mx-auto max-w-md">
+          <Button className="h-[52px] w-full gap-2 rounded-xl text-base font-semibold" disabled={busy || !picked.length} onClick={() => void submit()}>
+            <UtensilsCrossed aria-hidden="true" className="size-5" />
+            {error === RETRY_MSG ? "Reintentar" : `Enviar a cocina${picked.length ? ` · ${formatBs(total)}` : ""}`}
+          </Button>
+        </div>
+      </div>
+    }>
       <ScreenHeader title="Agregar pedido" tableNumber={tableNumber} onBack={onClose} backLabel="Volver a la mesa">
         {menu && menu.categories.length > 0 && (
           <div role="tablist" aria-label="Categorías" className="mx-auto flex max-w-md gap-2 overflow-x-auto px-4 pb-2">
             {menu.categories.map((c) => (
               <button key={c.id} type="button" role="tab" aria-selected={tab === c.id} onClick={() => setTab(c.id)}
-                className={`min-h-11 shrink-0 rounded-full border px-4 text-sm font-semibold ${
+                className={`min-h-11 shrink-0 rounded-full border px-4 text-sm font-semibold transition-colors duration-100 motion-reduce:transition-none ${
                   tab === c.id ? "border-brand-strong bg-brand-strong text-white" : "border-border bg-surface text-ink-muted"}`}>
                 {c.name}
               </button>
@@ -84,14 +97,14 @@ export function WaiterOrder({ localId, sessionId, tableNumber, onClose, onSent }
         )}
       </ScreenHeader>
 
-      <div className="mx-auto flex max-w-md min-w-0 flex-col gap-3 px-4 pt-3 pb-32">
+      <div className="mx-auto flex max-w-md min-w-0 flex-col gap-3 px-4 pt-3 pb-6">
         {loadError && <p role="alert" className="font-semibold text-brand-strong">No pudimos cargar el menú.</p>}
         {!menu && !loadError && <SkeletonList label="Cargando menú…" rows={4} itemClassName="h-[74px]" />}
 
         {picked.length > 0 && (
           <ul aria-label="Pedido" className="flex flex-col gap-2">
             {picked.map((i, n) => (
-              <li key={n} className={`${CARD} flex min-w-0 items-center justify-between gap-2 p-3`}>
+              <m.li key={n} variants={LIST_ITEM} initial="initial" animate="animate" className={`${CARD} flex min-w-0 items-center justify-between gap-2 p-3`}>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-base font-semibold text-ink">{i.qty} × {i.label}</span>
                   <span className="block text-sm text-ink-muted">{formatBs(i.unit_price_cents * i.qty)}</span>
@@ -101,7 +114,7 @@ export function WaiterOrder({ localId, sessionId, tableNumber, onClose, onSent }
                   className="flex size-12 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-surface hover:text-brand-strong">
                   <Trash2 aria-hidden="true" className="size-5" />
                 </button>
-              </li>
+              </m.li>
             ))}
           </ul>
         )}
@@ -128,23 +141,15 @@ export function WaiterOrder({ localId, sessionId, tableNumber, onClose, onSent }
         </ul>
         {error && <p role="alert" className="font-semibold text-brand-strong">{error}</p>}
       </div>
+    </Screen>
 
-      <div className="fixed inset-x-0 bottom-0 border-t border-border bg-surface px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <div className="mx-auto max-w-md">
-          <Button className="h-[52px] w-full gap-2 rounded-xl text-base font-semibold" disabled={busy || !picked.length} onClick={() => void submit()}>
-            <UtensilsCrossed aria-hidden="true" className="size-5" />
-            {error === RETRY_MSG ? "Reintentar" : `Enviar a cocina${picked.length ? ` · ${formatBs(total)}` : ""}`}
-          </Button>
-        </div>
-      </div>
-
-      <AnimatePresence>
+    <AnimatePresence>
         {open && menu && (
           <Detail key={open.id} dish={open} sessionId={sessionId} allergens={menu.allergens} remaining={avail.get(open.id)?.remaining ?? null}
             canOrder imageUrl={imageUrl(open.image_path)} onClose={() => setOpen(null)} onAdd={() => setOpen(null)}
             onPick={(item) => { setPicked([...picked, item]); setOpen(null); }} />
         )}
       </AnimatePresence>
-    </div>
+    </>
   );
 }

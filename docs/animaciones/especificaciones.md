@@ -260,7 +260,7 @@ KDS: [K1](#k1) · [K2](#k2) · [K3](#k3) · [K4](#k4) · [K5](#k5)
 
 **Detalle de mesa.** Archivos: `src/app/mesero/floor.tsx:216-222` (llamador), `:309-489` (`TableDetail`).
 
-- Objetivo: `TableDetail` usa `Screen label={`Mesa ${row.number}`}` (entrada/salida como C7). Llamador: `<AnimatePresence>{selected && <TableDetail key="table-detail" … />}</AnimatePresence>`. La clave es constante: «Trasladar» (`onMoved`) cambia la mesa sin salir y entrar de nuevo.
+- Objetivo: `TableDetail` usa `Screen label={`Mesa ${row.number}`}` (entrada/salida como C7). Llamador: `<AnimatePresence>{selected && <TableDetail key="table-detail" … />}</AnimatePresence>`. La clave es constante: «Trasladar» (`onMoved`) cambia la mesa sin salir y entrar de nuevo. `TableDetail` devuelve un fragmento: `Screen` con el contenido y, como **hermano** (no hijo), el `<AnimatePresence>` de `WaiterOrder`; una pantalla `fixed` dentro del `m.div` con transform de otra rompería su posicionamiento (§9.3.2) y heredaría su `inert`.
 - Foco: vuelve a la tarjeta `mesa-N` que lo abrió (si M3 la reubicó y ya no es el mismo nodo, no se mueve el foco).
 - Salida tras «Liberar» (`release` → `onClose`): misma salida.
 - Reduce: `FADE`.
@@ -339,7 +339,7 @@ KDS: [K1](#k1) · [K2](#k2) · [K3](#k3) · [K4](#k4) · [K5](#k5)
 
 **«Agregar pedido».** Archivos: `src/app/mesero/waiter-order.tsx:70-145`, llamador `src/app/mesero/floor.tsx:484-487`.
 
-- Objetivo: `Screen label={`Agregar pedido, mesa ${tableNumber}`}`; la barra «Enviar a cocina» (`waiter-order.tsx:130-137`) pasa a `footer` y `pb-32` (`:85`) a `pb-6`. Llamador: `<AnimatePresence>{ordering && sessionId && <WaiterOrder key="waiter-order" … />}</AnimatePresence>`. Los chips de categoría (`:75-79`) agregan `transition-colors duration-100 motion-reduce:transition-none`. La hoja `Detail` ya entra como C4 (ANIM-5).
+- Objetivo: `Screen label={`Agregar pedido, mesa ${tableNumber}`}`; la barra «Enviar a cocina» (`waiter-order.tsx:130-137`) pasa a `footer` y `pb-32` (`:85`) a `pb-6`. Llamador: `<AnimatePresence>{ordering && sessionId && <WaiterOrder key="waiter-order" … />}</AnimatePresence>` como hermano del `Screen` de `TableDetail` (fragmento). En `WaiterOrder`, el `<AnimatePresence>` de `Detail` también es hermano de su `Screen`. Los chips de categoría (`:75-79`) agregan `transition-colors duration-100 motion-reduce:transition-none`. La hoja `Detail` ya entra como C4 (ANIM-5).
 - Aceptación: tras «Enviar a cocina», la pantalla sale y «¡Enviado a cocina!» (`role="status"`) aparece en el detalle de mesa (`e2e/mesas.spec.ts:108`).
 
 ### M12

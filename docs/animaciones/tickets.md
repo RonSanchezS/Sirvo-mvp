@@ -423,9 +423,9 @@ Pasos:
 
 1. Pestañas `floor.tsx:137-145`: patrón de [codigo-base.md §7](codigo-base.md#7-patrón-indicador-de-pestañas). La etiqueta del `<span className="relative">` queda **por ahora** igual que hoy: `{label}{id === "listos" && myReady.length > 0 ? ` (${myReady.length})` : ""}` (el `Pop` llega en ANIM-9).
 2. Paneles `floor.tsx:155`, `:182`, `:211`: agrega `FADE_IN` a las clases (`panel-listos` y `panel-historial` hoy no tienen `className`: agrega `className={FADE_IN}`).
-3. `TableDetail` `floor.tsx:309`: `<Screen label={`Mesa ${row.number}`}>` (cierre en la línea 488, después del `WaiterOrder`). Llamador `floor.tsx:216-222`: `<AnimatePresence>{selected && <TableDetail key="table-detail" … />}</AnimatePresence>`.
-4. Llamador de `WaiterOrder` `floor.tsx:484-487`: `<AnimatePresence>{ordering && sessionId && <WaiterOrder key="waiter-order" … />}</AnimatePresence>`.
-5. `waiter-order.tsx`: [especificaciones M11](especificaciones.md#m11) (Screen, `footer`, `pb-6`, chips) y [M12](especificaciones.md#m12) (entrada de filas; **no cambies `key={n}`**).
+3. `TableDetail` `floor.tsx:309`: devuelve un fragmento `<><Screen label={`Mesa ${row.number}`}>…contenido…</Screen><AnimatePresence>{ordering && sessionId && <WaiterOrder key="waiter-order" … />}</AnimatePresence></>`: el `WaiterOrder` (`fixed`) es **hermano** de `Screen`, nunca hijo, para no quedar dentro de un ancestro con transform (§9.3.2) ni heredar su `inert`. Llamador `floor.tsx:216-222`: `<AnimatePresence>{selected && <TableDetail key="table-detail" … />}</AnimatePresence>`.
+4. Llamador de `WaiterOrder` `floor.tsx:484-487`: es el `<AnimatePresence>` hermano de `Screen` del paso 3 (`useIsPresent` en `Screen` sigue funcionando porque `TableDetail` es el hijo con clave del `AnimatePresence` del llamador).
+5. `waiter-order.tsx`: [especificaciones M11](especificaciones.md#m11) (Screen, `footer`, `pb-6`, chips); el `<AnimatePresence>` de `Detail` queda como hermano de `Screen` (fragmento), no dentro y [M12](especificaciones.md#m12) (entrada de filas; **no cambies `key={n}`**).
 
 Aceptación: M2, M4, M11, M12 de [especificaciones.md](especificaciones.md#m2); `e2e/mesas.spec.ts` (pestañas, `tabpanel`, «Volver a mesas», «Agregar pedido») y `e2e/cobro.spec.ts` pasan.
 

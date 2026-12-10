@@ -4,17 +4,21 @@ import {
   ArrowRightLeft, Banknote, BellRing, Undo2, Wallet, Check, CircleDashed, CirclePlus, DoorOpen, HandPlatter, Hourglass, type LucideIcon, Users,
   UtensilsCrossed,
 } from "lucide-react";
+import { AnimatePresence } from "motion/react";
+import * as m from "motion/react-m";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { CARD, ScreenHeader } from "@/app/m/[token]/ui";
 import { StateBadge } from "@/components/state-badge";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Screen } from "@/components/motion/screen";
 import { SkeletonList } from "@/components/ui/skeleton";
 import { getErrorMessage } from "@/lib/errors";
 import {
   canOperate, canPay, canRefund, canVoid, type FloorData, type FloorRow, floorRows, splitReady, TABLE_STATUSES, type TableStatus,
 } from "@/lib/floor";
 import { formatBs } from "@/lib/money";
+import { FADE_IN, SPRING } from "@/lib/motion";
 import { callRpc } from "@/lib/rpc";
 import { watchResync } from "@/lib/resync";
 import { createBrowserSupabaseClient, hasBrowserSession } from "@/lib/supabase/browser";
@@ -140,8 +144,12 @@ export function Floor({ localId, staffId, roles }: { localId: string; staffId: s
         {TABS.map(([id, label]) => (
           <button key={id} type="button" role="tab" id={`tab-${id}`} aria-selected={tab === id} aria-controls={`panel-${id}`}
             onClick={() => setTab(id)}
-            className={`min-h-12 min-w-0 rounded-md px-2 text-base font-semibold ${tab === id ? "bg-brand-strong text-white" : "text-ink-muted"}`}>
-            {label}{id === "listos" && myReady.length > 0 ? ` (${myReady.length})` : ""}
+            className={`relative min-h-12 min-w-0 rounded-md px-2 text-base font-semibold transition-colors duration-200 motion-reduce:transition-none ${tab === id ? "text-white" : "text-ink-muted"}`}>
+            {tab === id && (
+              <m.span layoutId="floor-tab-indicator" transition={SPRING.layout} aria-hidden="true"
+                className="absolute inset-0 rounded-md bg-brand-strong" />
+            )}
+            <span className="relative">{label}{id === "listos" && myReady.length > 0 ? ` (${myReady.length})` : ""}</span>
           </button>
         ))}
       </div>
@@ -154,7 +162,7 @@ export function Floor({ localId, staffId, roles }: { localId: string; staffId: s
       {failure && !selected && <p role="alert" className="text-sm font-semibold text-brand-strong">{failure}</p>}
 
       {tab === "mesas" && (
-        <div role="tabpanel" id="panel-mesas" aria-labelledby="tab-mesas" className="flex min-w-0 flex-col gap-4">
+        <div role="tabpanel" id="panel-mesas" aria-labelledby="tab-mesas" className={`flex min-w-0 flex-col gap-4 ${FADE_IN}`}>
           {calls.length > 0 && (
             <ul aria-label="Llamados" className="flex flex-col gap-2">
               {calls.map((c) => (
@@ -181,7 +189,7 @@ export function Floor({ localId, staffId, roles }: { localId: string; staffId: s
       )}
 
       {tab === "listos" && (
-        <div role="tabpanel" id="panel-listos" aria-labelledby="tab-listos">
+        <div role="tabpanel" id="panel-listos" aria-labelledby="tab-listos" className={FADE_IN}>
           {myReady.length ? (
             <ul className="flex flex-col gap-2">
               {myReady.map((i) => (
@@ -211,18 +219,20 @@ export function Floor({ localId, staffId, roles }: { localId: string; staffId: s
       )}
 
       {tab === "historial" && (
-        <div role="tabpanel" id="panel-historial" aria-labelledby="tab-historial">
+        <div role="tabpanel" id="panel-historial" aria-labelledby="tab-historial" className={FADE_IN}>
           <ShiftHistory version={version} />
         </div>
       )}
 
-      {selected && (
-        <TableDetail row={selected} localId={localId} roles={roles} version={version} busy={busy} failure={failure}
-          calls={data.calls.filter((c) => c.session_id === selected.session?.id)}
-          free={rows.filter((r) => !r.session)}
-          balance={data.balances.find((b) => b.session_id === selected.session?.id)?.balance_cents ?? 0}
-          onRun={run} onRefetch={() => void refetch()} onMoved={setOpenId} onClose={() => { setOpenId(null); setFailure(null); }} />
-      )}
+      <AnimatePresence>
+        {selected && (
+          <TableDetail key="table-detail" row={selected} localId={localId} roles={roles} version={version} busy={busy} failure={failure}
+            calls={data.calls.filter((c) => c.session_id === selected.session?.id)}
+            free={rows.filter((r) => !r.session)}
+            balance={data.balances.find((b) => b.session_id === selected.session?.id)?.balance_cents ?? 0}
+            onRun={run} onRefetch={() => void refetch()} onMoved={setOpenId} onClose={() => { setOpenId(null); setFailure(null); }} />
+        )}
+      </AnimatePresence>
     </section>
   );
 }
@@ -309,7 +319,8 @@ function TableDetail({ row, localId, roles, version, busy, failure, calls, free,
   }
 
   return (
-    <div role="dialog" aria-modal="true" aria-label={`Mesa ${row.number}`} className="fixed inset-0 z-20 overflow-y-auto bg-bg">
+    <>
+    <Screen label={`Mesa ${row.number}`}>
       <ScreenHeader title={`Mesa ${row.number}`} onBack={onClose} backLabel="Volver a mesas" />
       <div className="mx-auto flex max-w-md min-w-0 flex-col gap-4 px-4 pt-4 pb-8">
         <p className="inline-flex items-center gap-2 text-base font-semibold text-ink">
@@ -484,10 +495,14 @@ function TableDetail({ row, localId, roles, version, busy, failure, calls, free,
         </>
       )}
 
+    </Screen>
+    {/* Hermano de Screen: una pantalla `fixed` no puede vivir dentro del transform de otra (plan §9.3). */}
+    <AnimatePresence>
       {ordering && sessionId && (
-        <WaiterOrder localId={localId} sessionId={sessionId} tableNumber={row.number}
+        <WaiterOrder key="waiter-order" localId={localId} sessionId={sessionId} tableNumber={row.number}
           onClose={() => setOrdering(false)} onSent={(msg) => { setOrdering(false); setNotice(msg); }} />
       )}
-    </div>
+    </AnimatePresence>
+    </>
   );
 }
