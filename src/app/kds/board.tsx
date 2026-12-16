@@ -1,6 +1,6 @@
 "use client";
 
-import { AlarmClock, Clock, CookingPot, Timer, TriangleAlert, Undo2, WifiOff } from "lucide-react";
+import { AlarmClock, Ban, CircleCheck, Clock, CookingPot, Flame, Plus, Timer, TriangleAlert, Undo2, WifiOff } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { OfflineBanner } from "@/components/offline-banner";
@@ -8,7 +8,7 @@ import { ITEM_STATES } from "@/components/state-badge";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { getErrorMessage } from "@/lib/errors";
 import {
-  allergyText, canUndo, groupKdsColumns, KDS_COLUMNS, type KdsCard, type KdsItem, type KdsState, pageStarts, UNDO_MS, waitingLabel,
+  allergyText, canUndo, formatElapsed, groupKdsColumns, KDS_COLUMNS, type KdsCard, type KdsItem, type KdsState, pageStarts, UNDO_MS, waitingLabel,
 } from "@/lib/kds";
 import { callRpc } from "@/lib/rpc";
 import { watchResync } from "@/lib/resync";
@@ -128,16 +128,16 @@ export function KdsBoard({ localId, tv = false }: { localId: string; tv?: boolea
       <div className="fixed inset-x-0 top-0 z-30 flex justify-center p-2 empty:hidden">
         <OfflineBanner channelStatus={channelStatus} />
       </div>
-      <header className="flex h-16 shrink-0 items-center justify-between border-b border-border bg-surface px-4 tv:h-24 tv:px-6">
+      <header className="flex h-16 shrink-0 items-center justify-between border-b border-border bg-surface px-4 shadow-sm tv:h-24 tv:px-6">
         <div className="flex items-center gap-3">
-          <span className="flex size-11 items-center justify-center rounded-xl bg-brand-strong text-surface tv:size-16">
-            <CookingPot aria-hidden="true" className="size-6 tv:size-9" />
+          <span className="flex size-12 items-center justify-center rounded-lg bg-brand-strong text-surface tv:size-16">
+            <CookingPot aria-hidden="true" className="size-7 tv:size-9" />
           </span>
-          <span className="text-2xl font-black tracking-tight text-ink tv:text-4xl">Sirvo</span>
+          <span className="text-[22px] leading-none font-black tracking-tight text-ink tv:text-4xl">Sirvo</span>
           <span className="rounded-lg border border-border bg-bg px-2.5 py-1 text-sm font-extrabold tracking-wider text-ink uppercase tv:text-3xl">Cocina</span>
         </div>
         {now > 0 && (
-          <span className="flex items-center gap-1.5 rounded-xl border border-border bg-bg px-3 py-1 text-2xl font-black text-ink tabular-nums tv:text-5xl">
+          <span className="flex items-center gap-1.5 rounded-lg border border-border bg-bg px-3 py-1 text-[26px] font-black text-ink tabular-nums tv:text-5xl">
             <Clock aria-hidden="true" className="size-5 text-ink-muted tv:size-10" />
             {new Date(now).toLocaleTimeString("es-BO", { hour12: false })}
           </span>
@@ -160,14 +160,17 @@ export function KdsBoard({ localId, tv = false }: { localId: string; tv?: boolea
           const next = action && KDS_COLUMNS.find((c) => c.state === action.to)!.title;
           return (
             <section key={col.state} aria-labelledby={`kds-${col.state}`}
-              className="flex min-h-0 flex-col overflow-hidden rounded-card border border-border bg-bg">
-              <div className="flex shrink-0 items-center justify-between border-b border-border bg-surface px-4 py-3">
+              className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-bg">
+              <div className="flex shrink-0 items-center justify-between border-b border-border bg-surface p-3">
                 <h2 id={`kds-${col.state}`} className="flex items-center gap-2 text-base font-black tracking-wide text-ink uppercase tv:text-3xl">
                   <Icon aria-hidden="true" className="size-5 tv:size-8" />{col.title}
                 </h2>
-                <span className="flex h-7 min-w-7 items-center justify-center rounded-full border border-border bg-bg px-2 text-sm font-black text-ink tv:h-12 tv:min-w-12 tv:px-3 tv:text-3xl">
-                  {count}<span className="sr-only"> platos</span>
-                </span>
+                <p className="flex items-center gap-2 text-xs font-bold text-ink-muted tv:text-3xl">
+                  {count === 1 ? "Plato" : "Platos"}
+                  <span className={`flex h-7 min-w-7 items-center justify-center rounded-full px-2 text-sm font-black tv:h-12 tv:min-w-12 tv:px-3 tv:text-3xl ${COUNT_TONES[col.state]}`}>
+                    {count}
+                  </span>
+                </p>
               </div>
               {tv ? (
                 <TvPagedList cards={cards} render={(card) => <OrderCard card={card} now={now} busy={busy} />} />
@@ -227,6 +230,10 @@ export function KdsBoard({ localId, tv = false }: { localId: string; tv?: boolea
     </div>
   );
 }
+
+const COUNT_TONES: Record<KdsState, string> = {
+  nuevo: "bg-brand-strong text-surface", preparando: "bg-gold text-ink", listo: "bg-success text-surface",
+};
 
 const TV_PAGE_MS = 8_000;
 
@@ -297,54 +304,81 @@ function OrderCard({ card, now, busy, onAction, actionLabel, onReject }: {
   onAction?: (item: KdsItem) => void; onReject?: (item: KdsItem, trigger: HTMLElement) => void;
 }) {
   const title = `Mesa ${card.tableNumber} · ${hhmm(card.orderAt)}`;
+  const { state } = card.items[0]; // la tarjeta agrupa ítems de una sola columna
+  const tone = card.overdue ? "bg-brand-strong text-surface" : state === "nuevo" ? "bg-ink text-surface" : "border-b border-border bg-bg text-ink";
   return (
     <article aria-label={title}
-      className={`overflow-hidden rounded-card border bg-surface ${card.overdue ? "border-2 border-brand-strong" : "border-border"}`}>
-      <header className={`flex items-center justify-between gap-2 px-4 py-3 ${card.overdue ? "bg-brand-strong text-surface" : "border-b border-border text-ink"}`}>
-        <h3 className="text-xl font-black tracking-tight tv:text-4xl">{title}</h3>
-        {card.overdue && (
+      className={`shrink-0 overflow-hidden rounded-xl border-2 bg-surface shadow-sm ${card.overdue ? "border-brand-strong" : state === "listo" ? "border-success" : "border-border"}`}>
+      <header className={`flex items-center justify-between gap-2 p-3 ${tone}`}>
+        <h3 className="flex items-center gap-2.5 text-lg font-black tracking-tight tabular-nums tv:text-4xl">
+          <span className="flex items-center gap-1.5 rounded-lg border border-surface/20 bg-ink px-3 py-1.5 text-[26px] leading-none text-surface tv:text-5xl">
+            <span className="text-xs font-bold tracking-wider uppercase tv:text-3xl">Mesa</span> <span className="text-gold">{card.tableNumber}</span>
+          </span>
+          <span className="sr-only"> · </span>{hhmm(card.orderAt)}
+        </h3>
+        {card.overdue ? (
           <span className="inline-flex items-center gap-1 text-sm font-bold uppercase tv:text-3xl">
             <AlarmClock aria-hidden="true" className="size-4 tv:size-8" />Vencido
           </span>
+        ) : state !== "listo" && now > 0 && (
+          <span className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-base font-black tabular-nums tv:text-3xl ${state === "nuevo" ? "border-surface/20" : "border-border bg-surface"}`}>
+            <Timer aria-hidden="true" className="size-4 tv:size-8" />
+            <span className="sr-only">Tiempo desde el pedido: </span>{formatElapsed(card.orderAt, now)}
+          </span>
         )}
       </header>
-      <ul className="flex flex-col">
+      <ul className="flex flex-col gap-3 p-2 xl:p-3">
         {card.items.map((item) => {
           const allergy = allergyText(item);
-          const mods = [
-            ...item.removed_ingredients.map((r) => `Sin ${r}`),
-            ...item.extras.map((e) => `+ ${e.name}`),
-          ];
+          const action = actionLabel && onAction && (
+            <button type="button" disabled={busy === item.id} onClick={() => onAction(item)}
+              className={`flex min-h-14 items-center justify-center gap-2 rounded-lg font-black text-surface disabled:opacity-50 ${state === "nuevo" ? "w-full bg-brand-strong text-lg" : "shrink-0 bg-success px-3 text-base xl:px-4"}`}>
+              {state === "nuevo" ? <Flame aria-hidden="true" className="size-5" /> : <CircleCheck aria-hidden="true" className="size-5 max-xl:hidden" />}
+              {actionLabel}
+            </button>
+          );
           return (
-            <li key={item.id} className="flex flex-col gap-2 border-t border-border p-3 first:border-t-0">
-              <p className="text-lg leading-snug font-bold text-ink tv:text-4xl">{item.dish_name} · {item.portion_name}</p>
-              {mods.length > 0 && (
-                <ul className="flex flex-wrap gap-1.5">
-                  {mods.map((m) => <li key={m} className="rounded-md border border-border bg-bg px-2 py-0.5 text-sm font-bold text-ink tv:text-3xl">{m}</li>)}
+            <li key={item.id} className="flex flex-col gap-2.5 rounded-lg border border-border bg-bg p-2.5 xl:p-3">
+              <div className="flex items-center justify-between gap-2 xl:gap-3">
+                <div className="flex min-w-0 items-baseline gap-2 text-lg leading-snug font-black text-ink tv:text-4xl tv:leading-snug">
+                  {/* D7: cada unidad es una fila, así que la cantidad siempre es 1. */}
+                  <span className="shrink-0 text-[22px] leading-none tv:text-4xl">1×</span>
+                  <p className="min-w-0 break-words">{item.dish_name}<span className="font-medium text-ink-muted"> ·{"\u00a0"}{item.portion_name}</span></p>
+                </div>
+                {state === "preparando" && action}
+                {state === "listo" && <CircleCheck aria-hidden="true" className="size-6 shrink-0 text-success tv:size-10" />}
+              </div>
+              {allergy && (
+                <p className="flex items-center gap-2 rounded-lg border-2 border-brand-strong bg-brand-strong/5 px-3 py-2 text-sm font-black text-brand-strong tv:text-3xl">
+                  <TriangleAlert aria-hidden="true" className="size-6 shrink-0 tv:size-8" />{allergy}
+                </p>
+              )}
+              {item.removed_ingredients.length + item.extras.length > 0 && (
+                <ul className="flex flex-wrap gap-2">
+                  {item.removed_ingredients.map((name) => (
+                    <li key={`sin-${name}`} className="flex items-center gap-1 rounded-md border border-gold bg-gold/20 px-2.5 py-1 text-sm font-black text-ink uppercase tv:text-3xl">
+                      <Ban aria-hidden="true" className="size-4 shrink-0 tv:size-7" />Sin {name}
+                    </li>
+                  ))}
+                  {item.extras.map(({ name }) => (
+                    <li key={`extra-${name}`} className="flex items-center gap-1 rounded-md border border-border bg-surface px-2.5 py-1 text-sm font-bold text-ink tv:text-3xl">
+                      <Plus aria-hidden="true" className="size-4 shrink-0 tv:size-7" />{name}
+                    </li>
+                  ))}
                 </ul>
               )}
               {item.notes && <p className="text-sm text-ink-muted tv:text-3xl">Nota: {item.notes}</p>}
-              {allergy && (
-                <p className="flex items-center gap-2 rounded-lg border-2 border-brand-strong bg-surface px-3 py-2 text-sm font-black text-brand-strong tv:text-3xl">
-                  <TriangleAlert aria-hidden="true" className="size-5 shrink-0 tv:size-8" />{allergy}
-                </p>
-              )}
-              {actionLabel && onAction && (
-                <button type="button" disabled={busy === item.id} onClick={() => onAction(item)}
-                  className="min-h-14 w-full rounded-xl bg-brand-strong text-lg font-black text-surface disabled:opacity-50">
-                  {actionLabel}
-                </button>
-              )}
+              {state === "nuevo" && action}
               {/* Solo Listos espera retiro; en TV no hay botón y Nuevos/Preparando no muestran este texto. */}
-              {item.state === "listo" && (
+              {state === "listo" && (
                 <p className={`flex items-center gap-2 text-base font-bold tabular-nums tv:text-3xl ${item.ready_overdue ? "text-brand-strong" : "text-ink"}`}>
                   {item.ready_overdue ? <AlarmClock aria-hidden="true" className="size-5 tv:size-8" /> : <Timer aria-hidden="true" className="size-5 tv:size-8" />}
                   {now > 0 ? waitingLabel(item, now) : "Esperando retiro"}
                 </p>
               )}
-              {onReject && allergy && item.state !== "listo" && (
+              {onReject && allergy && state !== "listo" && (
                 <button type="button" disabled={busy === item.id} onClick={(e) => onReject(item, e.currentTarget)}
-                  className="min-h-12 w-full rounded-xl border border-brand-strong bg-surface text-base font-bold text-brand-strong disabled:opacity-50">
+                  className="min-h-12 w-full rounded-lg border border-brand-strong bg-surface text-base font-bold text-brand-strong disabled:opacity-50">
                   No se puede sin alérgeno
                 </button>
               )}

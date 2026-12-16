@@ -11,13 +11,13 @@ export const TABLE_STATUSES = {
 export type TableStatus = keyof typeof TABLE_STATUSES;
 
 export type FloorTable = { id: string; number: number };
-export type FloorSession = { id: string; table_id: string; assigned_staff_id: string | null };
+export type FloorSession = { id: string; table_id: string; assigned_staff_id: string | null; opened_at?: string };
 export type FloorData = {
   tables: FloorTable[];
   sessions: FloorSession[];
   calls: { id: string; session_id: string; created_at: string }[];
   pending: { id: string; session_id: string }[];
-  balances: { session_id: string; balance_cents: number }[];
+  balances: { session_id: string; balance_cents: number; total_cents?: number }[];
 };
 export type FloorRow = FloorTable & { session: FloorSession | null; status: TableStatus; mine: boolean };
 
@@ -28,6 +28,14 @@ export function tableStatus(session: FloorSession | null, data: Omit<FloorData, 
   if (data.pending.some((o) => o.session_id === session.id)) return "por_confirmar";
   if (data.balances.some((b) => b.session_id === session.id && b.balance_cents > 0)) return "con_saldo";
   return "abierta";
+}
+
+/** Tiempo transcurrido para el salón: «<1 min», «35 min», «1 h 5 min»; vacío si no hay fecha. */
+export function elapsed(since: string | null | undefined, now: number): string {
+  if (!since) return "";
+  const min = Math.floor((now - Date.parse(since)) / 60_000);
+  if (min < 1) return "<1 min";
+  return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`;
 }
 
 /** Mis mesas primero y, dentro de cada grupo, por número. */

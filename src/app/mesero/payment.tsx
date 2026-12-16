@@ -8,6 +8,7 @@ import { clearOrderKey, getOrderKey } from "@/lib/cart";
 import { parsePriceCents } from "@/lib/catalog";
 import { getErrorMessage } from "@/lib/errors";
 import { formatBs } from "@/lib/money";
+import { FADE_IN } from "@/lib/motion";
 import { callRpc } from "@/lib/rpc";
 import { splitEqual, sumItems } from "@/lib/split";
 import type { StatusItem } from "@/lib/table-status";
@@ -119,7 +120,7 @@ export function PaymentDialog({ open, onOpenChange, sessionId, tableNumber, bala
           {split.length > 0 && <p className="text-sm text-ink-muted">{split.map((p) => formatBs(p)).join(" · ")}</p>}
           <button type="button" aria-expanded={byItems} onClick={() => setByItems(!byItems)} className={SECONDARY}>Por ítems</button>
           {byItems && (
-            <ul aria-label="Ítems a cobrar" className="flex flex-col gap-1">
+            <ul aria-label="Ítems a cobrar" className={`flex flex-col gap-1 ${FADE_IN}`}>
               {billable.map((i) => (
                 <li key={i.id}>
                   <label className="flex min-h-12 items-center gap-3 text-base text-ink">

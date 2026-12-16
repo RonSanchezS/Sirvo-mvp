@@ -3,7 +3,9 @@
 import { Banknote, ReceiptText, Share2 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 
+import { Screen } from "@/components/motion/screen";
 import { Button } from "@/components/ui/button";
+import { SkeletonList } from "@/components/ui/skeleton";
 import { buildShareText, whatsappUrl, type Account } from "@/lib/account";
 import { getErrorMessage } from "@/lib/errors";
 import { formatBs } from "@/lib/money";
@@ -50,16 +52,16 @@ export function AccountView({ sessionId, localName, tableNumber, onClose }: {
   const qrUrl = account?.qr_path
     ? createBrowserSupabaseClient().storage.from("local-assets").getPublicUrl(account.qr_path).data.publicUrl
     : null;
-  const input = "h-11 w-full rounded-lg border border-border bg-bg px-3 text-sm text-ink focus:bg-surface focus:outline-none focus-visible:ring-3 focus-visible:ring-ring/50";
+  const input = "h-12 w-full rounded-lg border border-border bg-bg px-3 text-sm text-ink focus:bg-surface focus:outline-none focus-visible:ring-3 focus-visible:ring-ring/50";
   const field = "flex flex-col gap-1 text-[11px] font-bold tracking-wide text-ink-muted";
 
   // "Tu cuenta": sin diseño en Stitch; sigue las tarjetas de "Revisar Pedido" (F0.2: sin propina, sin tarjeta).
   return (
-    <div role="dialog" aria-modal="true" aria-label="Tu cuenta" className="fixed inset-0 z-30 overflow-y-auto bg-bg">
+    <Screen label="Tu cuenta" layer="z-30">
       <ScreenHeader title="Tu cuenta" tableNumber={tableNumber} onBack={onClose} backLabel="Cerrar" />
       <div className="mx-auto flex max-w-md flex-col gap-3 px-4 pt-4 pb-8">
         {error && <p role="alert" className={`${CARD} p-3 font-semibold text-ink`}>No pudimos cargar la cuenta. Intenta de nuevo.</p>}
-        {!account && !error && <p className="py-8 text-center text-ink-muted">Cargando…</p>}
+        {!account && !error && <SkeletonList label="Cargando…" rows={2} itemClassName="h-[220px]" />}
         {account && (
           <>
             <section aria-label="Detalle" className={`${CARD} flex flex-col gap-3 p-4`}>
@@ -111,7 +113,7 @@ export function AccountView({ sessionId, localName, tableNumber, onClose }: {
               <label className={field}>Celular (opcional)
                 <input type="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} className={input} />
               </label>
-              <label className="flex min-h-11 cursor-pointer items-start gap-2 text-[13px] text-ink">
+              <label className="flex min-h-12 cursor-pointer items-start gap-2 text-[13px] text-ink">
                 <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 size-5 shrink-0 accent-brand-strong" />
                 <span>Acepto que el local guarde mi celular para enviarme el comprobante.</span>
               </label>
@@ -129,6 +131,6 @@ export function AccountView({ sessionId, localName, tableNumber, onClose }: {
           </>
         )}
       </div>
-    </div>
+    </Screen>
   );
 }

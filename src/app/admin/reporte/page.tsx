@@ -11,6 +11,11 @@ import { formatBs } from "@/lib/money";
 import { businessDay, isValidRange, type Report } from "@/lib/report";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
+import { AdminShell } from "../shell";
+import { btn, card, cardBar, inp, label } from "../styles";
+
+const cells = "tabular-nums [&_td]:h-12 [&_td]:px-2 [&_th]:px-2 [&_th]:text-[11px] [&_th]:font-bold [&_th]:tracking-wider [&_th]:text-ink-muted [&_th]:uppercase sm:[&_td]:px-4 sm:[&_th]:px-4";
+
 type Params = { desde?: string; hasta?: string };
 
 const dmy = (iso: string) => iso.split("-").reverse().join("/");
@@ -33,25 +38,25 @@ async function Reporte({ desde, hasta }: Params) {
   const report = data as Report | null;
 
   return <>
-    <form method="get" className="mt-4 grid grid-cols-2 items-end gap-3">
-      <div className="grid gap-2"><Label htmlFor="desde">Desde</Label>
-        <Input id="desde" name="desde" type="date" defaultValue={from} required className="min-h-12" /></div>
-      <div className="grid gap-2"><Label htmlFor="hasta">Hasta</Label>
-        <Input id="hasta" name="hasta" type="date" defaultValue={to} required className="min-h-12" /></div>
-      <Button type="submit" className="col-span-2 min-h-12">Ver reporte</Button>
+    <form method="get" className={`${card} mt-6 grid grid-cols-2 items-end gap-3 p-4 sm:flex`}>
+      <div className="grid min-w-0 gap-2 sm:w-44"><Label htmlFor="desde" className={label}>Desde</Label>
+        <Input id="desde" name="desde" type="date" defaultValue={from} required className={inp} /></div>
+      <div className="grid min-w-0 gap-2 sm:w-44"><Label htmlFor="hasta" className={label}>Hasta</Label>
+        <Input id="hasta" name="hasta" type="date" defaultValue={to} required className={inp} /></div>
+      <Button type="submit" className={`${btn} col-span-2`}>Ver reporte</Button>
     </form>
-    <p className="mt-2 text-sm text-ink-muted">Cada día operativo empieza a la hora de cierre del local. Hasta 92 días.</p>
+    <p className="mt-2 text-[13px] text-ink-muted">Cada día operativo empieza a la hora de cierre del local. Hasta 92 días.</p>
 
     {error || !report ? (
       <p role="alert" className="mt-4 text-sm text-brand-strong">
         {error?.code === "P0001" ? getErrorMessage(error.message) : "No pudimos cargar el reporte. Intenta de nuevo."}
       </p>
     ) : report.days.length === 0 ? (
-      <p role="status" className="mt-6 text-ink-muted">No hay ventas entre el {dmy(from)} y el {dmy(to)}.</p>
-    ) : <>
-      <section aria-labelledby="por-dia" className="mt-6">
-        <h2 id="por-dia" className="text-lg font-medium text-ink">Ventas por día</h2>
-        <Table className="mt-2">
+      <p role="status" className={`${card} mt-6 p-4 text-sm text-ink-muted`}>No hay ventas entre el {dmy(from)} y el {dmy(to)}.</p>
+    ) : <div className="mt-6 grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-2">
+      <section aria-labelledby="por-dia" className={`${card} overflow-hidden`}>
+        <div className={cardBar}><h2 id="por-dia" className="text-lg font-semibold text-ink">Ventas por día</h2></div>
+        <Table className={cells}>
           <TableCaption className="sr-only">Pedidos enviados, ítems vendidos y total por día operativo</TableCaption>
           <TableHeader><TableRow>
             <TableHead>Día</TableHead><TableHead className="text-right">Pedidos</TableHead>
@@ -59,13 +64,13 @@ async function Reporte({ desde, hasta }: Params) {
           </TableRow></TableHeader>
           <TableBody>{report.days.map((d) => <TableRow key={d.day}>
             <TableCell>{dmy(d.day)}</TableCell><TableCell className="text-right">{d.orders}</TableCell>
-            <TableCell className="text-right">{d.items}</TableCell><TableCell className="text-right">{formatBs(d.total_cents)}</TableCell>
+            <TableCell className="text-right">{d.items}</TableCell><TableCell className="text-right font-bold">{formatBs(d.total_cents)}</TableCell>
           </TableRow>)}</TableBody>
         </Table>
       </section>
-      <section aria-labelledby="top" className="mt-6">
-        <h2 id="top" className="text-lg font-medium text-ink">Platos más vendidos</h2>
-        <Table className="mt-2">
+      <section aria-labelledby="top" className={`${card} overflow-hidden`}>
+        <div className={cardBar}><h2 id="top" className="text-lg font-semibold text-ink">Platos más vendidos</h2></div>
+        <Table className={cells}>
           <TableCaption className="sr-only">Hasta 10 platos ordenados por cantidad vendida</TableCaption>
           <TableHeader><TableRow>
             <TableHead>#</TableHead><TableHead>Plato</TableHead><TableHead className="text-right">Cantidad</TableHead>
@@ -76,7 +81,7 @@ async function Reporte({ desde, hasta }: Params) {
           </TableRow>)}</TableBody>
         </Table>
       </section>
-    </>}
+    </div>}
   </>;
 }
 
@@ -85,8 +90,7 @@ async function Page({ searchParams }: { searchParams: Promise<Params> }) {
 }
 
 export default function ReportePage(props: { searchParams: Promise<Params> }) {
-  return <main className="mx-auto w-full max-w-lg p-4">
-    <h1 className="text-2xl font-semibold text-ink">Reporte</h1>
+  return <AdminShell active="/admin/reporte" title="Reporte" description="Ventas por día operativo y platos más vendidos.">
     <Suspense><Page {...props} /></Suspense>
-  </main>;
+  </AdminShell>;
 }

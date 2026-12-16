@@ -75,7 +75,7 @@ test("el mesero entrega un plato, traslada la mesa a una libre y la libera con m
 
   // CA-01: entregar desde Listos; la sesión sigue abierta porque queda saldo.
   await page.getByRole("tab", { name: /^Listos/ }).click();
-  await page.getByRole("button", { name: "Entregar Sopa, mesa 1" }).click();
+  await page.getByRole("button", { name: "Entregar en mesa 1: Sopa" }).click();
   await expect(page.getByText("No tienes platos listos para retirar.")).toBeVisible();
   const delivered = must(await admin.from("order_items").select("state, delivered_at").eq("id", item.id).single());
   expect(delivered.state).toBe("entregado");

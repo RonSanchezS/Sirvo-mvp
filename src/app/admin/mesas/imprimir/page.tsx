@@ -40,8 +40,8 @@ async function Page({ searchParams }: { searchParams: Promise<{ mesa?: string }>
 
 export default function PrintPage(props: { searchParams: Promise<{ mesa?: string }> }) {
   return <main className="mx-auto w-full max-w-3xl bg-white p-6 text-black">
-    <div className="mb-4 flex items-center justify-between print:hidden">
-      <h1 className="text-xl font-semibold">Tarjetas QR</h1><PrintButton />
+    <div className="mb-6 flex items-center justify-between gap-4 border-b border-border pb-4 text-ink print:hidden">
+      <div><h1 className="text-2xl font-bold tracking-tight">Tarjetas QR</h1><p className="mt-1 text-sm text-ink-muted">Imprime, recorta y coloca una en cada mesa.</p></div><PrintButton />
     </div>
     <Suspense><Page {...props} /></Suspense>
   </main>;

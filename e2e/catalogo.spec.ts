@@ -44,8 +44,8 @@ test("el dueño crea un plato completo y lo marca agotado desde el celular", asy
   await page.getByLabel("Contraseña", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Ingresar" }).click();
   await expect(page).toHaveURL(/\/admin$/);
-  await expect(page.getByRole("link", { name: "Catálogo" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Disponibilidad" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Catálogo", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Disponibilidad", exact: true })).toBeVisible();
 
   await page.goto("/admin/catalogo");
   await page.getByLabel("Nueva categoría", { exact: true }).fill("Platos");

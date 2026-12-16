@@ -1,9 +1,11 @@
+import { CircleCheck } from "lucide-react";
 import { Suspense } from "react";
 import { connection } from "next/server";
 
 import { requireRoles } from "@/lib/auth/staff";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
+import { AdminShell } from "../shell";
 import { SettingsForm } from "./form";
 
 async function Settings({ saved }: { saved: boolean }) {
@@ -17,7 +19,7 @@ async function Settings({ saved }: { saved: boolean }) {
   const qrUrl = s.qr_payment_image_path
     ? client.storage.from("local-assets").getPublicUrl(s.qr_payment_image_path).data.publicUrl : null;
   return <>
-    {saved && <p role="status" className="mt-2 text-sm text-ink">Ajustes guardados.</p>}
+    {saved && <p role="status" className="mt-4 flex items-center gap-2 text-sm font-semibold text-ink"><CircleCheck aria-hidden className="size-5" />Ajustes guardados.</p>}
     <SettingsForm v={{
       staffCode: s.staff_code, orderMode: s.order_mode, assignmentMode: s.assignment_mode,
       dayCloseHour: Number(String(s.day_close_time).slice(0, 2)), readyTimeoutMin: s.ready_timeout_min, qrUrl,
@@ -31,8 +33,7 @@ async function Page({ searchParams }: { searchParams: Promise<{ guardado?: strin
 }
 
 export default function SettingsPage(props: { searchParams: Promise<{ guardado?: string }> }) {
-  return <main className="mx-auto w-full max-w-lg p-6">
-    <h1 className="text-2xl font-semibold text-ink">Ajustes del local</h1>
+  return <AdminShell active="/admin/ajustes" title="Ajustes del local" description="Define cómo se toman los pedidos, tu horario y el QR de cobro.">
     <Suspense><Page {...props} /></Suspense>
-  </main>;
+  </AdminShell>;
 }

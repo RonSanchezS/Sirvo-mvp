@@ -81,3 +81,26 @@ No se concedió nada a `anon`: la denegación es correcta. La corrección es no 
 - Mesero: «Tu sesión se cerró. Vuelve a ingresar» en lugar de «No pudimos actualizar el salón». Si ingresa en otra pestaña, el siguiente reintento lo recupera.
 - Diagnóstico: `[table-status] no session`, `[floor] no session`, `[mesa] session lost, signing in again`, sin ids ni tokens.
 - Pendiente de confirmar en los logs de Auth: el motivo de la pérdida de sesión (`refresh_token_already_used` / `refresh_token_not_found`) y que el despliegue de Vercel apunta al proyecto `ndjznhpsbrvttznvjqfs`.
+
+## Movimiento: peso de Motion (ANIM-1 a ANIM-3)
+
+Medición con `scripts/medir-js.mjs` sobre `/m/abcdefghijklmnopqrstuv` (`npm run build && npm run start` con `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` y `NEXT_PUBLIC_APP_URL` ficticios en el shell; el token inexistente y la sesión fallida no cambian los fragmentos de JS que se descargan). Tres corridas por rama, todas idénticas:
+
+| Rama | JS transferido | Diferencia con el plan |
+|---|---|---|
+| `feature/animaciones-plan` (sin Motion) | 239,8 kB | — |
+| `feature/ANIM-1-base-motion` (`domMax`, sin `m.*`) | 285,6 kB | +45,8 kB |
+| `feature/ANIM-3-carga-comensal` (`domMax`) | 294,1 kB | +54,3 kB |
+| `feature/ANIM-3-carga-comensal` con `domAnimation` (prueba local, no commiteada) | 277,9 kB | +38,1 kB |
+
+- El valor de 228,7 kB del mensaje de commit de ANIM-1 es erróneo (medición sobre un servidor desactualizado); el correcto es 285,6 kB.
+- Se excede el límite de 35 kB de §11 del plan ya en ANIM-1 y también con el plan de reducción (`domAnimation`, +38,1 kB). Los fragmentos de Motion son tres: ~38 kB (proyección, layout y arrastre: `domMax`), ~14 kB y ~13 kB, comprimidos.
+- **Decisión pendiente del responsable del producto**: aceptar el aumento con `domMax`, pasar a `domAnimation` (sin arrastre de la hoja ni reacomodos con `layout`; queda ~3 kB por encima del límite) o subir el límite. El cambio es una línea en `src/components/motion/provider.tsx`; el resto del código no cambia. Mientras tanto los tickets siguientes se implementan con `domMax`, como dice el plan.
+
+## Colores de estado: verde y dorado
+
+`globals.css` suma dos tokens a los de §4.6, tomados del sistema de diseño de Stitch: `success` (`#2E7D32`) y `gold` (`#F2B134`). Cubren los «colores de los estados» que §4.6 dejó pendientes de la fase 0.
+
+- `success`: listo, entregado, activo y cobrado. `gold`: por confirmar, preparando, agotado y número de mesa en el KDS.
+- Siempre con icono y texto. Sobre `gold` el texto es `ink`; `gold` no se usa como color de texto sobre fondo claro.
+- Los botones primarios siguen en `brand-strong` por contraste AA (D20).

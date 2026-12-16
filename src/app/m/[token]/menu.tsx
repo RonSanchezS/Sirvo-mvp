@@ -1,27 +1,34 @@
 "use client";
 
 import {
-  ArrowLeft, ArrowRight, Ban, Check, ChevronRight, CircleAlert, CircleCheck, Info, Minus, Plus, ReceiptText, ShoppingBag,
-  UtensilsCrossed, X,
+  ArrowLeft, ArrowRight, Ban, Check, ChevronRight, CircleAlert, CircleCheck, Clock, Info, Minus, Plus, ReceiptText, ShoppingBag,
+  Utensils, X,
 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { AnimatePresence } from "motion/react";
+import * as m from "motion/react-m";
+import { type SyntheticEvent, useCallback, useEffect, useState } from "react";
 
+import { Pop } from "@/components/motion/pop";
+import { Sheet, SheetDragZone } from "@/components/motion/screen";
 import { Button } from "@/components/ui/button";
 import {
   availabilityMap, type Availability, type Extra, fromPriceCents, lineTotalCents, MAX_QTY, MAX_TEXT,
   type Portion, selectionError,
 } from "@/lib/menu";
-import { type CartItem, cartTotalCents } from "@/lib/cart";
+import { cartTotalCents } from "@/lib/cart";
 import { getErrorMessage } from "@/lib/errors";
 import { NOT_ORDERING_NOTICE } from "@/lib/join";
+import { BAR, LIST_ITEM, SPRING } from "@/lib/motion";
 import { formatBs } from "@/lib/money";
 import { callRpc } from "@/lib/rpc";
+import { watchSession } from "@/lib/session-channel";
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
 
 import { CallWaiter } from "./call-waiter";
-import { Cart } from "./cart";
+import { Cart, type CartLine } from "./cart";
+import { MenuSkeleton } from "./skeletons";
 import { TableStatus } from "./table-status";
-import { SECTION_TITLE } from "./ui";
+import { ErrorScreen, SECTION_TITLE } from "./ui";
 
 export type Category = { id: string; name: string };
 export type Dish = {
@@ -54,6 +61,8 @@ export async function loadMenu(localId: string): Promise<MenuData> {
 
 const REFRESH_MS = 30_000;
 const soldOut = (a: Availability | undefined) => !!a && !a.available;
+/** C17: la foto funde al cargar; si falla queda el fondo del contenedor, como antes. */
+const markLoaded = (e: SyntheticEvent<HTMLImageElement>) => { e.currentTarget.dataset.loaded = "true"; };
 
 export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onAccount }: {
   localId: string; sessionId: string; canOrder: boolean; localName: string; tableNumber: number; onAccount: () => void;
@@ -64,9 +73,10 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
   const [tab, setTab] = useState<string | null>(null);
   const [open, setOpen] = useState<Dish | null>(null);
   const [notice, setNotice] = useState("");
-  const [cart, setCart] = useState<CartItem[]>([]);
+  const [cart, setCart] = useState<CartLine[]>([]);
   const [showCart, setShowCart] = useState(false);
   const [showStatus, setShowStatus] = useState(false);
+  const [sessionPulse, setSessionPulse] = useState(0); // sube con cada aviso o reconexión del canal de la sesión
 
   const refreshAvailability = useCallback(async () => {
     const res = await callRpc<Availability[]>("menu_availability", { p_local: localId });
@@ -76,8 +86,8 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
   // RLS limita cart_items al dispositivo del comensal.
   const refreshCart = useCallback(async () => {
     const { data: rows } = await createBrowserSupabaseClient().from("cart_items")
-      .select("id, dish_id, portion_id, qty, unit_price_cents, reserved_until").eq("session_id", sessionId).order("created_at");
-    setCart((rows ?? []) as CartItem[]);
+      .select("id, dish_id, portion_id, qty, unit_price_cents, reserved_until, removed_ingredient_ids, extra_ids, notes, allergens, allergy_note").eq("session_id", sessionId).order("created_at");
+    setCart((rows ?? []) as CartLine[]);
     await refreshAvailability();
   }, [sessionId, refreshAvailability]);
 
@@ -92,24 +102,36 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
 
     // Los cambios de pedidos de la mesa avisan por el tópico de la sesión; el intervalo cubre el resto
     // (interruptores del plato, reservas vencidas).
-    const channel = client.channel(`session:${sessionId}`, { config: { private: true } });
-    client.realtime.setAuth().then(() => {
-      channel.on("broadcast", { event: "change" }, () => void refreshAvailability()).subscribe();
-    });
+    const pulse = () => setSessionPulse((n) => n + 1);
+    const stop = watchSession(client, sessionId, () => { void refreshAvailability(); pulse(); }, pulse);
     const timer = setInterval(() => void refreshAvailability(), REFRESH_MS);
     return () => {
       clearInterval(timer);
-      void client.removeChannel(channel);
+      stop();
     };
   }, [localId, sessionId, refreshAvailability, refreshCart]);
 
-  if (error) return <p role="alert" className="p-6 text-center font-semibold text-ink">No pudimos cargar el menú. Recarga la página.</p>;
-  if (!data) return <p className="p-6 text-center text-ink-muted">Cargando menú…</p>;
+  if (error) return <ErrorScreen message="No pudimos cargar el menú. Recarga la página." />;
+  if (!data) return <MenuSkeleton />;
 
   const client = createBrowserSupabaseClient();
   const imageUrl = (p: string | null) => (p ? client.storage.from("dish-images").getPublicUrl(p).data.publicUrl : null);
   const dishes = data.dishes.filter((d) => d.category_id === tab && d.dish_portions.length > 0);
   const count = cart.reduce((n, i) => n + i.qty, 0);
+  const dishById = new Map(data.dishes.map((d) => [d.id, d]));
+  /** Porción, cambios, notas y alergia del ítem (Stitch "Revisar Pedido"). La porción única no se nombra (D8). */
+  const cartDetail = (i: CartLine) => {
+    const d = dishById.get(i.dish_id);
+    if (!d) return "";
+    const allergy = [...data.allergens.filter((a) => i.allergens.includes(a.code)).map((a) => a.name), i.allergy_note].filter(Boolean).join(", ");
+    return [
+      d.dish_portions.length > 1 && d.dish_portions.find((p) => p.id === i.portion_id)?.name,
+      ...d.dish_ingredients.filter((x) => i.removed_ingredient_ids.includes(x.id)).map((x) => `Sin ${x.name.toLowerCase()}`),
+      ...d.dish_extras.filter((x) => i.extra_ids.includes(x.id)).map((x) => `Con ${x.name.toLowerCase()} (+${formatBs(x.price_cents)})`),
+      i.notes,
+      allergy && `Alergia: ${allergy}`,
+    ].filter(Boolean).join(" · ");
+  };
 
   // Stitch "Menú Digital – Mesa 5" (variante con botón "Mesero" en el encabezado).
   return (
@@ -118,15 +140,17 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
         <div className="flex min-h-14 items-center justify-between gap-2 px-4 py-1">
           <div className="flex min-w-0 items-center gap-2">
             <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand text-surface">
-              <UtensilsCrossed aria-hidden="true" className="size-5" />
+              <Utensils aria-hidden="true" className="size-5" />
             </span>
             <div className="flex min-w-0 flex-col">
               <h1 className="truncate text-[13px] leading-tight font-semibold text-ink">{localName}</h1>
-              <span className="text-[11px] font-bold tracking-wide text-ink-muted">Mesa {tableNumber}</span>
+              <span className="flex items-center gap-1 text-[11px] font-bold tracking-wide text-ink-muted">
+                <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-success" />Mesa {tableNumber}
+              </span>
             </div>
           </div>
           <div className="flex flex-col items-end">
-            <CallWaiter sessionId={sessionId} className="rounded-full border border-border bg-bg px-3 text-ink hover:bg-surface" />
+            <CallWaiter short sessionId={sessionId} className="rounded-full bg-gold/40 px-3 text-ink hover:bg-gold/60" />
           </div>
         </div>
         {data.categories.length > 0 && (
@@ -135,7 +159,7 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
               <button
                 key={c.id} type="button" role="tab" id={`tab-${c.id}`} aria-selected={tab === c.id} aria-controls="panel-dishes"
                 onClick={() => setTab(c.id)}
-                className={`min-h-11 shrink-0 rounded-full border px-4 text-sm font-semibold ${
+                className={`min-h-11 shrink-0 rounded-full border px-4 text-sm font-semibold transition-colors duration-100 motion-reduce:transition-none ${
                   tab === c.id ? "border-brand-strong bg-brand-strong text-surface" : "border-border bg-surface text-ink-muted"
                 }`}
               >{c.name}</button>
@@ -144,40 +168,48 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
         )}
       </header>
 
-      <div className="flex flex-col gap-3 px-4 pt-3 pb-28">
+      <div className="relative flex flex-col gap-3 px-4 pt-3 pb-28">
         {!canOrder && (
           <p role="status" className="flex items-center gap-2 rounded-card border border-border bg-surface px-3.5 py-2.5 text-[13px] font-bold text-ink">
             <CircleAlert aria-hidden="true" className="size-5 shrink-0 text-brand-strong" />
             {NOT_ORDERING_NOTICE}
           </p>
         )}
-        {notice && (
-          <p role="status" className="flex items-center gap-2 rounded-card border border-border bg-surface px-3.5 py-2.5 text-[13px] font-semibold text-ink">
-            <CircleCheck aria-hidden="true" className="size-5 shrink-0" />
-            {notice}
-          </p>
-        )}
-        <button type="button" onClick={() => setShowStatus(true)}
+        <AnimatePresence initial={false} mode="popLayout">
+          {notice && (
+            <m.p key={notice} variants={LIST_ITEM} initial="initial" animate="animate" exit="exit" role="status"
+              className="flex items-center gap-2 rounded-card border border-border bg-surface px-3.5 py-2.5 text-[13px] font-semibold text-ink">
+              <CircleCheck aria-hidden="true" className="size-5 shrink-0 text-success" />
+              {notice}
+            </m.p>
+          )}
+        </AnimatePresence>
+        <m.button type="button" layout="position" transition={{ layout: SPRING.layout }} onClick={() => setShowStatus(true)}
           className="flex min-h-12 items-center justify-between gap-2 rounded-card border border-border bg-surface px-3.5 text-left text-[15px] font-semibold text-ink hover:bg-bg">
           <span className="flex items-center gap-2"><ReceiptText aria-hidden="true" className="size-5 text-ink-muted" />Pedido de la mesa</span>
           <ChevronRight aria-hidden="true" className="size-5 text-ink-muted" />
-        </button>
+        </m.button>
 
         {!data.categories.length ? (
           <p className="py-8 text-center text-ink-muted">El menú aún no tiene platos.</p>
         ) : (
-          <ul role="tabpanel" id="panel-dishes" aria-labelledby={tab ? `tab-${tab}` : undefined} className="flex flex-col gap-3">
-            {dishes.map((d) => {
+          <m.ul key={tab ?? "none"} layout="position" transition={{ layout: SPRING.layout }} role="tabpanel" id="panel-dishes" aria-labelledby={tab ? `tab-${tab}` : undefined} className="flex flex-col gap-3">
+            {dishes.map((d, i) => {
               const a = avail.get(d.id);
               const out = soldOut(a);
               const from = fromPriceCents(d.dish_portions);
               const src = imageUrl(d.image_path);
               return (
-                <li key={d.id} data-testid={`plato-${d.name}`} className="flex items-center justify-between gap-3 rounded-card border border-border bg-surface p-3">
+                <m.li key={d.id} custom={i} variants={LIST_ITEM} initial="initial" animate="animate" data-testid={`plato-${d.name}`} className="flex items-center justify-between gap-3 rounded-card border border-border bg-surface p-3">
                   <div className="flex min-w-0 flex-1 flex-col pr-1">
                     {out && (
                       <span className="mb-1 inline-flex w-fit items-center gap-1 rounded-full border border-border bg-bg px-2 py-0.5 text-[11px] font-bold tracking-wide text-ink">
                         <Ban aria-hidden="true" className="size-3" />Agotado
+                      </span>
+                    )}
+                    {!out && a?.remaining != null && (
+                      <span className="mb-1 inline-flex w-fit items-center gap-1 rounded-full bg-gold/40 px-2 py-0.5 text-[11px] font-bold tracking-wide text-ink">
+                        <Clock aria-hidden="true" className="size-3" />{a.remaining === 1 ? "Queda 1" : `Quedan ${a.remaining}`}
                       </span>
                     )}
                     <h2 className="line-clamp-2 text-lg leading-tight font-semibold text-ink">{d.name}</h2>
@@ -185,57 +217,73 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
                   </div>
                   <div className="relative size-24 shrink-0 overflow-hidden rounded-card bg-bg">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    {src && <img src={src} alt={d.name} loading="lazy" className={`size-full object-cover ${out ? "opacity-50" : ""}`} />}
+                    {src && <img src={src} alt={d.name} loading="lazy" onLoad={markLoaded} onError={markLoaded}
+                      className={`size-full object-cover opacity-0 transition-opacity duration-200 motion-reduce:transition-none ${out ? "data-[loaded=true]:opacity-50" : "data-[loaded=true]:opacity-100"}`} />}
                     <button
                       type="button" disabled={out} aria-label={`Agregar ${d.name}`} onClick={() => setOpen(d)}
-                      className="absolute right-1 bottom-1 flex size-11 items-center justify-center rounded-full bg-brand-strong text-surface disabled:bg-ink-muted"
+                      className="group absolute right-0 bottom-0 flex size-12 items-end justify-end rounded-full p-1.5"
                     >
-                      <Plus aria-hidden="true" className="size-5" strokeWidth={3} />
+                      <span className="flex size-8 items-center justify-center rounded-full bg-brand-strong text-surface group-disabled:bg-ink-muted">
+                        <Plus aria-hidden="true" className="size-[18px]" strokeWidth={3} />
+                      </span>
                     </button>
                   </div>
-                </li>
+                </m.li>
               );
             })}
-          </ul>
+          </m.ul>
         )}
       </div>
 
-      {count > 0 && (
-        <div className="fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-10 mx-auto max-w-md">
+      <AnimatePresence>
+        {count > 0 && (
+        <m.div key="cart-bar" variants={BAR} initial="initial" animate="animate" exit="exit"
+          className="fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-10 mx-auto max-w-md">
           <button type="button" onClick={() => setShowCart(true)}
-            className="flex min-h-[54px] w-full items-center justify-between gap-2 rounded-card bg-brand-strong px-3 py-2.5 whitespace-nowrap text-surface">
-            <span className="flex items-center gap-2">
+            className="flex min-h-[54px] w-full items-center justify-between gap-1.5 rounded-card bg-brand-strong px-3 py-2.5 whitespace-nowrap text-surface">
+            <span className="flex shrink-0 items-center gap-1.5">
               <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand">
                 <ShoppingBag aria-hidden="true" className="size-5" />
               </span>
-              <span className="text-[15px] font-bold">Ver pedido ({count})</span>
+              <Pop value={count} className="text-[15px] font-bold">Ver pedido ({count})</Pop>
               <span aria-hidden="true" className="size-1 rounded-full bg-surface/60" />
-              <span className="text-[15px] font-bold">{formatBs(cartTotalCents(cart))}</span>
+              <Pop value={cartTotalCents(cart)} className="text-[15px] font-bold">{formatBs(cartTotalCents(cart))}</Pop>
             </span>
-            <span className="flex items-center gap-1 rounded-lg bg-surface/15 px-2.5 py-1.5 text-[13px] font-bold">
-              Resumen<ArrowRight aria-hidden="true" className="size-[18px]" />
+            {/* Si no cabe junto al total, "Resumen" baja a la segunda línea (oculta) y queda la flecha. */}
+            <span className="flex h-8 min-w-0 flex-row-reverse flex-wrap justify-center gap-x-0.5 overflow-hidden rounded-lg bg-surface/15 px-1.5 text-[13px] leading-8 font-bold">
+              <ArrowRight aria-hidden="true" className="h-8 w-[18px]" /><span>Resumen</span>
             </span>
           </button>
-        </div>
-      )}
+        </m.div>
+        )}
+      </AnimatePresence>
 
-      {open && (
-        <Detail
-          dish={open} sessionId={sessionId} allergens={data.allergens} remaining={avail.get(open.id)?.remaining ?? null} canOrder={canOrder}
-          imageUrl={imageUrl(open.image_path)}
-          onClose={() => setOpen(null)}
-          onAdd={(msg) => { setOpen(null); setNotice(msg); void refreshCart(); }}
+      <AnimatePresence>
+        {open && (
+          <Detail key={open.id}
+            dish={open} sessionId={sessionId} allergens={data.allergens} remaining={avail.get(open.id)?.remaining ?? null} canOrder={canOrder}
+            imageUrl={imageUrl(open.image_path)}
+            onClose={() => setOpen(null)}
+            onAdd={(msg) => { setOpen(null); setNotice(msg); void refreshCart(); }}
+          />
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {showStatus && (
+        <TableStatus key="table-status"
+          sessionId={sessionId} tableNumber={tableNumber} pulse={sessionPulse} onClose={() => setShowStatus(false)} onAccount={onAccount}
         />
-      )}
-      {showStatus && (
-        <TableStatus sessionId={sessionId} tableNumber={tableNumber} onClose={() => setShowStatus(false)} onAccount={onAccount} />
-      )}
-      {showCart && (
-        <Cart
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {showCart && (
+        <Cart key="cart"
           items={cart} sessionId={sessionId} tableNumber={tableNumber} names={new Map(data.dishes.map((d) => [d.id, d.name]))}
+          detail={cartDetail} imageUrl={(id) => imageUrl(dishById.get(id)?.image_path ?? null)}
           onChange={refreshCart} onClose={() => setShowCart(false)}
         />
-      )}
+        )}
+      </AnimatePresence>
     </section>
   );
 }
@@ -286,36 +334,57 @@ export function Detail({ dish, sessionId, allergens, remaining, canOrder, imageU
   }
 
   // Chip de casilla: el input queda accesible (sr-only) y la pastilla refleja su estado con borde, icono y tachado.
-  const chip = "relative flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-semibold has-focus-visible:ring-3 has-focus-visible:ring-ring/50";
+  const chip = "relative flex min-h-12 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-semibold has-focus-visible:ring-3 has-focus-visible:ring-ring/50";
   const textarea = "w-full resize-none rounded-card border border-border bg-bg p-3.5 text-sm text-ink placeholder:text-ink-muted focus:bg-surface focus:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-brand-strong";
 
   // Stitch "Detalle de Plato – Silpancho": hoja a pantalla completa con barra inferior fija.
   return (
-    <div role="dialog" aria-modal="true" aria-label={dish.name} className="fixed inset-0 z-20 overflow-y-auto bg-surface">
-      <div className="mx-auto flex max-w-md flex-col pb-32">
-        <div className="flex items-center justify-between px-4 pt-3 pb-1">
+    <Sheet label={dish.name} onDismiss={onClose}
+      footer={
+          <div className="border-t border-border bg-surface px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <div className="mx-auto flex max-w-md items-center gap-2">
+              <div className="flex shrink-0 items-center rounded-2xl bg-bg p-1">
+                <button type="button" aria-label="Menos" disabled={qty <= 1} onClick={() => setQty(qty - 1)}
+                  className="flex size-11 items-center justify-center rounded-xl bg-surface text-ink disabled:opacity-40">
+                  <Minus aria-hidden="true" className="size-5" />
+                </button>
+                <span aria-label="Cantidad" className="w-7 text-center text-lg font-bold text-ink">{qty}</span>
+                <button type="button" aria-label="Más" disabled={qty >= MAX_QTY} onClick={() => setQty(qty + 1)}
+                  className="flex size-11 items-center justify-center rounded-xl bg-surface text-ink disabled:opacity-40">
+                  <Plus aria-hidden="true" className="size-5" />
+                </button>
+              </div>
+              <Button className="h-13 min-w-0 flex-1 rounded-2xl px-2 text-sm leading-tight font-bold whitespace-normal" disabled={!canOrder || busy} onClick={() => void submit()}>
+                <span>Agregar al pedido{total !== null && <> · <span className="whitespace-nowrap">{formatBs(total)}</span></>}</span>
+              </Button>
+            </div>
+          </div>
+    }>
+      <div className="mx-auto flex max-w-md flex-col pb-6">
+        <SheetDragZone className="flex items-center justify-between px-2">
           <button type="button" aria-label="Volver al menú" onClick={onClose}
-            className="flex size-11 items-center justify-center rounded-full bg-bg text-ink hover:bg-border">
-            <ArrowLeft aria-hidden="true" className="size-[18px]" />
+            className="group flex size-12 items-center justify-center rounded-full text-ink">
+            <span className="flex size-8 items-center justify-center rounded-full bg-bg group-hover:bg-border"><ArrowLeft aria-hidden="true" className="size-[18px]" /></span>
           </button>
           <span aria-hidden="true" className="h-1.5 w-10 rounded-full bg-border" />
           <button type="button" aria-label="Cerrar" onClick={onClose}
-            className="flex size-11 items-center justify-center rounded-full bg-bg text-ink hover:bg-border">
-            <X aria-hidden="true" className="size-[18px]" />
+            className="group flex size-12 items-center justify-center rounded-full text-ink">
+            <span className="flex size-8 items-center justify-center rounded-full bg-bg group-hover:bg-border"><X aria-hidden="true" className="size-[18px]" /></span>
           </button>
-        </div>
+        </SheetDragZone>
 
         {imageUrl && (
           <div className="px-4 pt-2">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={imageUrl} alt={dish.name} className="h-56 w-full rounded-2xl bg-bg object-cover" />
+            <img src={imageUrl} alt={dish.name} onLoad={markLoaded} onError={markLoaded}
+              className="h-56 w-full rounded-2xl bg-bg object-cover opacity-0 transition-opacity duration-200 motion-reduce:transition-none data-[loaded=true]:opacity-100" />
           </div>
         )}
 
         <div className="px-4 pt-4">
           <div className="flex items-baseline justify-between gap-2">
             <h2 className="text-2xl font-bold tracking-tight text-ink">{dish.name}</h2>
-            {shownPrice !== null && <span className="text-2xl font-bold whitespace-nowrap text-brand">{formatBs(shownPrice)}</span>}
+            {shownPrice !== null && <span className="text-xl font-bold tracking-tight whitespace-nowrap text-brand-strong">{formatBs(shownPrice)}</span>}
           </div>
           {dish.description && <p className="mt-1 text-sm leading-relaxed text-ink-muted">{dish.description}</p>}
           {own.size > 0 && (
@@ -328,24 +397,30 @@ export function Detail({ dish, sessionId, allergens, remaining, canOrder, imageU
           )}
         </div>
 
-        <div aria-hidden="true" className="my-4 h-2 w-full bg-bg" />
+        {/* D8: con una sola porción no se muestra el selector. */}
+        {portions.length > 1 && (
+          <>
+            <div aria-hidden="true" className="my-4 h-2 w-full bg-bg" />
 
-        <fieldset className="px-4">
-          <legend className={`flex w-full items-center justify-between gap-2 ${SECTION_TITLE}`}>
-            Tamaño de porción
-            <span className="rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-bold tracking-wide text-brand-strong">Obligatorio</span>
-          </legend>
-          <div className="mt-3.5 grid grid-cols-2 gap-2 rounded-xl bg-bg p-1">
-            {portions.map((p) => (
-              <label key={p.id}
-                className="flex min-h-14 cursor-pointer flex-col items-center justify-center rounded-lg px-3 py-3 text-center text-ink-muted has-checked:bg-brand-strong has-checked:text-surface has-focus-visible:ring-3 has-focus-visible:ring-ring/50">
-                <input type="radio" name="portion" value={p.id} checked={portionId === p.id} onChange={() => setPortionId(p.id)} className="sr-only" />
-                <span className="text-[15px] font-semibold">{p.name}</span>
-                <span className="mt-0.5 text-[11px] font-bold tracking-wide">{formatBs(p.price_cents)}</span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
+            <fieldset className="px-4">
+              <legend className={`flex w-full items-center justify-between gap-2 ${SECTION_TITLE}`}>
+                Tamaño de porción
+                <span className="rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-bold tracking-wide text-brand-strong">Obligatorio</span>
+              </legend>
+              <p className="text-[13px] text-ink-muted">Elige el tamaño que mejor se adapte a tu apetito</p>
+              <div className="mt-3.5 grid grid-cols-2 gap-2 rounded-xl bg-bg p-1">
+                {portions.map((p) => (
+                  <label key={p.id}
+                    className="flex min-h-14 cursor-pointer flex-col transition-colors duration-100 motion-reduce:transition-none items-center justify-center rounded-lg px-3 py-3 text-center text-ink-muted has-checked:bg-brand-strong has-checked:text-surface has-focus-visible:ring-3 has-focus-visible:ring-ring/50">
+                    <input type="radio" name="portion" value={p.id} checked={portionId === p.id} onChange={() => setPortionId(p.id)} className="sr-only" />
+                    <span className="text-[15px] font-semibold">{p.name}</span>
+                    <span className="mt-0.5 text-[11px] font-bold tracking-wide">{formatBs(p.price_cents)}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          </>
+        )}
 
         {dish.dish_ingredients.length > 0 && (
           <>
@@ -356,9 +431,9 @@ export function Detail({ dish, sessionId, allergens, remaining, canOrder, imageU
                 {dish.dish_ingredients.map((i) => {
                   const off = removed.includes(i.id);
                   return (
-                    <label key={i.id} className={`${chip} ${off ? "border-dashed border-ink-muted bg-bg text-ink-muted" : "border-border bg-surface text-ink"}`}>
+                    <label key={i.id} className={`${chip} ${off ? "border-dashed border-ink-muted bg-surface text-ink-muted" : "border-border bg-bg text-ink"}`}>
                       <input type="checkbox" aria-label={`Sin ${i.name}`} checked={off} onChange={() => toggle(removed, setRemoved, i.id)} className="sr-only" />
-                      {off ? <X aria-hidden="true" className="size-[18px] text-brand-strong" /> : <Check aria-hidden="true" className="size-[18px]" />}
+                      {off ? <X aria-hidden="true" className="size-[18px] text-brand-strong" /> : <Check aria-hidden="true" className="size-[18px] text-success" />}
                       <span className={off ? "line-through" : ""}>{i.name}</span>
                     </label>
                   );
@@ -376,6 +451,7 @@ export function Detail({ dish, sessionId, allergens, remaining, canOrder, imageU
                 Agregar extras
                 <span className="text-[11px] font-bold tracking-wide text-ink-muted">Opcional</span>
               </legend>
+              <p className="text-[13px] text-ink-muted">Acompaña tu plato con complementos</p>
               <div className="mt-3.5 flex flex-col gap-2.5">
                 {dish.dish_extras.map((e) => (
                   <label key={e.id} className="flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-xl bg-bg p-3.5 has-focus-visible:ring-3 has-focus-visible:ring-ring/50">
@@ -426,7 +502,7 @@ export function Detail({ dish, sessionId, allergens, remaining, canOrder, imageU
               <span aria-live="polite" className="text-[13px] font-normal text-ink-muted">{notes.length}/{MAX_TEXT}</span>
             </span>
             <textarea value={notes} onChange={(e) => setNotes(e.target.value)} aria-invalid={notes.length > MAX_TEXT}
-              className={textarea} rows={3} />
+              className={textarea} rows={3} placeholder="Ej.: sin picante, salsa aparte…" />
           </label>
           <p className="mt-1.5 flex items-center gap-1 text-[11px] font-bold tracking-wide text-ink-muted">
             <Info aria-hidden="true" className="size-3.5 shrink-0" />
@@ -439,25 +515,6 @@ export function Detail({ dish, sessionId, allergens, remaining, canOrder, imageU
           {!canOrder && <p role="status" className="font-semibold text-ink">{NOT_ORDERING_NOTICE}</p>}
         </div>
       </div>
-
-      <div className="fixed inset-x-0 bottom-0 border-t border-border bg-surface px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <div className="mx-auto flex max-w-md items-center gap-3">
-          <div className="flex shrink-0 items-center rounded-2xl bg-bg p-1">
-            <button type="button" aria-label="Menos" disabled={qty <= 1} onClick={() => setQty(qty - 1)}
-              className="flex size-11 items-center justify-center rounded-xl bg-surface text-ink disabled:opacity-40">
-              <Minus aria-hidden="true" className="size-5" />
-            </button>
-            <span aria-label="Cantidad" className="w-8 text-center text-lg font-bold text-ink">{qty}</span>
-            <button type="button" aria-label="Más" disabled={qty >= MAX_QTY} onClick={() => setQty(qty + 1)}
-              className="flex size-11 items-center justify-center rounded-xl bg-surface text-ink disabled:opacity-40">
-              <Plus aria-hidden="true" className="size-5" />
-            </button>
-          </div>
-          <Button className="h-13 min-w-0 flex-1 rounded-2xl px-3 text-sm font-bold" disabled={!canOrder || busy} onClick={() => void submit()}>
-            <span className="truncate">Agregar al pedido{total !== null ? ` · ${formatBs(total)}` : ""}</span>
-          </Button>
-        </div>
-      </div>
-    </div>
+    </Sheet>
   );
 }

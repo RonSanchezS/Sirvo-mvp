@@ -1,6 +1,6 @@
 "use client";
 
-import { Clock, LogOut } from "lucide-react";
+import { Clock, LogOut, User } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -14,7 +14,9 @@ const ROLE = { mesero: "Mesero", encargado: "Encargado", dueno: "Dueño" } as Re
 const FALLBACK = "Si no eliges a nadie, pasan al encargado en turno; si no hay, a un encargado o al dueño.";
 
 /** F5.2: cabecera "En turno" / "Comenzar turno" y cierre con traspaso de mesas (RN-02). */
-export function ShiftControl({ onShift, recipients, openTables }: { onShift: boolean; recipients: Recipient[]; openTables: number }) {
+export function ShiftControl({ name, onShift, recipients, openTables }: {
+  name: string; onShift: boolean; recipients: Recipient[]; openTables: number;
+}) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -32,9 +34,26 @@ export function ShiftControl({ onShift, recipients, openTables }: { onShift: boo
     router.refresh();
   }
 
+  const identity = (
+    <>
+      <span aria-hidden="true" className="relative flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-strong text-white">
+        <User className="size-5" />
+        <span className={`absolute -right-0.5 -bottom-0.5 size-3 rounded-full ring-2 ring-surface ${onShift ? "bg-success" : "bg-ink-muted"}`} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <h1 className="truncate text-[15px] leading-5 font-semibold text-ink"><span className="sr-only">Mesero: </span>{name}</h1>
+        <p role="status" className={`truncate text-[13px] leading-4 font-semibold ${onShift ? "text-success" : "text-ink-muted"}`}>
+          {onShift ? "En turno" : "Fuera de turno"}
+        </p>
+      </div>
+    </>
+  );
+
   if (!onShift) {
     return (
-      <div className="flex flex-col gap-2">
+      <>
+      {identity}
+      <div className="order-last mt-2 flex basis-full flex-col gap-2 sm:order-none sm:mt-0 sm:basis-auto">
         <button type="button" disabled={busy} onClick={() => void run("start_shift")}
           className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg bg-brand-strong px-5 text-base font-semibold text-white disabled:opacity-60">
           <Clock aria-hidden="true" className="size-5" />
@@ -42,17 +61,16 @@ export function ShiftControl({ onShift, recipients, openTables }: { onShift: boo
         </button>
         {error && <p role="alert" className="text-sm font-semibold text-brand-strong">{error}</p>}
       </div>
+      </>
     );
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-3">
-      <p role="status" className="inline-flex min-h-12 items-center gap-2 rounded-full border border-border bg-surface px-4 text-base font-semibold text-ink">
-        <span aria-hidden="true" className="size-2.5 rounded-full bg-[#2E7D32]" /> En turno
-      </p>
+    <>
+      {identity}
       <button type="button" onClick={() => { setError(null); setTo(""); setOpen(true); }}
-        className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-border bg-surface px-4 text-base font-semibold text-ink">
-        <LogOut aria-hidden="true" className="size-5 text-brand-strong" /> Cerrar turno
+        className="inline-flex min-h-12 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-[13px] font-semibold text-ink">
+        <LogOut aria-hidden="true" className="size-4 text-brand-strong" /> Cerrar turno
       </button>
 
       <Dialog open={open} onOpenChange={setOpen}>
@@ -86,6 +104,6 @@ export function ShiftControl({ onShift, recipients, openTables }: { onShift: boo
           </div>
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   );
 }

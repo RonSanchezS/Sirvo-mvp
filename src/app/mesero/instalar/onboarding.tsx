@@ -50,7 +50,7 @@ export function Onboarding() {
       <Step n={1} title="Instala la app">
         {state.standalone ? (
           <p className="flex items-center gap-2 text-base font-semibold text-ink">
-            <CheckCircle2 aria-hidden="true" className="size-5 text-[#2E7D32]" /> App instalada
+            <CheckCircle2 aria-hidden="true" className="size-5 text-success" /> App instalada
           </p>
         ) : state.ios ? (
           <ol className="flex list-decimal flex-col gap-2 pl-5 text-base text-ink">

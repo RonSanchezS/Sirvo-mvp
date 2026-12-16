@@ -1,8 +1,12 @@
 "use client";
 
-import { Ban, Banknote, CircleCheck, Clock, Minus, Plus, Trash2, UtensilsCrossed } from "lucide-react";
+import { Ban, Banknote, CircleCheck, Clock, Minus, Plus, Trash2, Utensils } from "lucide-react";
+import { AnimatePresence } from "motion/react";
+import * as m from "motion/react-m";
 import { useEffect, useState } from "react";
 
+import { Pop } from "@/components/motion/pop";
+import { Screen } from "@/components/motion/screen";
 import { Button } from "@/components/ui/button";
 import {
   type CartItem, cartTotalCents, clearOrderKey, formatCountdown, getOrderKey, isExpired, msUntilExpiry, type RefreshResult,
@@ -10,15 +14,21 @@ import {
 } from "@/lib/cart";
 import { getErrorMessage } from "@/lib/errors";
 import { formatBs } from "@/lib/money";
+import { CONFIRM, FADE, LIST_ITEM, SPRING } from "@/lib/motion";
 import { callRpc } from "@/lib/rpc";
 
 import { CARD, ScreenHeader } from "./ui";
 
 const RETRY_MSG = "No pudimos enviar el pedido. Toca Reintentar.";
 
+export type CartLine = CartItem & {
+  removed_ingredient_ids: string[]; extra_ids: string[]; notes: string | null; allergens: string[]; allergy_note: string | null;
+};
+
 /** Carrito del comensal: cantidades, quitar, total congelado y aviso de vencimiento (RN-03, CA-03). */
-export function Cart({ items, sessionId, tableNumber, names, onChange, onClose }: {
-  items: CartItem[]; sessionId: string; tableNumber: number; names: Map<string, string>; onChange: () => Promise<void> | void; onClose: () => void;
+export function Cart({ items, sessionId, tableNumber, names, detail, imageUrl, onChange, onClose }: {
+  items: CartLine[]; sessionId: string; tableNumber: number; names: Map<string, string>;
+  detail: (item: CartLine) => string; imageUrl: (dishId: string) => string | null; onChange: () => Promise<void> | void; onClose: () => void;
 }) {
   const [now, setNow] = useState(() => Date.now());
   const [soldOut, setSoldOut] = useState<Set<string>>(new Set());
@@ -73,12 +83,22 @@ export function Cart({ items, sessionId, tableNumber, names, onChange, onClose }
 
   // Stitch "Revisar Pedido – Mesa 5" con F0.2: un solo total, sin propina ni tarjeta.
   return (
-    <div role="dialog" aria-modal="true" aria-label="Carrito" className="fixed inset-0 z-20 overflow-y-auto bg-bg">
+    <Screen label="Carrito" footer={
+      <div className="border-t border-border bg-surface px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <div className="mx-auto max-w-md">
+          <Button className="h-[52px] w-full gap-2 rounded-xl text-lg font-semibold"
+            disabled={busy || !items.length || expired || items.some((i) => soldOut.has(i.id))} onClick={() => void submit()}>
+            <Utensils aria-hidden="true" className="size-[22px]" />
+            {error === RETRY_MSG ? "Reintentar" : "Enviar pedido"}
+          </Button>
+        </div>
+      </div>
+    }>
       <ScreenHeader title="Tu pedido" tableNumber={tableNumber} onBack={onClose} />
-      <div className="mx-auto flex max-w-md flex-col gap-3 px-4 pt-4 pb-32">
-        <div className="flex items-center justify-between gap-2">
+      <div className="mx-auto flex max-w-md flex-col gap-3 px-4 pt-2 pb-6">
+        <div className="-mb-1 flex items-center justify-between gap-2">
           <button type="button" onClick={onClose}
-            className="-ml-1 inline-flex min-h-11 items-center gap-1 px-1 text-[13px] font-semibold text-brand-strong">
+            className="-ml-1 inline-flex min-h-12 items-center gap-1 px-1 text-[13px] font-semibold text-brand-strong">
             <Plus aria-hidden="true" className="size-[18px]" />Agregar más
           </button>
           {!expired && left !== null && (
@@ -89,9 +109,11 @@ export function Cart({ items, sessionId, tableNumber, names, onChange, onClose }
         </div>
 
         {sent && (
-          <p role="status" className={`${CARD} flex items-center gap-2 p-4 text-lg font-semibold text-ink`}>
-            <CircleCheck aria-hidden="true" className="size-6 shrink-0 text-brand-strong" />{sent}
-          </p>
+          <m.p role="status" variants={CONFIRM} initial="initial" animate="animate" className={`${CARD} flex items-center gap-2 p-4 text-lg font-semibold text-ink`}>
+            <m.span className="inline-flex" initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ ...SPRING.pop, delay: 0.12 }}>
+              <CircleCheck aria-hidden="true" className="size-6 shrink-0 text-success" />
+            </m.span>{sent}
+          </m.p>
         )}
         {!items.length && !sent && <p className="py-8 text-center text-ink-muted">Tu carrito está vacío.</p>}
         {expired && (
@@ -106,13 +128,26 @@ export function Cart({ items, sessionId, tableNumber, names, onChange, onClose }
         )}
 
         <ul className="flex flex-col gap-2">
+          <AnimatePresence initial={false}>
           {items.map((i) => {
             const out = soldOut.has(i.id);
             const locked = busy || out || isExpired(i, now);
             const name = names.get(i.dish_id) ?? "Plato";
+            const text = detail(i);
+            const src = imageUrl(i.dish_id);
             return (
-              <li key={i.id} data-testid={`carrito-${names.get(i.dish_id) ?? i.dish_id}`} className={`${CARD} flex flex-col gap-2 p-4`}>
-                <p className="text-lg font-semibold text-ink">{name}</p>
+              <m.li key={i.id} layout="position" variants={LIST_ITEM} initial="initial" animate="animate" exit="exit"
+                transition={{ layout: SPRING.layout }} data-testid={`carrito-${names.get(i.dish_id) ?? i.dish_id}`} className={`${CARD} flex flex-col gap-2 p-4`}>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-lg leading-6 font-semibold text-ink">{name}</p>
+                    {text && <p className="mt-0.5 text-[13px] leading-snug break-words text-ink-muted">{text}</p>}
+                  </div>
+                  {src && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={src} alt="" loading="lazy" className="size-16 shrink-0 rounded-lg bg-bg object-cover" />
+                  )}
+                </div>
                 {out && (
                   <p className="inline-flex items-center gap-1 text-sm font-semibold text-brand-strong">
                     <Ban aria-hidden="true" className="size-4" />Agotado: quítalo para continuar.
@@ -125,7 +160,7 @@ export function Cart({ items, sessionId, tableNumber, names, onChange, onClose }
                       className="flex size-11 items-center justify-center rounded-md bg-surface text-ink disabled:opacity-40">
                       <Minus aria-hidden="true" className="size-[18px]" />
                     </button>
-                    <span aria-label="Cantidad" className="px-2 text-[13px] font-semibold text-ink">{i.qty}</span>
+                    <span aria-label="Cantidad" className="px-2 text-[13px] font-semibold text-ink"><Pop value={i.qty}>{i.qty}</Pop></span>
                     <button type="button" aria-label="Más" disabled={locked || i.qty >= 20}
                       onClick={() => void run("update_cart_item", { p_item: i.id, p_qty: i.qty + 1 })}
                       className="flex size-11 items-center justify-center rounded-md bg-surface text-ink disabled:opacity-40">
@@ -133,42 +168,36 @@ export function Cart({ items, sessionId, tableNumber, names, onChange, onClose }
                     </button>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="text-lg font-bold tracking-tight text-ink">{formatBs(i.unit_price_cents * i.qty)}</span>
+                    <Pop value={i.unit_price_cents * i.qty} className="text-lg font-bold tracking-tight text-ink">{formatBs(i.unit_price_cents * i.qty)}</Pop>
                     <button type="button" aria-label={`Quitar ${name}`} disabled={busy}
                       onClick={() => void run("remove_cart_item", { p_item: i.id })}
-                      className="flex size-11 items-center justify-center rounded-full text-ink-muted hover:bg-bg hover:text-brand-strong disabled:opacity-40">
+                      className="-mr-3 flex size-12 items-center justify-center rounded-full text-ink-muted hover:bg-bg hover:text-brand-strong disabled:opacity-40">
                       <Trash2 aria-hidden="true" className="size-5" />
                     </button>
                   </div>
                 </div>
-              </li>
+              </m.li>
             );
           })}
+          </AnimatePresence>
         </ul>
 
         {error && <p role="alert" className="font-semibold text-brand-strong">{error}</p>}
 
-        {items.length > 0 && (
-          <div className={`${CARD} flex items-baseline justify-between p-4`}>
-            <span className="text-lg font-semibold text-ink">Total</span>
-            <span className="text-2xl font-bold tracking-tight text-brand">{formatBs(cartTotalCents(items, soldOut))}</span>
-          </div>
-        )}
+        <AnimatePresence initial={false}>
+          {items.length > 0 && (
+            <m.div key="total" layout="position" variants={FADE} initial="initial" animate="animate" exit="exit"
+              transition={{ layout: SPRING.layout }} className={`${CARD} flex items-baseline justify-between p-4`}>
+              <span className="text-lg font-semibold text-ink">Total</span>
+              <Pop value={cartTotalCents(items, soldOut)} className="text-2xl font-bold tracking-tight text-brand">{formatBs(cartTotalCents(items, soldOut))}</Pop>
+            </m.div>
+          )}
+        </AnimatePresence>
 
-        <p className="flex items-center gap-2 rounded-card bg-surface p-4 text-[13px] text-ink-muted">
+        <m.p layout="position" transition={{ layout: SPRING.layout }} className="flex items-center gap-2 rounded-card bg-border/50 p-4 text-[13px] text-ink-muted">
           <Banknote aria-hidden="true" className="size-5 shrink-0" />Pagas al final, en efectivo o con QR.
-        </p>
+        </m.p>
       </div>
-
-      <div className="fixed inset-x-0 bottom-0 border-t border-border bg-surface px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <div className="mx-auto max-w-md">
-          <Button className="h-[52px] w-full gap-2 rounded-xl text-lg font-semibold"
-            disabled={busy || !items.length || expired || items.some((i) => soldOut.has(i.id))} onClick={() => void submit()}>
-            <UtensilsCrossed aria-hidden="true" className="size-[22px]" />
-            {error === RETRY_MSG ? "Reintentar" : "Enviar pedido"}
-          </Button>
-        </div>
-      </div>
-    </div>
+    </Screen>
   );
 }
