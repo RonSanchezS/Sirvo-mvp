@@ -5,6 +5,8 @@ import { requireRoles } from "@/lib/auth/staff";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
+import { AdminShell } from "../shell";
+import { card, cardBar, columns, kicker } from "../styles";
 import { CreateStaffForm, StaffRow } from "./form";
 
 async function Staff() {
@@ -17,9 +19,14 @@ async function Staff() {
     .select("id, name, phone, active, locked, login_kind, staff_roles(role)")
     .eq("local_id", local.id).order("created_at");
   const isOwner = roles.includes("dueno");
-  return <>
-    <CreateStaffForm isOwner={isOwner} />
-    <ul className="mt-8 grid gap-3">
+  return <div className={columns}>
+    <section className={`${card} p-4`}>
+      <h2 className="text-lg font-semibold text-ink">Agregar personal</h2>
+      <CreateStaffForm isOwner={isOwner} />
+    </section>
+    <section className={`${card} min-w-0 overflow-hidden`}>
+    <div className={cardBar}><h2 className="text-lg font-semibold text-ink">Equipo</h2><span className={kicker}>{(staff ?? []).length} {staff?.length === 1 ? "persona" : "personas"}</span></div>
+    <ul>
       {(staff ?? []).map((s) => {
         const r = s.staff_roles.map((x: { role: string }) => x.role);
         // Espejo de la regla de la base: el dueño no se gestiona; el encargado solo lo gestiona el dueño.
@@ -27,12 +34,12 @@ async function Staff() {
         return <StaffRow key={s.id} s={{ id: s.id, name: s.name, phone: s.phone, active: s.active, locked: s.locked, roles: r }} manageable={manageable} />;
       })}
     </ul>
-  </>;
+    </section>
+  </div>;
 }
 
 export default function StaffPage() {
-  return <main className="mx-auto w-full max-w-lg p-6">
-    <h1 className="text-2xl font-semibold text-ink">Personal</h1>
+  return <AdminShell active="/admin/personal" title="Personal" description="Crea cuentas para tu equipo y administra su acceso.">
     <Suspense><Staff /></Suspense>
-  </main>;
+  </AdminShell>;
 }

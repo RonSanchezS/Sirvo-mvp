@@ -1,31 +1,38 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
+import { AuthPage, authButton, authField } from "../auth-card";
+import { label } from "../styles";
 import { type LoginState, loginOwner } from "./actions";
 
 export default function AdminIngresarPage() {
   const [state, action, pending] = useActionState<LoginState, FormData>(loginOwner, { error: null });
 
   return (
-    <main className="mx-auto w-full max-w-sm p-6">
-      <h1 className="text-2xl font-semibold text-ink">Ingresar a Sirvo</h1>
-      <form action={action} className="mt-6 grid gap-4">
-        <div className="grid gap-2">
-          <Label htmlFor="email">Correo</Label>
-          <Input id="email" name="email" type="email" required autoComplete="email" className="min-h-12" />
+    <AuthPage title="Ingresar a Sirvo" description="Acceso para el dueño del local">
+      <form action={action} className="mt-8 flex flex-1 flex-col">
+        <div className="grid gap-5 rounded-2xl border border-border bg-surface p-5">
+          <div className="grid gap-2">
+            <Label htmlFor="email" className={label}>Correo</Label>
+            <Input id="email" name="email" type="email" required autoComplete="email" className={authField} />
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor="password" className={label}>Contraseña</Label>
+            <Input id="password" name="password" type="password" required autoComplete="current-password" className={authField} />
+          </div>
+          {state.error && <p role="alert" className="text-sm font-semibold text-brand-strong">{state.error}</p>}
         </div>
-        <div className="grid gap-2">
-          <Label htmlFor="password">Contraseña</Label>
-          <Input id="password" name="password" type="password" required autoComplete="current-password" className="min-h-12" />
+        <div className="mt-auto flex flex-col gap-3.5 pt-8">
+          <Button type="submit" disabled={pending} className={authButton}>Ingresar</Button>
+          <Link href="/ingresar" className="flex min-h-12 items-center justify-center text-[13px] font-semibold text-brand-strong underline underline-offset-4">Soy del personal</Link>
         </div>
-        {state.error && <p role="alert" className="text-sm text-brand-strong">{state.error}</p>}
-        <Button type="submit" disabled={pending} className="min-h-12">Ingresar</Button>
       </form>
-    </main>
+    </AuthPage>
   );
 }

@@ -1,3 +1,4 @@
+import { ChevronDown, Nfc, Printer } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
@@ -6,6 +7,8 @@ import { requireRoles } from "@/lib/auth/staff";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { tableUrl } from "@/lib/tables";
 
+import { AdminShell } from "../shell";
+import { btn, card, cardBar, columns, summaryRow } from "../styles";
 import { BulkForm, TableRow, ZoneForm, ZoneRow } from "./form";
 
 async function Mesas() {
@@ -20,38 +23,49 @@ async function Mesas() {
     client.from("zones").select("id, name").eq("local_id", local.id).order("name"),
     client.from("tables").select("id, number, zone_id, active, nfc_token").eq("local_id", local.id).order("number"),
   ]);
-  return <>
-    <h2 className="mt-6 text-lg font-medium">Zonas</h2>
-    <ZoneForm />
-    <ul className="mt-4 grid gap-3">{(zones ?? []).map((z) => <ZoneRow key={z.id} zone={z} />)}</ul>
-
-    <h2 className="mt-8 text-lg font-medium">Crear mesas por rango</h2>
-    <BulkForm zones={zones ?? []} />
-
-    <div className="mt-8 flex items-center justify-between">
-      <h2 className="text-lg font-medium">Mesas</h2>
-      {(tables ?? []).length > 0 && <Link href="/admin/mesas/imprimir" target="_blank" className="text-sm underline">Imprimir todos los QR</Link>}
+  return <div className={columns}>
+    <div className="grid gap-6">
+      <section className={`${card} p-4`}>
+        <h2 className="text-lg font-semibold text-ink">Zonas</h2>
+        <ZoneForm />
+        <ul className="mt-3 grid gap-1">{(zones ?? []).map((z) => <ZoneRow key={z.id} zone={z} />)}</ul>
+      </section>
+      <section className={`${card} p-4`}>
+        <h2 className="text-lg font-semibold text-ink">Crear mesas por rango</h2>
+        <BulkForm zones={zones ?? []} />
+      </section>
     </div>
-    <details className="mt-2 text-sm">
-      <summary className="cursor-pointer">Cómo grabar la etiqueta NFC</summary>
-      <ol className="mt-2 list-decimal pl-5">
-        <li>Pulsa «Copiar URL NFC» en la mesa.</li>
-        <li>En una app de grabación NFC (por ejemplo NFC Tools), elige escribir un registro de tipo URL y pega la dirección.</li>
-        <li>Acerca la etiqueta al celular hasta que confirme la grabación.</li>
-        <li>Acércala de nuevo para comprobar que abre la mesa correcta y pégala en ella.</li>
-      </ol>
-      <p className="mt-2">Si rotas el NFC, vuelve a grabar la etiqueta: la anterior deja de servir.</p>
-    </details>
-    <ul className="mt-4 grid gap-3">
-      {(tables ?? []).map((t) => <TableRow key={t.id} zones={zones ?? []}
-        t={{ id: t.id, number: t.number, zoneId: t.zone_id, active: t.active, nfcUrl: tableUrl(base, t.nfc_token) }} />)}
-    </ul>
-  </>;
+
+    <section className={`${card} min-w-0 overflow-hidden`}>
+      <div className={cardBar}>
+        <h2 className="text-lg font-semibold text-ink">Mesas</h2>
+        {(tables ?? []).length > 0 && <Link href="/admin/mesas/imprimir" target="_blank" className={`${btn} inline-flex items-center gap-2 border border-border bg-surface text-ink hover:bg-bg`}>
+          <Printer aria-hidden className="size-4" />Imprimir todos los QR</Link>}
+      </div>
+      <details className="group border-b border-border text-sm text-ink">
+        <summary className={`${summaryRow} min-h-12 px-4 text-[13px] font-semibold text-ink-muted hover:bg-bg`}>
+          <Nfc aria-hidden className="size-4" /><span className="flex-1">Cómo grabar la etiqueta NFC</span>
+          <ChevronDown aria-hidden className="size-5 transition-transform group-open:rotate-180" />
+        </summary>
+        <ol className="list-decimal pr-4 pl-9">
+          <li>Pulsa «Copiar URL NFC» en la mesa.</li>
+          <li>En una app de grabación NFC (por ejemplo NFC Tools), elige escribir un registro de tipo URL y pega la dirección.</li>
+          <li>Acerca la etiqueta al celular hasta que confirme la grabación.</li>
+          <li>Acércala de nuevo para comprobar que abre la mesa correcta y pégala en ella.</li>
+        </ol>
+        <p className="mt-2 px-4 pb-4">Si rotas el NFC, vuelve a grabar la etiqueta: la anterior deja de servir.</p>
+      </details>
+      {!tables?.length && <p className="p-4 text-sm text-ink-muted">Aún no hay mesas.</p>}
+      <ul>
+        {(tables ?? []).map((t) => <TableRow key={t.id} zones={zones ?? []}
+          t={{ id: t.id, number: t.number, zoneId: t.zone_id, active: t.active, nfcUrl: tableUrl(base, t.nfc_token) }} />)}
+      </ul>
+    </section>
+  </div>;
 }
 
 export default function MesasPage() {
-  return <main className="mx-auto w-full max-w-lg p-6">
-    <h1 className="text-2xl font-semibold text-ink">Mesas y zonas</h1>
+  return <AdminShell active="/admin/mesas" title="Mesas y zonas" description="Crea tus mesas, ordénalas por zona e imprime sus códigos QR.">
     <Suspense><Mesas /></Suspense>
-  </main>;
+  </AdminShell>;
 }

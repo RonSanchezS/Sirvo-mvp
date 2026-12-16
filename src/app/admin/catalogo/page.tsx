@@ -1,5 +1,5 @@
-import { ChevronDown, ImageIcon, Plus } from "lucide-react";
-import { Suspense, type ReactNode } from "react";
+import { Ban, ChevronDown, CircleCheck, EyeOff, ImageIcon, Pencil, Plus } from "lucide-react";
+import { Fragment, Suspense, type ReactNode } from "react";
 import { connection } from "next/server";
 
 import { MAX_PORTIONS, availabilityLabel } from "@/lib/catalog";
@@ -8,14 +8,10 @@ import { formatBs } from "@/lib/money";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 import { AdminShell } from "../shell";
+import { card, columns, file, inp, kicker, pill, pillOn, pillWarn, summaryRow } from "../styles";
+import { DishList } from "./dish-list";
 import { CatalogForm } from "./form";
 
-const inp = "min-h-12 rounded-xl border border-border bg-surface px-3 text-sm text-ink placeholder:text-ink-muted/70";
-const file = "w-full min-w-0 text-sm text-ink-muted file:mr-3 file:min-h-11 file:rounded-xl file:border file:border-border file:bg-bg file:px-3 file:text-[13px] file:font-semibold file:text-ink";
-const card = "rounded-xl border border-border bg-surface";
-const kicker = "text-[11px] font-bold tracking-wider text-ink-muted uppercase";
-const pill = "inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold";
-const summaryRow = "flex cursor-pointer list-none items-center gap-3 [&::-webkit-details-marker]:hidden";
 const money = (cents: number | string) => formatBs(Number(cents));
 const bs = (cents: number | string) => (Number(cents) / 100).toFixed(2).replace(".", ",");
 
@@ -28,6 +24,9 @@ type Dish = {
   dish_ingredients: { id: string; name: string }[];
   dish_allergens: { allergen_code: string }[];
 };
+
+/** Columnas de la fila y de su cabecera (Stitch: Plato, Precio, Agotado, Acciones). */
+const dishCells = "grid min-w-0 flex-1 gap-1.5 @xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_7rem] @xl:items-center @xl:gap-4";
 
 /** Rótulo visible sobre un campo; el nombre accesible sigue siendo el aria-label del campo. */
 function Field({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
@@ -49,25 +48,32 @@ function SubTitle({ children }: { children: ReactNode }) {
   return <h4 className={`mt-5 ${kicker}`}>{children}</h4>;
 }
 
-function DishRow({ d, cats, allergens, imageUrl }: {
-  d: Dish; cats: Cat[]; allergens: { code: string; name: string }[]; imageUrl: string | null;
+function DishRow({ d, category, cats, allergens, imageUrl }: {
+  d: Dish; category: string; cats: Cat[]; allergens: { code: string; name: string }[]; imageUrl: string | null;
 }) {
   const portions = [...d.dish_portions].sort((a, b) => a.position - b.position);
   const has = new Set(d.dish_allergens.map((a) => a.allergen_code));
-  return <li className="border-t border-border first:border-t-0" data-testid={`plato-${d.name}`}>
-    <details className="group">
+  const Status = d.available ? CircleCheck : Ban;
+  return <details className="group">
       <summary className={`${summaryRow} px-4 py-3 hover:bg-bg`}>
         {imageUrl
           // eslint-disable-next-line @next/next/no-img-element
-          ? <img src={imageUrl} alt="" className="size-12 shrink-0 rounded-xl object-cover" />
-          : <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-bg text-ink-muted"><ImageIcon aria-hidden className="size-5" /></span>}
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[15px] font-semibold text-ink">{d.name}</span>
-          <span className="block text-[13px] text-ink-muted">{portions.map((p) => `${p.name} ${money(p.price_cents)}`).join(" / ")}</span>
+          ? <img src={imageUrl} alt="" className="size-12 shrink-0 rounded-lg object-cover" />
+          : <span className="flex size-12 shrink-0 items-center justify-center rounded-lg bg-bg text-ink-muted"><ImageIcon aria-hidden className="size-5" /></span>}
+        <span className={dishCells}>
+          <span className="min-w-0">
+            <span className="block text-[15px] font-semibold text-ink @xl:truncate">{d.name}</span>
+            <span className={`${pill} mt-1 bg-bg text-ink-muted`}>{category}</span>
+          </span>
+          <span className="text-[13px] font-bold text-ink @xl:text-sm">{portions.map((p, i) => <Fragment key={p.id}>{i > 0 && " "}<span className="whitespace-nowrap">{p.name} {money(p.price_cents)}{i < portions.length - 1 && " /"}</span></Fragment>)}</span>
+          <span className="flex flex-wrap gap-1">
+            <span className={d.available ? pillOn : pillWarn}><Status aria-hidden className="size-3.5" />{availabilityLabel(d.available)}</span>
+            {!d.active && <span className={`${pill} border border-border text-ink-muted`}><EyeOff aria-hidden className="size-3.5" />Oculto</span>}
+          </span>
         </span>
-        {!d.active && <span className={`${pill} border border-border text-ink-muted`}>Oculto</span>}
-        <span className={`${pill} ${d.available ? "border border-border text-ink" : "bg-brand/10 text-brand-strong"}`}>{availabilityLabel(d.available)}</span>
-        <ChevronDown aria-hidden className="size-5 shrink-0 text-ink-muted transition-transform group-open:rotate-180" />
+        <span aria-hidden className="flex shrink-0 justify-end text-ink-muted @xl:w-12">
+          <Pencil className="size-5 group-open:hidden" /><ChevronDown className="hidden size-5 rotate-180 group-open:block" />
+        </span>
       </summary>
 
       <div className="border-t border-border bg-bg/50 px-4 pb-5">
@@ -83,7 +89,7 @@ function DishRow({ d, cats, allergens, imageUrl }: {
           </div>
           <div className="flex items-center gap-3 sm:col-span-2">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            {imageUrl && <img src={imageUrl} alt={`Foto de ${d.name}`} className="size-16 rounded-xl object-cover" />}
+            {imageUrl && <img src={imageUrl} alt={`Foto de ${d.name}`} className="size-16 rounded-lg object-cover" />}
             <input type="file" name="image" accept="image/png,image/jpeg,image/webp" aria-label={`Imagen de ${d.name}`} className={file} />
           </div>
         </CatalogForm>
@@ -114,7 +120,7 @@ function DishRow({ d, cats, allergens, imageUrl }: {
 
         <SubTitle>Ingredientes que se pueden quitar</SubTitle>
         <ul className="mt-2 flex flex-wrap gap-2">
-          {d.dish_ingredients.map((i) => <li key={i.id} className="flex items-center gap-1 rounded-full border border-border bg-surface pl-3 text-sm text-ink">{i.name}
+          {d.dish_ingredients.map((i) => <li key={i.id} className="flex items-center gap-2 rounded-lg border border-border bg-surface pl-3 text-sm text-ink">{i.name}
             <CatalogForm intent="ingredient_delete" id={i.id} submit="Quitar de la lista" className="flex" /></li>)}
         </ul>
         <CatalogForm intent="ingredient_add" id={d.id} submit="Agregar ingrediente">
@@ -128,8 +134,7 @@ function DishRow({ d, cats, allergens, imageUrl }: {
           </div>
         </CatalogForm>
       </div>
-    </details>
-  </li>;
+    </details>;
 }
 
 async function Catalogo() {
@@ -153,26 +158,23 @@ async function Catalogo() {
   return <>
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div>
-        <p className="text-[13px] text-ink-muted">{all.length} {all.length === 1 ? "plato" : "platos"} en {categories.length} {categories.length === 1 ? "categoría" : "categorías"}</p>
+        <p className="text-[11px] font-bold tracking-wide text-ink-muted">{all.length} {all.length === 1 ? "plato" : "platos"} en {categories.length} {categories.length === 1 ? "categoría" : "categorías"}</p>
         <h1 className="mt-1 text-2xl font-bold tracking-tight text-ink">Menú y Catálogo</h1>
         <p className="mt-1 text-sm text-ink-muted">Administra categorías, platos, precios y opciones.</p>
       </div>
-      {categories.length > 0 && <a href="#nuevo-plato" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand-strong px-4 text-[13px] font-semibold text-surface hover:bg-brand-strong/90">
+      {categories.length > 0 && <a href="#nuevo-plato" className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-brand-strong px-4 text-[13px] font-semibold text-surface hover:bg-brand-strong/90">
         <Plus aria-hidden className="size-4" />Nuevo plato</a>}
     </div>
 
-    <div className="mt-6 grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
-      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
+    <div className={columns}>
+      <div className="min-w-0">
         <section className={`${card} p-4`}>
           <h2 className="text-lg font-semibold text-ink">Categorías</h2>
-          <CatalogForm intent="cat_create" submit="Crear categoría" className="mt-3 flex gap-2">
-            <input name="name" required maxLength={80} aria-label="Nueva categoría" placeholder="Nueva categoría" className={`${inp} min-w-0 flex-1`} />
-          </CatalogForm>
           <ul className="mt-3 grid gap-1">
             {categories.map((c) => <li key={c.id} data-testid={`categoria-${c.name}`}>
-              <details className="group rounded-xl open:bg-bg">
-                <summary className={`${summaryRow} min-h-11 rounded-xl px-3 hover:bg-bg`}>
-                  <span className="flex-1 text-sm font-semibold text-ink">{c.name}</span>
+              <details className="group rounded-lg open:bg-bg">
+                <summary className={`${summaryRow} min-h-12 rounded-lg px-3 hover:bg-bg`}>
+                  <span className="min-w-0 flex-1 text-[13px] font-semibold break-words text-ink">{c.name}</span>
                   {!c.active && <span className={`${pill} border border-border text-ink-muted`}>Oculta</span>}
                   <span className={`${pill} bg-bg text-ink-muted group-open:bg-surface`}>{all.filter((d) => d.category_id === c.id).length}</span>
                   <ChevronDown aria-hidden className="size-4 text-ink-muted transition-transform group-open:rotate-180" />
@@ -188,9 +190,20 @@ async function Catalogo() {
               </details>
             </li>)}
           </ul>
+          <CatalogForm intent="cat_create" submit="Crear categoría" className="mt-3 grid gap-2 border-t border-border pt-4">
+            <input name="name" required maxLength={80} aria-label="Nueva categoría" placeholder="Nueva categoría" className={inp} />
+          </CatalogForm>
         </section>
+      </div>
 
-        <section id="nuevo-plato" className={`${card} scroll-mt-6 p-4`}>
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
+        {all.length === 0 ? <p className={`${card} p-4 text-sm text-ink-muted`}>Aún no hay platos.</p> :
+          <DishList cells={dishCells} items={categories.flatMap((c) => all.filter((d) => d.category_id === c.id).map((d) => ({
+            id: d.id, name: d.name, available: d.available,
+            row: <DishRow d={d} category={c.name} cats={categories} allergens={allergens ?? []} imageUrl={imageUrl(d.image_path)} />,
+          })))} />}
+
+        <section id="nuevo-plato" className={`${card} scroll-mt-6 lg:scroll-mt-22 p-4`}>
           <h2 className="text-lg font-semibold text-ink">Nuevo plato</h2>
           {categories.length === 0 ? <p className="mt-2 text-sm text-ink-muted">Crea primero una categoría.</p> :
             <CatalogForm intent="dish_create" submit="Crear plato" primary className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-3">
@@ -207,29 +220,12 @@ async function Catalogo() {
             </CatalogForm>}
         </section>
       </div>
-
-      <section className={`${card} min-w-0 overflow-hidden`}>
-        <div className="flex items-center justify-between border-b border-border bg-bg px-4 py-3">
-          <h2 className="text-lg font-semibold text-ink">Platos</h2>
-          <span className={kicker}>Toca un plato para editarlo</span>
-        </div>
-        {all.length === 0 && <p className="p-4 text-sm text-ink-muted">Aún no hay platos.</p>}
-        {categories.map((c) => {
-          const list = all.filter((d) => d.category_id === c.id);
-          return list.length === 0 ? null : <div key={c.id}>
-            <h3 className={`border-b border-border bg-bg/60 px-4 py-2 ${kicker}`}>{c.name}</h3>
-            <ul>{list.map((d) => <DishRow key={d.id} d={d} cats={categories} allergens={allergens ?? []} imageUrl={imageUrl(d.image_path)} />)}</ul>
-          </div>;
-        })}
-      </section>
     </div>
   </>;
 }
 
 export default function CatalogoPage() {
   return <AdminShell active="/admin/catalogo">
-    <div className="mx-auto max-w-6xl">
-      <Suspense><Catalogo /></Suspense>
-    </div>
+    <Suspense><Catalogo /></Suspense>
   </AdminShell>;
 }

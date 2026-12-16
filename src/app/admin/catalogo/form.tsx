@@ -19,7 +19,7 @@ export function CatalogForm({ intent, id, submit, confirmText, className, primar
     {id && <input type="hidden" name="id" value={id} />}
     {children}
     <Button type="submit" variant={primary ? "default" : "outline"} disabled={pending}
-      className={`min-h-12 rounded-xl px-4 text-[13px] font-semibold ${confirmText ? "text-brand-strong" : ""}`}>{submit}</Button>
+      className={`min-h-12 rounded-lg px-4 text-[13px] font-semibold ${confirmText ? "text-brand-strong" : ""}`}>{submit}</Button>
     {s.error && <p role="alert" className="basis-full text-sm text-brand-strong">{s.error}</p>}
     {s.done && <p role="status" className="basis-full text-sm text-ink-muted">{s.done}</p>}
   </form>;
