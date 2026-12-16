@@ -70,7 +70,7 @@ test("el comensal abre y cierra sus pantallas con el foco correcto", async ({ pa
   // Pedido de la mesa y, encima, Tu cuenta
   const statusButton = page.getByRole("button", { name: "Pedido de la mesa" });
   await statusButton.click();
-  const status = page.getByRole("dialog", { name: "Pedido de la mesa" });
+  const status = page.getByRole("dialog", { name: "Estado del pedido" });
   await expect(status).toBeFocused();
   const ask = status.getByRole("button", { name: "Pedir la cuenta" });
   await ask.click();
