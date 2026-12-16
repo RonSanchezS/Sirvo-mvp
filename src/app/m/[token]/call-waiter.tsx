@@ -11,7 +11,7 @@ import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
 import { cn } from "cn";
 
 /** "Llamar al mesero" (F3.6): el RPC es idempotente; el estado abierto se lee al cargar para sobrevivir a un refresh. */
-export function CallWaiter({ sessionId, className }: { sessionId: string; className?: string }) {
+export function CallWaiter({ sessionId, className, short }: { sessionId: string; className?: string; /** Encabezado del menú (Stitch): se lee solo "Mesero". */ short?: boolean }) {
   const [called, setCalled] = useState(false);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -49,14 +49,14 @@ export function CallWaiter({ sessionId, className }: { sessionId: string; classN
   return (
     <>
       <button
-        type="button" disabled={!ready || busy || called} onClick={() => void call()}
-        className={cn("inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 text-[13px] font-semibold disabled:cursor-not-allowed", className)}
+        type="button" aria-label={callButtonLabel(called)} disabled={!ready || busy || called} onClick={() => void call()}
+        className={cn("inline-flex min-h-12 shrink-0 items-center justify-center gap-1.5 text-[13px] font-semibold disabled:cursor-not-allowed", className)}
       >
         <m.span key={rings} className="inline-flex" initial={false} animate={rings ? { rotate: [0, -15, 12, -8, 0] } : undefined}
           transition={{ duration: 0.5, ease: EASE.standard }}>
           <Icon aria-hidden="true" className="size-[18px]" />
         </m.span>
-        {callButtonLabel(called)}
+        {short && !called ? "Mesero" : callButtonLabel(called)}
       </button>
       {error && <p role="alert" className="text-sm font-semibold text-brand-strong">No pudimos avisar al mesero. Intenta de nuevo.</p>}
     </>

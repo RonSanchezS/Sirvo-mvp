@@ -6,6 +6,7 @@ import { MotionProvider } from "@/components/motion/provider";
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
 
 import { WelcomeSkeleton } from "./skeletons";
+import { ErrorScreen } from "./ui";
 
 // CA-01: sesión anónima persistida en el celular; si ya hay sesión, se reutiliza.
 export default function MesaLayout({ children }: { children: ReactNode }) {
@@ -31,12 +32,6 @@ export default function MesaLayout({ children }: { children: ReactNode }) {
     return () => subscription.unsubscribe();
   }, []);
 
-  if (state === "error") {
-    return (
-      <p role="alert" className="p-6 text-center font-semibold text-ink">
-        No pudimos iniciar tu sesión. Recarga la página.
-      </p>
-    );
-  }
+  if (state === "error") return <ErrorScreen message="No pudimos iniciar tu sesión. Recarga la página." />;
   return <MotionProvider>{state === "ready" ? children : <WelcomeSkeleton />}</MotionProvider>;
 }

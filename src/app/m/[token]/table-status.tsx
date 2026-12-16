@@ -20,6 +20,13 @@ import { createBrowserSupabaseClient, hasBrowserSession } from "@/lib/supabase/b
 import { CallWaiter } from "./call-waiter";
 import { CARD, ScreenHeader } from "./ui";
 
+/** Círculo del estado, como los pasos de "Progreso del pedido" en Stitch. El texto va siempre al lado. */
+const STEP: Partial<Record<StatusItem["state"], { circle: string; label: string }>> = {
+  preparando: { circle: "bg-brand-strong text-surface", label: "text-brand-strong" },
+  listo: { circle: "bg-success/10 text-success", label: "text-success" },
+  entregado: { circle: "bg-success text-surface", label: "text-success" },
+};
+
 /** "Pedido de la mesa": ítems de la sesión por pedido, con estado textual y en vivo (F3.5). */
 export function TableStatus({ sessionId, tableNumber, onClose, onAccount }: {
   sessionId: string; tableNumber: number; onClose: () => void; onAccount: () => void;
@@ -79,7 +86,7 @@ export function TableStatus({ sessionId, tableNumber, onClose, onAccount }: {
       <div className="mx-auto flex max-w-md flex-col gap-4 px-4 pt-4 pb-8">
         {closed && (
           <p role="status" className={`${CARD} flex items-center gap-2 p-4 text-lg font-semibold text-ink`}>
-            <CircleCheck aria-hidden="true" className="size-6 shrink-0 text-brand-strong" />{TABLE_CLOSED_MSG}
+            <CircleCheck aria-hidden="true" className="size-6 shrink-0 text-success" />{TABLE_CLOSED_MSG}
           </p>
         )}
         {error && (
@@ -98,13 +105,13 @@ export function TableStatus({ sessionId, tableNumber, onClose, onAccount }: {
               <h3 className="text-2xl font-bold tracking-tight text-brand">Pedido {n + 1}</h3>
               <span className="inline-flex items-center gap-1 text-[11px] font-bold tracking-wide text-ink-muted">
                 <Clock aria-hidden="true" className="size-3.5" />
-                {new Date(order.created_at).toLocaleTimeString("es-BO", { hour: "2-digit", minute: "2-digit" })}
+                {new Date(order.created_at).toLocaleTimeString("es-BO", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}
               </span>
             </div>
             {order.status === "pending_confirmation" && (
               <p className="flex items-center gap-2 rounded-lg bg-bg p-2 text-sm font-semibold text-ink">
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-surface">
-                  <Hourglass aria-hidden="true" className="size-[18px] text-brand-strong" />
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-gold/40">
+                  <Hourglass aria-hidden="true" className="size-[18px]" />
                 </span>
                 Esperando confirmación del mesero
               </p>
@@ -114,14 +121,16 @@ export function TableStatus({ sessionId, tableNumber, onClose, onAccount }: {
                 const Icon = ITEM_STATES[i.state].icon;
                 const done = i.state === "anulado" || i.state === "rechazado";
                 return (
-                  <li key={i.id} className="relative flex items-start justify-between gap-3 border-t border-border py-2.5 first:border-t-0">
+                  <li key={i.id} className="relative flex items-center gap-4 border-t border-border py-2.5 first:border-t-0">
                     <Flash trigger={i.state} />
-                    <span className={`min-w-0 text-[15px] font-semibold ${done ? "text-ink-muted line-through" : "text-ink"}`}>
-                      {i.dish_name} · {i.portion_name}
-                    </span>
-                    <span className="inline-flex shrink-0 items-center gap-1 text-right text-[13px] font-semibold text-ink">
-                      <Pop value={i.state} className="inline-flex"><Icon aria-hidden="true" className={`size-4 ${i.state === "listo" ? "text-brand-strong" : ""}`} /></Pop>
-                      {itemStatusLabel(i)}
+                    <Pop value={i.state} className={`flex size-8 shrink-0 items-center justify-center rounded-full ${STEP[i.state]?.circle ?? "bg-bg text-ink-muted"}`}>
+                      <Icon aria-hidden="true" className="size-[18px]" />
+                    </Pop>
+                    <span className="flex min-w-0 flex-col">
+                      <span className={`text-[15px] font-semibold ${done ? "text-ink-muted line-through" : "text-ink"}`}>
+                        {i.dish_name} · {i.portion_name}
+                      </span>
+                      <span className={`text-[13px] font-semibold ${STEP[i.state]?.label ?? "text-ink-muted"}`}>{itemStatusLabel(i)}</span>
                     </span>
                   </li>
                 );

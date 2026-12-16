@@ -17,7 +17,8 @@ export function WelcomeSkeleton() {
       </div>
       <div className="flex w-full flex-col gap-4">
         <Skeleton className="h-14 w-full rounded-xl" />
-        <Skeleton className="h-4 w-full rounded-full" />
+        <Skeleton className="mx-auto h-4 w-60 rounded-full" />
+        <Skeleton className="h-8 w-full rounded-full" />
       </div>
     </main>
   );

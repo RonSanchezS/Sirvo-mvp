@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Armchair, BookOpen, CircleAlert, UtensilsCrossed } from "lucide-react";
+import { ArrowRight, Armchair, Lock, Utensils, UtensilsCrossed } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { AnimatePresence } from "motion/react";
@@ -15,6 +15,7 @@ import { callRpc } from "@/lib/rpc";
 import { AccountView } from "./account";
 import { Menu } from "./menu";
 import { WelcomeSkeleton } from "./skeletons";
+import { ErrorScreen } from "./ui";
 
 type State = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; join: JoinResult };
 
@@ -36,16 +37,7 @@ export default function MesaPage() {
   }, [token]);
 
   if (state.kind === "loading") return <WelcomeSkeleton />;
-  if (state.kind === "error") {
-    return (
-      <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-4 p-6 text-center">
-        <span className="flex size-14 items-center justify-center rounded-full bg-brand/10 text-brand-strong">
-          <CircleAlert aria-hidden="true" className="size-7" />
-        </span>
-        <p role="alert" className="text-2xl font-bold tracking-tight text-ink">{state.message}</p>
-      </main>
-    );
-  }
+  if (state.kind === "error") return <ErrorScreen message={state.message} />;
 
   const { join } = state;
   return (
@@ -62,10 +54,10 @@ export default function MesaPage() {
         <main className={`mx-auto flex min-h-dvh max-w-md flex-col items-center justify-between gap-8 px-6 pt-10 pb-6 text-center ${FADE_IN}`}>
           <div className="flex w-full flex-col items-center gap-4">
             <span className="flex size-20 items-center justify-center rounded-full bg-brand text-surface">
-              <UtensilsCrossed aria-hidden="true" className="size-9" />
+              <Utensils aria-hidden="true" className="size-9" />
             </span>
             <h1 className="text-xl font-bold tracking-tight text-ink">{join.local_name}</h1>
-            <span className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-4 py-1.5 text-[15px] font-bold text-ink">
+            <span className="inline-flex items-center gap-2 rounded-full bg-gold/40 px-4 py-1.5 text-[15px] font-bold text-ink">
               <Armchair aria-hidden="true" className="size-5" />
               Mesa {join.table_number}
             </span>
@@ -78,7 +70,7 @@ export default function MesaPage() {
 
           <div className="flex max-w-xs flex-col items-center">
             <span className="mb-4 flex size-14 items-center justify-center rounded-full bg-brand/10 text-brand-strong">
-              <BookOpen aria-hidden="true" className="size-7" />
+              <UtensilsCrossed aria-hidden="true" className="size-[30px]" />
             </span>
             <p className="text-2xl font-bold tracking-tight text-ink">¡Bienvenido!</p>
             <p className="mt-1 text-base text-ink-muted">Pide desde tu celular</p>
@@ -89,6 +81,9 @@ export default function MesaPage() {
               Ver menú
               <ArrowRight aria-hidden="true" className="size-5" />
             </Button>
+            <p className="flex items-center justify-center gap-1 text-[11px] font-bold tracking-wide text-ink-muted">
+              <Lock aria-hidden="true" className="size-3.5 shrink-0" />Conexión segura · Sin registro ni descargas
+            </p>
             <p className="text-xs text-ink-muted">
               Usamos tu dispositivo para asociarlo a esta mesa. Más detalles en nuestro{" "}
               <Link href="/privacidad" className="font-semibold text-ink underline">aviso de privacidad</Link>.

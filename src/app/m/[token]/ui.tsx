@@ -1,10 +1,10 @@
-import { ArrowLeft, Armchair } from "lucide-react";
+import { ArrowLeft, Armchair, CircleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 
 /** Pill "Mesa N" de los encabezados del comensal (Stitch: badge de mesa). */
 export function MesaBadge({ tableNumber }: { tableNumber: number }) {
   return (
-    <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-bg px-3 py-1 text-[13px] font-semibold text-ink">
+    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-gold px-3 py-1 text-[13px] font-semibold text-ink">
       <Armchair aria-hidden="true" className="size-4" />
       Mesa {tableNumber}
     </span>
@@ -20,7 +20,7 @@ export function ScreenHeader({ title, tableNumber, onBack, backLabel = "Volver a
       <div className="mx-auto flex h-14 max-w-md items-center justify-between gap-2 px-4">
         <div className="flex min-w-0 items-center gap-1">
           <button type="button" aria-label={backLabel} onClick={onBack}
-            className="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-full text-ink hover:bg-bg">
+            className="-ml-2.5 flex size-12 shrink-0 items-center justify-center rounded-full text-ink hover:bg-bg">
             <ArrowLeft aria-hidden="true" className="size-6" />
           </button>
           <h2 className="truncate text-xl font-semibold tracking-tight text-ink">{title}</h2>
@@ -29,6 +29,18 @@ export function ScreenHeader({ title, tableNumber, onBack, backLabel = "Volver a
       </div>
       {children}
     </header>
+  );
+}
+
+/** Error que ocupa la pantalla: QR no válido, sesión o menú que no cargan. */
+export function ErrorScreen({ message }: { message: string }) {
+  return (
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-4 p-6 text-center">
+      <span className="flex size-14 items-center justify-center rounded-full bg-brand/10 text-brand-strong">
+        <CircleAlert aria-hidden="true" className="size-7" />
+      </span>
+      <p role="alert" className="text-2xl font-bold tracking-tight text-ink">{message}</p>
+    </main>
   );
 }
 
