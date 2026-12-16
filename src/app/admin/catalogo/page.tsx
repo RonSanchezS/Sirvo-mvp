@@ -1,4 +1,5 @@
-import { Suspense } from "react";
+import { ChevronDown, ImageIcon, Plus } from "lucide-react";
+import { Suspense, type ReactNode } from "react";
 import { connection } from "next/server";
 
 import { MAX_PORTIONS, availabilityLabel } from "@/lib/catalog";
@@ -6,9 +7,15 @@ import { requireRoles } from "@/lib/auth/staff";
 import { formatBs } from "@/lib/money";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
+import { AdminShell } from "../shell";
 import { CatalogForm } from "./form";
 
-const inp = "min-h-12 rounded-md border bg-transparent px-2";
+const inp = "min-h-12 rounded-xl border border-border bg-surface px-3 text-sm text-ink placeholder:text-ink-muted/70";
+const file = "w-full min-w-0 text-sm text-ink-muted file:mr-3 file:min-h-11 file:rounded-xl file:border file:border-border file:bg-bg file:px-3 file:text-[13px] file:font-semibold file:text-ink";
+const card = "rounded-xl border border-border bg-surface";
+const kicker = "text-[11px] font-bold tracking-wider text-ink-muted uppercase";
+const pill = "inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold";
+const summaryRow = "flex cursor-pointer list-none items-center gap-3 [&::-webkit-details-marker]:hidden";
 const money = (cents: number | string) => formatBs(Number(cents));
 const bs = (cents: number | string) => (Number(cents) / 100).toFixed(2).replace(".", ",");
 
@@ -22,75 +29,105 @@ type Dish = {
   dish_allergens: { allergen_code: string }[];
 };
 
+/** Rótulo visible sobre un campo; el nombre accesible sigue siendo el aria-label del campo. */
+function Field({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
+  return <label className={`grid gap-1 ${className ?? ""}`}><span aria-hidden className="text-[11px] font-semibold text-ink-muted">{label}</span>{children}</label>;
+}
+
+function Check({ name, defaultChecked, children, value }: { name: string; defaultChecked: boolean; children: ReactNode; value?: string }) {
+  return <label className="flex min-h-12 items-center gap-2 text-sm text-ink">
+    <input type="checkbox" name={name} value={value} defaultChecked={defaultChecked} className="size-4 accent-brand" />{children}</label>;
+}
+
 function CategorySelect({ cats, value }: { cats: Cat[]; value?: string }) {
   return <select name="category_id" defaultValue={value} aria-label="Categoría" required className={inp}>
     {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
   </select>;
 }
 
-function DishCard({ d, cats, allergens, imageUrl }: {
+function SubTitle({ children }: { children: ReactNode }) {
+  return <h4 className={`mt-5 ${kicker}`}>{children}</h4>;
+}
+
+function DishRow({ d, cats, allergens, imageUrl }: {
   d: Dish; cats: Cat[]; allergens: { code: string; name: string }[]; imageUrl: string | null;
 }) {
   const portions = [...d.dish_portions].sort((a, b) => a.position - b.position);
   const has = new Set(d.dish_allergens.map((a) => a.allergen_code));
-  return <li className="rounded-lg border p-3" data-testid={`plato-${d.name}`}>
-    <details>
-      <summary className="cursor-pointer font-medium">
-        {d.name} · {portions.map((p) => `${p.name} ${money(p.price_cents)}`).join(" / ")} · {availabilityLabel(d.available)}{!d.active && " · Oculto"}
+  return <li className="border-t border-border first:border-t-0" data-testid={`plato-${d.name}`}>
+    <details className="group">
+      <summary className={`${summaryRow} px-4 py-3 hover:bg-bg`}>
+        {imageUrl
+          // eslint-disable-next-line @next/next/no-img-element
+          ? <img src={imageUrl} alt="" className="size-12 shrink-0 rounded-xl object-cover" />
+          : <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-bg text-ink-muted"><ImageIcon aria-hidden className="size-5" /></span>}
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[15px] font-semibold text-ink">{d.name}</span>
+          <span className="block text-[13px] text-ink-muted">{portions.map((p) => `${p.name} ${money(p.price_cents)}`).join(" / ")}</span>
+        </span>
+        {!d.active && <span className={`${pill} border border-border text-ink-muted`}>Oculto</span>}
+        <span className={`${pill} ${d.available ? "border border-border text-ink" : "bg-brand/10 text-brand-strong"}`}>{availabilityLabel(d.available)}</span>
+        <ChevronDown aria-hidden className="size-5 shrink-0 text-ink-muted transition-transform group-open:rotate-180" />
       </summary>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      {imageUrl && <img src={imageUrl} alt={`Foto de ${d.name}`} className="mt-2 h-24 w-24 rounded-md object-cover" />}
 
-      <CatalogForm intent="dish_update" id={d.id} submit="Guardar plato">
-        <input name="name" defaultValue={d.name} required maxLength={80} aria-label={`Nombre del plato ${d.name}`} className={inp} />
-        <input name="description" defaultValue={d.description ?? ""} aria-label={`Descripción de ${d.name}`} placeholder="Descripción" className={inp} />
-        <CategorySelect cats={cats} value={d.category_id} />
-        <input name="position" type="number" min={0} defaultValue={d.position} aria-label={`Orden de ${d.name}`} className={`${inp} w-20`} />
-        <input name="daily_quota" type="number" min={1} defaultValue={d.daily_quota ?? ""} aria-label={`Cupo diario de ${d.name}`} placeholder="Sin cupo" className={`${inp} w-28`} />
-        <label className="flex min-h-12 items-center gap-2"><input type="checkbox" name="active" defaultChecked={d.active} />Visible</label>
-        <input type="file" name="image" accept="image/png,image/jpeg,image/webp" aria-label={`Imagen de ${d.name}`} />
-      </CatalogForm>
-      <CatalogForm intent="dish_delete" id={d.id} submit="Eliminar plato" confirmText={`¿Eliminar el plato ${d.name}?`} />
+      <div className="border-t border-border bg-bg/50 px-4 pb-5">
+        <SubTitle>Datos del plato</SubTitle>
+        <CatalogForm intent="dish_update" id={d.id} submit="Guardar plato" className="mt-2 grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2">
+          <Field label="Nombre"><input name="name" defaultValue={d.name} required maxLength={80} aria-label={`Nombre del plato ${d.name}`} className={inp} /></Field>
+          <Field label="Categoría"><CategorySelect cats={cats} value={d.category_id} /></Field>
+          <Field label="Descripción" className="sm:col-span-2"><input name="description" defaultValue={d.description ?? ""} aria-label={`Descripción de ${d.name}`} placeholder="Descripción" className={inp} /></Field>
+          <div className="flex flex-wrap items-end gap-3 sm:col-span-2">
+            <Field label="Orden"><input name="position" type="number" min={0} defaultValue={d.position} aria-label={`Orden de ${d.name}`} className={`${inp} w-20`} /></Field>
+            <Field label="Cupo diario"><input name="daily_quota" type="number" min={1} defaultValue={d.daily_quota ?? ""} aria-label={`Cupo diario de ${d.name}`} placeholder="Sin cupo" className={`${inp} w-28`} /></Field>
+            <Check name="active" defaultChecked={d.active}>Visible</Check>
+          </div>
+          <div className="flex items-center gap-3 sm:col-span-2">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {imageUrl && <img src={imageUrl} alt={`Foto de ${d.name}`} className="size-16 rounded-xl object-cover" />}
+            <input type="file" name="image" accept="image/png,image/jpeg,image/webp" aria-label={`Imagen de ${d.name}`} className={file} />
+          </div>
+        </CatalogForm>
+        <CatalogForm intent="dish_delete" id={d.id} submit="Eliminar plato" confirmText={`¿Eliminar el plato ${d.name}?`} />
 
-      <h4 className="mt-3 text-sm font-medium">Porciones</h4>
-      {portions.map((p) => <div key={p.id} className="flex flex-wrap items-end gap-x-2"><CatalogForm intent="portion_update" id={p.id} submit="Guardar">
-        <input name="name" defaultValue={p.name} required aria-label={`Porción ${p.name}`} className={inp} />
-        <input name="price" defaultValue={bs(p.price_cents)} inputMode="decimal" required aria-label={`Precio de ${p.name} en Bs`} className={`${inp} w-24`} />
-        <input name="position" type="number" min={0} defaultValue={p.position} aria-label={`Orden de ${p.name}`} className={`${inp} w-20`} />
-      </CatalogForm>
-      <CatalogForm intent="portion_delete" id={p.id} submit="Eliminar" confirmText={`¿Eliminar la porción ${p.name}?`} /></div>)}
-      <CatalogForm intent="portion_add" id={d.id} submit="Agregar porción">
-        <input name="name" required aria-label={`Nueva porción de ${d.name}`} placeholder="Nueva porción" className={inp} />
-        <input name="price" inputMode="decimal" required aria-label={`Precio nueva porción de ${d.name}`} placeholder="Precio Bs" className={`${inp} w-24`} />
-      </CatalogForm>
+        <SubTitle>Porciones</SubTitle>
+        {portions.map((p) => <div key={p.id} className="flex flex-wrap items-end gap-x-2"><CatalogForm intent="portion_update" id={p.id} submit="Guardar">
+          <Field label="Porción"><input name="name" defaultValue={p.name} required aria-label={`Porción ${p.name}`} className={inp} /></Field>
+          <Field label="Precio Bs"><input name="price" defaultValue={bs(p.price_cents)} inputMode="decimal" required aria-label={`Precio de ${p.name} en Bs`} className={`${inp} w-24`} /></Field>
+          <Field label="Orden"><input name="position" type="number" min={0} defaultValue={p.position} aria-label={`Orden de ${p.name}`} className={`${inp} w-20`} /></Field>
+        </CatalogForm>
+        <CatalogForm intent="portion_delete" id={p.id} submit="Eliminar" confirmText={`¿Eliminar la porción ${p.name}?`} /></div>)}
+        <CatalogForm intent="portion_add" id={d.id} submit="Agregar porción">
+          <input name="name" required aria-label={`Nueva porción de ${d.name}`} placeholder="Nueva porción" className={inp} />
+          <input name="price" inputMode="decimal" required aria-label={`Precio nueva porción de ${d.name}`} placeholder="Precio Bs" className={`${inp} w-24`} />
+        </CatalogForm>
 
-      <h4 className="mt-3 text-sm font-medium">Extras</h4>
-      {d.dish_extras.map((x) => <div key={x.id} className="flex flex-wrap items-end gap-x-2"><CatalogForm intent="extra_update" id={x.id} submit="Guardar">
-        <input name="name" defaultValue={x.name} required aria-label={`Extra ${x.name}`} className={inp} />
-        <input name="price" defaultValue={bs(x.price_cents)} inputMode="decimal" required aria-label={`Precio de ${x.name} en Bs`} className={`${inp} w-24`} />
-      </CatalogForm>
-      <CatalogForm intent="extra_delete" id={x.id} submit="Eliminar" confirmText={`¿Eliminar el extra ${x.name}?`} /></div>)}
-      <CatalogForm intent="extra_add" id={d.id} submit="Agregar extra">
-        <input name="name" required aria-label={`Nuevo extra de ${d.name}`} placeholder="Nuevo extra" className={inp} />
-        <input name="price" inputMode="decimal" required aria-label={`Precio nuevo extra de ${d.name}`} placeholder="Precio Bs" className={`${inp} w-24`} />
-      </CatalogForm>
+        <SubTitle>Extras</SubTitle>
+        {d.dish_extras.map((x) => <div key={x.id} className="flex flex-wrap items-end gap-x-2"><CatalogForm intent="extra_update" id={x.id} submit="Guardar">
+          <input name="name" defaultValue={x.name} required aria-label={`Extra ${x.name}`} className={inp} />
+          <input name="price" defaultValue={bs(x.price_cents)} inputMode="decimal" required aria-label={`Precio de ${x.name} en Bs`} className={`${inp} w-24`} />
+        </CatalogForm>
+        <CatalogForm intent="extra_delete" id={x.id} submit="Eliminar" confirmText={`¿Eliminar el extra ${x.name}?`} /></div>)}
+        <CatalogForm intent="extra_add" id={d.id} submit="Agregar extra">
+          <input name="name" required aria-label={`Nuevo extra de ${d.name}`} placeholder="Nuevo extra" className={inp} />
+          <input name="price" inputMode="decimal" required aria-label={`Precio nuevo extra de ${d.name}`} placeholder="Precio Bs" className={`${inp} w-24`} />
+        </CatalogForm>
 
-      <h4 className="mt-3 text-sm font-medium">Ingredientes que se pueden quitar</h4>
-      <ul className="mt-1 flex flex-wrap gap-2">
-        {d.dish_ingredients.map((i) => <li key={i.id} className="flex items-center gap-1 rounded-md border px-2">{i.name}
-          <CatalogForm intent="ingredient_delete" id={i.id} submit="Quitar de la lista" className="flex" /></li>)}
-      </ul>
-      <CatalogForm intent="ingredient_add" id={d.id} submit="Agregar ingrediente">
-        <input name="name" required aria-label={`Nuevo ingrediente de ${d.name}`} placeholder="Ingrediente" className={inp} />
-      </CatalogForm>
+        <SubTitle>Ingredientes que se pueden quitar</SubTitle>
+        <ul className="mt-2 flex flex-wrap gap-2">
+          {d.dish_ingredients.map((i) => <li key={i.id} className="flex items-center gap-1 rounded-full border border-border bg-surface pl-3 text-sm text-ink">{i.name}
+            <CatalogForm intent="ingredient_delete" id={i.id} submit="Quitar de la lista" className="flex" /></li>)}
+        </ul>
+        <CatalogForm intent="ingredient_add" id={d.id} submit="Agregar ingrediente">
+          <input name="name" required aria-label={`Nuevo ingrediente de ${d.name}`} placeholder="Ingrediente" className={inp} />
+        </CatalogForm>
 
-      <h4 className="mt-3 text-sm font-medium">Alérgenos que contiene (informativo)</h4>
-      <CatalogForm intent="allergens_set" id={d.id} submit="Guardar alérgenos">
-        <div className="flex basis-full flex-wrap gap-x-4">
-          {allergens.map((a) => <label key={a.code} className="flex min-h-12 items-center gap-2">
-            <input type="checkbox" name="allergen" value={a.code} defaultChecked={has.has(a.code)} />{a.name}</label>)}
-        </div>
-      </CatalogForm>
+        <SubTitle>Alérgenos que contiene (informativo)</SubTitle>
+        <CatalogForm intent="allergens_set" id={d.id} submit="Guardar alérgenos">
+          <div className="grid basis-full grid-cols-2 gap-x-4 sm:grid-cols-3">
+            {allergens.map((a) => <Check key={a.code} name="allergen" value={a.code} defaultChecked={has.has(a.code)}>{a.name}</Check>)}
+          </div>
+        </CatalogForm>
+      </div>
     </details>
   </li>;
 }
@@ -114,48 +151,85 @@ async function Catalogo() {
   const imageUrl = (p: string | null) => (p ? client.storage.from("dish-images").getPublicUrl(p).data.publicUrl : null);
 
   return <>
-    <h2 className="mt-6 text-lg font-medium">Categorías</h2>
-    <CatalogForm intent="cat_create" submit="Crear categoría">
-      <input name="name" required maxLength={80} aria-label="Nueva categoría" placeholder="Nueva categoría" className={inp} />
-    </CatalogForm>
-    <ul className="mt-3 grid gap-2">
-      {categories.map((c) => <li key={c.id} className="rounded-lg border p-3" data-testid={`categoria-${c.name}`}>
-        <CatalogForm intent="cat_update" id={c.id} submit="Guardar">
-          <input name="name" defaultValue={c.name} required maxLength={80} aria-label={`Nombre de la categoría ${c.name}`} className={inp} />
-          <input name="position" type="number" min={0} defaultValue={c.position} aria-label={`Orden de la categoría ${c.name}`} className={`${inp} w-20`} />
-          <label className="flex min-h-12 items-center gap-2"><input type="checkbox" name="active" defaultChecked={c.active} />Visible</label>
-        </CatalogForm>
-        <CatalogForm intent="cat_delete" id={c.id} submit="Eliminar categoría" confirmText={`¿Eliminar la categoría ${c.name}?`} />
-      </li>)}
-    </ul>
+    <div className="flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <p className="text-[13px] text-ink-muted">{all.length} {all.length === 1 ? "plato" : "platos"} en {categories.length} {categories.length === 1 ? "categoría" : "categorías"}</p>
+        <h1 className="mt-1 text-2xl font-bold tracking-tight text-ink">Menú y Catálogo</h1>
+        <p className="mt-1 text-sm text-ink-muted">Administra categorías, platos, precios y opciones.</p>
+      </div>
+      {categories.length > 0 && <a href="#nuevo-plato" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand-strong px-4 text-[13px] font-semibold text-surface hover:bg-brand-strong/90">
+        <Plus aria-hidden className="size-4" />Nuevo plato</a>}
+    </div>
 
-    <h2 className="mt-8 text-lg font-medium">Nuevo plato</h2>
-    {categories.length === 0 ? <p className="mt-2 text-sm">Crea primero una categoría.</p> :
-      <CatalogForm intent="dish_create" submit="Crear plato" className="mt-2 grid gap-2">
-        <CategorySelect cats={categories} />
-        <input name="name" required maxLength={80} aria-label="Nombre del plato" placeholder="Nombre del plato" className={inp} />
-        <input name="description" aria-label="Descripción" placeholder="Descripción" className={inp} />
-        <input name="daily_quota" type="number" min={1} aria-label="Cupo diario" placeholder="Cupo diario (vacío = sin cupo)" className={inp} />
-        {Array.from({ length: MAX_PORTIONS }, (_, i) => <div key={i} className="flex gap-2">
-          <input name={`portion_name_${i}`} aria-label={`Porción ${i + 1}`} placeholder={i === 0 ? "Porción (vacío = Única)" : "Otra porción"} className={`${inp} flex-1`} />
-          <input name={`portion_price_${i}`} inputMode="decimal" aria-label={`Precio de la porción ${i + 1} en Bs`} placeholder="Precio Bs" className={`${inp} w-28`} />
-        </div>)}
-        <input type="file" name="image" accept="image/png,image/jpeg,image/webp" aria-label="Imagen del plato" />
-      </CatalogForm>}
+    <div className="mt-6 grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
+        <section className={`${card} p-4`}>
+          <h2 className="text-lg font-semibold text-ink">Categorías</h2>
+          <CatalogForm intent="cat_create" submit="Crear categoría" className="mt-3 flex gap-2">
+            <input name="name" required maxLength={80} aria-label="Nueva categoría" placeholder="Nueva categoría" className={`${inp} min-w-0 flex-1`} />
+          </CatalogForm>
+          <ul className="mt-3 grid gap-1">
+            {categories.map((c) => <li key={c.id} data-testid={`categoria-${c.name}`}>
+              <details className="group rounded-xl open:bg-bg">
+                <summary className={`${summaryRow} min-h-11 rounded-xl px-3 hover:bg-bg`}>
+                  <span className="flex-1 text-sm font-semibold text-ink">{c.name}</span>
+                  {!c.active && <span className={`${pill} border border-border text-ink-muted`}>Oculta</span>}
+                  <span className={`${pill} bg-bg text-ink-muted group-open:bg-surface`}>{all.filter((d) => d.category_id === c.id).length}</span>
+                  <ChevronDown aria-hidden className="size-4 text-ink-muted transition-transform group-open:rotate-180" />
+                </summary>
+                <div className="px-3 pb-3">
+                  <CatalogForm intent="cat_update" id={c.id} submit="Guardar">
+                    <Field label="Nombre" className="flex-1"><input name="name" defaultValue={c.name} required maxLength={80} aria-label={`Nombre de la categoría ${c.name}`} className={inp} /></Field>
+                    <Field label="Orden"><input name="position" type="number" min={0} defaultValue={c.position} aria-label={`Orden de la categoría ${c.name}`} className={`${inp} w-20`} /></Field>
+                    <Check name="active" defaultChecked={c.active}>Visible</Check>
+                  </CatalogForm>
+                  <CatalogForm intent="cat_delete" id={c.id} submit="Eliminar categoría" confirmText={`¿Eliminar la categoría ${c.name}?`} />
+                </div>
+              </details>
+            </li>)}
+          </ul>
+        </section>
 
-    <h2 className="mt-8 text-lg font-medium">Platos</h2>
-    {categories.map((c) => <section key={c.id} className="mt-4">
-      <h3 className="font-medium">{c.name}</h3>
-      <ul className="mt-2 grid gap-3">
-        {all.filter((d) => d.category_id === c.id).map((d) => <DishCard key={d.id} d={d} cats={categories} allergens={allergens ?? []} imageUrl={imageUrl(d.image_path)} />)}
-      </ul>
-    </section>)}
+        <section id="nuevo-plato" className={`${card} scroll-mt-6 p-4`}>
+          <h2 className="text-lg font-semibold text-ink">Nuevo plato</h2>
+          {categories.length === 0 ? <p className="mt-2 text-sm text-ink-muted">Crea primero una categoría.</p> :
+            <CatalogForm intent="dish_create" submit="Crear plato" primary className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-3">
+              <CategorySelect cats={categories} />
+              <input name="name" required maxLength={80} aria-label="Nombre del plato" placeholder="Nombre del plato" className={inp} />
+              <input name="description" aria-label="Descripción" placeholder="Descripción" className={inp} />
+              <input name="daily_quota" type="number" min={1} aria-label="Cupo diario" placeholder="Cupo diario (vacío = sin cupo)" className={inp} />
+              <p className={`mt-1 ${kicker}`}>Porciones y precios</p>
+              {Array.from({ length: MAX_PORTIONS }, (_, i) => <div key={i} className="flex gap-2">
+                <input name={`portion_name_${i}`} aria-label={`Porción ${i + 1}`} placeholder={i === 0 ? "Porción (vacío = Única)" : "Otra porción"} className={`${inp} min-w-0 flex-1`} />
+                <input name={`portion_price_${i}`} inputMode="decimal" aria-label={`Precio de la porción ${i + 1} en Bs`} placeholder="Precio Bs" className={`${inp} w-28`} />
+              </div>)}
+              <input type="file" name="image" accept="image/png,image/jpeg,image/webp" aria-label="Imagen del plato" className={file} />
+            </CatalogForm>}
+        </section>
+      </div>
+
+      <section className={`${card} min-w-0 overflow-hidden`}>
+        <div className="flex items-center justify-between border-b border-border bg-bg px-4 py-3">
+          <h2 className="text-lg font-semibold text-ink">Platos</h2>
+          <span className={kicker}>Toca un plato para editarlo</span>
+        </div>
+        {all.length === 0 && <p className="p-4 text-sm text-ink-muted">Aún no hay platos.</p>}
+        {categories.map((c) => {
+          const list = all.filter((d) => d.category_id === c.id);
+          return list.length === 0 ? null : <div key={c.id}>
+            <h3 className={`border-b border-border bg-bg/60 px-4 py-2 ${kicker}`}>{c.name}</h3>
+            <ul>{list.map((d) => <DishRow key={d.id} d={d} cats={categories} allergens={allergens ?? []} imageUrl={imageUrl(d.image_path)} />)}</ul>
+          </div>;
+        })}
+      </section>
+    </div>
   </>;
 }
 
 export default function CatalogoPage() {
-  return <main className="mx-auto w-full max-w-lg p-6">
-    <h1 className="text-2xl font-semibold text-ink">Catálogo</h1>
-    <Suspense><Catalogo /></Suspense>
-  </main>;
+  return <AdminShell active="/admin/catalogo">
+    <div className="mx-auto max-w-6xl">
+      <Suspense><Catalogo /></Suspense>
+    </div>
+  </AdminShell>;
 }
