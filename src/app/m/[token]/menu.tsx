@@ -21,6 +21,7 @@ import { NOT_ORDERING_NOTICE } from "@/lib/join";
 import { BAR, LIST_ITEM, SPRING } from "@/lib/motion";
 import { formatBs } from "@/lib/money";
 import { callRpc } from "@/lib/rpc";
+import { watchSession } from "@/lib/session-channel";
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
 
 import { CallWaiter } from "./call-waiter";
@@ -75,6 +76,7 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
   const [cart, setCart] = useState<CartLine[]>([]);
   const [showCart, setShowCart] = useState(false);
   const [showStatus, setShowStatus] = useState(false);
+  const [sessionPulse, setSessionPulse] = useState(0); // sube con cada aviso o reconexión del canal de la sesión
 
   const refreshAvailability = useCallback(async () => {
     const res = await callRpc<Availability[]>("menu_availability", { p_local: localId });
@@ -100,14 +102,12 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
 
     // Los cambios de pedidos de la mesa avisan por el tópico de la sesión; el intervalo cubre el resto
     // (interruptores del plato, reservas vencidas).
-    const channel = client.channel(`session:${sessionId}`, { config: { private: true } });
-    client.realtime.setAuth().then(() => {
-      channel.on("broadcast", { event: "change" }, () => void refreshAvailability()).subscribe();
-    });
+    const pulse = () => setSessionPulse((n) => n + 1);
+    const stop = watchSession(client, sessionId, () => { void refreshAvailability(); pulse(); }, pulse);
     const timer = setInterval(() => void refreshAvailability(), REFRESH_MS);
     return () => {
       clearInterval(timer);
-      void client.removeChannel(channel);
+      stop();
     };
   }, [localId, sessionId, refreshAvailability, refreshCart]);
 
@@ -270,7 +270,9 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
       </AnimatePresence>
       <AnimatePresence>
         {showStatus && (
-        <TableStatus key="table-status" sessionId={sessionId} tableNumber={tableNumber} onClose={() => setShowStatus(false)} onAccount={onAccount} />
+        <TableStatus key="table-status"
+          sessionId={sessionId} tableNumber={tableNumber} pulse={sessionPulse} onClose={() => setShowStatus(false)} onAccount={onAccount}
+        />
         )}
       </AnimatePresence>
       <AnimatePresence>

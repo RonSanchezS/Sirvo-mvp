@@ -34,8 +34,8 @@ function orderLabel(order: StatusOrder, progress: ReturnType<typeof orderProgres
 }
 
 /** "Estado del pedido": un pedido de la mesa a la vez, con su avance y sus ítems en vivo (F3.5). */
-export function TableStatus({ sessionId, tableNumber, onClose, onAccount }: {
-  sessionId: string; tableNumber: number; onClose: () => void; onAccount: () => void;
+export function TableStatus({ sessionId, tableNumber, pulse, onClose, onAccount }: {
+  sessionId: string; tableNumber: number; pulse: number; onClose: () => void; onAccount: () => void;
 }) {
   const [orders, setOrders] = useState<StatusOrder[]>([]);
   const [items, setItems] = useState<ProgressItem[]>([]);
@@ -72,18 +72,8 @@ export function TableStatus({ sessionId, tableNumber, onClose, onAccount }: {
   // Reintenta solo mientras haya error y al volver la red/pestaña: no hace falta recargar la página.
   useEffect(() => watchResync(error, () => void refetch()), [error, refetch]);
 
-  useEffect(() => {
-    const client = createBrowserSupabaseClient();
-    const channel = client.channel(`session:${sessionId}`, { config: { private: true } });
-    const listen = () => {
-      void refetch(); // también al montar si el canal tarda o falla
-      channel.on("broadcast", { event: "change" }, () => void refetch())
-        // SUBSCRIBED llega al montar y en cada reconexión: recupera los avisos perdidos.
-        .subscribe((status) => { if (status === "SUBSCRIBED") void refetch(); });
-    };
-    client.realtime.setAuth().then(listen, () => { console.warn("[table-status] realtime auth failed"); listen(); });
-    return () => void client.removeChannel(channel);
-  }, [sessionId, refetch]);
+  // Lee al montar y con cada `pulse`: la suscripción es una sola por sesión y la tiene el menú.
+  useEffect(() => void Promise.resolve().then(refetch), [refetch, pulse]);
 
   const groups = groupByOrder(orders, items).map((g, n) => {
     const progress = orderProgress(g.order, g.items);
