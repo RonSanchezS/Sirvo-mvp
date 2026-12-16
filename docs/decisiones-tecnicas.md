@@ -96,3 +96,11 @@ Medición con `scripts/medir-js.mjs` sobre `/m/abcdefghijklmnopqrstuv` (`npm run
 - El valor de 228,7 kB del mensaje de commit de ANIM-1 es erróneo (medición sobre un servidor desactualizado); el correcto es 285,6 kB.
 - Se excede el límite de 35 kB de §11 del plan ya en ANIM-1 y también con el plan de reducción (`domAnimation`, +38,1 kB). Los fragmentos de Motion son tres: ~38 kB (proyección, layout y arrastre: `domMax`), ~14 kB y ~13 kB, comprimidos.
 - **Decisión pendiente del responsable del producto**: aceptar el aumento con `domMax`, pasar a `domAnimation` (sin arrastre de la hoja ni reacomodos con `layout`; queda ~3 kB por encima del límite) o subir el límite. El cambio es una línea en `src/components/motion/provider.tsx`; el resto del código no cambia. Mientras tanto los tickets siguientes se implementan con `domMax`, como dice el plan.
+
+## Colores de estado: verde y dorado
+
+`globals.css` suma dos tokens a los de §4.6, tomados del sistema de diseño de Stitch: `success` (`#2E7D32`) y `gold` (`#F2B134`). Cubren los «colores de los estados» que §4.6 dejó pendientes de la fase 0.
+
+- `success`: listo, entregado, activo y cobrado. `gold`: por confirmar, preparando, agotado y número de mesa en el KDS.
+- Siempre con icono y texto. Sobre `gold` el texto es `ink`; `gold` no se usa como color de texto sobre fondo claro.
+- Los botones primarios siguen en `brand-strong` por contraste AA (D20).
