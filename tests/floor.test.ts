@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { canOperate, canPay, canRefund, canVoid, type FloorData, floorRows, splitReady, TABLE_STATUSES, tableStatus } from "@/lib/floor";
+import { canOperate, canPay, canRefund, canVoid, elapsed, type FloorData, floorRows, splitReady, TABLE_STATUSES, tableStatus } from "@/lib/floor";
 
 const empty = { calls: [], pending: [], balances: [] };
 const s = (id: string, table_id: string, assigned_staff_id: string | null = null) => ({ id, table_id, assigned_staff_id });
@@ -18,6 +18,16 @@ describe("tableStatus", () => {
       calls: [{ id: "c", session_id: "a", created_at: "" }], pending: [{ id: "o", session_id: "a" }], balances: [],
     })).toBe("llamando");
     expect(Object.values(TABLE_STATUSES)).toEqual(["Llamando", "Por confirmar", "Con saldo", "Abierta", "Libre"]);
+  });
+});
+
+describe("elapsed", () => {
+  it("muestra minutos, horas y tolera fechas vacías o un reloj adelantado", () => {
+    const now = Date.parse("2026-12-06T12:00:00Z");
+    expect(elapsed("2026-12-06T11:25:00Z", now)).toBe("35 min");
+    expect(elapsed("2026-12-06T10:55:00Z", now)).toBe("1 h 5 min");
+    expect(elapsed("2026-12-06T12:00:30Z", now)).toBe("<1 min");
+    expect(elapsed(null, now)).toBe("");
   });
 });
 

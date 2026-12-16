@@ -1,6 +1,6 @@
 "use client";
 
-import { Eye, EyeOff, UtensilsCrossed } from "lucide-react";
+import { Eye, EyeOff, Utensils } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useState } from "react";
@@ -56,14 +56,14 @@ export default function IngresarPage() {
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-6 pt-12 pb-6">
       <div className="flex flex-col items-center text-center">
         <span className="mb-4 flex size-20 items-center justify-center rounded-full bg-brand/10 text-brand-strong">
-          <UtensilsCrossed aria-hidden="true" className="size-9" />
+          <Utensils aria-hidden="true" className="size-9" />
         </span>
         <h1 className="text-2xl font-bold tracking-tight text-ink">Ingresar</h1>
         <p className="mt-1 text-sm text-ink-muted">Acceso para el personal</p>
       </div>
       {localCode !== null && (
         <form onSubmit={onSubmit} className="mt-8 flex flex-1 flex-col">
-          <div className="grid gap-5 rounded-2xl border border-border bg-surface p-5">
+          <div className="my-auto grid gap-5 rounded-2xl border border-border bg-surface p-5">
             {localCode === "" && (
               <div className="grid gap-2">
                 <Label htmlFor="localCode" className="text-[13px] font-semibold text-ink-muted">Código del local</Label>
@@ -73,6 +73,10 @@ export default function IngresarPage() {
             <div className="grid gap-2">
               <Label htmlFor="phone" className="text-[13px] font-semibold text-ink-muted">Número de celular</Label>
               <div className="flex h-13 items-center rounded-xl border border-input bg-bg px-3.5 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
+                {/* Bandera de Bolivia: sus colores son fijos, no tokens de la marca. */}
+                <svg aria-hidden="true" viewBox="0 0 20 14" className="mr-1.5 h-3.5 w-5 shrink-0 rounded-[2px]">
+                  <path fill="#D52B1E" d="M0 0h20v5H0z" /><path fill="#FCD116" d="M0 4.67h20v5H0z" /><path fill="#007934" d="M0 9.33h20V14H0z" />
+                </svg>
                 <span aria-hidden="true" className="pr-3 text-[13px] font-semibold text-ink">+591</span>
                 <span aria-hidden="true" className="mr-3 h-5 w-px bg-border" />
                 <input id="phone" name="phone" required inputMode="numeric" pattern="\d{8}" maxLength={8} autoComplete="tel-national" placeholder="77012345"
@@ -92,7 +96,7 @@ export default function IngresarPage() {
             </div>
             {error && <p role="alert" className="text-sm font-semibold text-brand-strong">{error}</p>}
           </div>
-          <div className="mt-auto flex flex-col gap-3.5 pt-8">
+          <div className="flex flex-col gap-3.5 pt-8">
             <Button type="submit" disabled={pending} className="h-13 w-full rounded-2xl text-[15px] font-semibold">Ingresar</Button>
             <p className="text-center text-[13px] text-ink-muted">¿Eres nuevo u olvidaste tu PIN? Pídeselo al encargado del local.</p>
             <Link href="/admin/ingresar" className="text-center text-[13px] font-semibold text-brand-strong underline underline-offset-4">Soy el dueño</Link>

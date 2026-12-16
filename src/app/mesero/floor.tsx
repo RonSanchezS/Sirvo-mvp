@@ -1,12 +1,12 @@
 "use client";
 
 import {
-  ArrowRightLeft, Banknote, BellRing, Undo2, Wallet, Check, CircleDashed, CirclePlus, DoorOpen, HandPlatter, Hourglass, type LucideIcon, Users,
-  UtensilsCrossed,
+  Armchair, ArrowRightLeft, Ban, BellRing, Check, CircleCheck, CirclePlus, Clock, CookingPot, DoorOpen, History, Hourglass, type LucideIcon,
+  NotebookPen, ReceiptText, Timer, TriangleAlert, Undo2, Users, Utensils, UtensilsCrossed, Wallet,
 } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
 import { CARD, ScreenHeader } from "@/app/m/[token]/ui";
 import { StateBadge } from "@/components/state-badge";
@@ -16,32 +16,49 @@ import { Screen } from "@/components/motion/screen";
 import { SkeletonList } from "@/components/ui/skeleton";
 import { getErrorMessage } from "@/lib/errors";
 import {
-  canOperate, canPay, canRefund, canVoid, type FloorData, type FloorRow, floorRows, splitReady, TABLE_STATUSES, type TableStatus,
+  canOperate, canPay, canRefund, canVoid, elapsed, type FloorData, type FloorRow, floorRows, splitReady, TABLE_STATUSES, type TableStatus,
 } from "@/lib/floor";
+import { allergyText } from "@/lib/kds";
 import { formatBs } from "@/lib/money";
 import { FADE_IN, LIST_ITEM, SPRING } from "@/lib/motion";
 import { callRpc } from "@/lib/rpc";
 import { watchResync } from "@/lib/resync";
 import { createBrowserSupabaseClient, hasBrowserSession } from "@/lib/supabase/browser";
-import { groupByOrder, type StatusOrder } from "@/lib/table-status";
+import { groupByOrder, type ItemState, type StatusOrder } from "@/lib/table-status";
 
 import { ShiftHistory } from "./history";
 import { type BillItem, PaymentDialog, RefundDialog } from "./payment";
 import { FloorSkeleton } from "./skeletons";
-import { BTN, CANCEL, DANGER, DIALOG, PRIMARY, REASON, SECONDARY } from "./styles";
+import { BTN, CANCEL, DANGER, DIALOG, PRIMARY, REASON, SECONDARY, SUCCESS } from "./styles";
 import { WaiterOrder } from "./waiter-order";
 
-type Ready = { id: string; session_id: string; dish_name: string; portion_name: string };
+type Mods = { removed_ingredients: string[]; extras: { name: string }[]; notes: string | null; allergens: string[]; allergy_note: string | null };
+type Ready = Mods & {
+  id: string; session_id: string; dish_id: string; dish_name: string; portion_name: string; ready_at: string | null; ready_overdue: boolean;
+};
+type DetailItem = BillItem & Mods & { preparing_at: string | null; ready_at: string | null; delivered_at: string | null };
+const MODS = "removed_ingredients, extras, notes, allergens, allergy_note";
 const EMPTY: FloorData = { tables: [], sessions: [], calls: [], pending: [], balances: [] };
 
 const ICONS: Record<TableStatus, LucideIcon> = {
-  llamando: BellRing, por_confirmar: Hourglass, con_saldo: Banknote, abierta: Users, libre: CircleDashed,
+  llamando: BellRing, por_confirmar: Hourglass, con_saldo: ReceiptText, abierta: Users, libre: CircleCheck,
 };
 const TONE: Record<TableStatus, string> = {
-  llamando: "border-brand-strong text-brand-strong", por_confirmar: "border-brand-strong text-ink",
-  con_saldo: "border-border text-ink", abierta: "border-border text-ink", libre: "border-border text-ink-muted",
+  llamando: "border-brand/30 bg-brand/15 text-brand-strong", por_confirmar: "border-gold bg-gold/30 text-ink",
+  con_saldo: "border-border bg-border text-ink", abierta: "border-border bg-border/50 text-ink", libre: "border-border bg-surface text-ink-muted",
 };
+const PILL = "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] leading-[14px] font-bold";
+const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("es-BO", { hour: "2-digit", minute: "2-digit", hour12: false });
 
+/** Reloj de los «hace N min»; medio minuto basta. */
+function useNow() {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
+}
 
 /** Salón en vivo por `local:<id>:floor` (D17: aviso mínimo y se vuelve a leer, como useKdsItems). */
 function useFloor(localId: string) {
@@ -64,14 +81,14 @@ function useFloor(localId: string) {
       if (!session) { console.warn("[floor] no session"); return setError(true); }
       const [t, s, calls, pending, items] = await Promise.all([
         c.from("tables").select("id, number").eq("local_id", localId).eq("active", true).order("number"),
-        c.from("table_sessions").select("id, table_id, assigned_staff_id").eq("local_id", localId).eq("status", "open"),
+        c.from("table_sessions").select("id, table_id, assigned_staff_id, opened_at").eq("local_id", localId).eq("status", "open"),
         c.from("waiter_calls").select("id, session_id, created_at").eq("local_id", localId).is("resolved_at", null).order("created_at"),
         c.from("orders").select("id, session_id").eq("local_id", localId).eq("status", "pending_confirmation"),
-        c.from("order_items").select("id, session_id, dish_name, portion_name").eq("local_id", localId).eq("state", "listo").order("ready_at"),
+        c.from("order_items").select(`id, session_id, dish_id, dish_name, portion_name, ready_at, ready_overdue, ${MODS}`).eq("local_id", localId).eq("state", "listo").order("ready_at"),
       ]);
       const ids = (s.data ?? []).map((x) => x.id);
       const b = ids.length
-        ? await c.from("session_balance_v").select("session_id, balance_cents").in("session_id", ids)
+        ? await c.from("session_balance_v").select("session_id, balance_cents, total_cents").in("session_id", ids)
         : { data: [], error: null };
       if (n !== seq.current) return; // una respuesta vieja no pisa a una más nueva
       const failed = t.error ?? s.error ?? calls.error ?? pending.error ?? items.error ?? b.error;
@@ -83,7 +100,7 @@ function useFloor(localId: string) {
         tables: t.data ?? [], sessions: s.data ?? [], pending: pending.data ?? [], balances: (b.data ?? []) as FloorData["balances"],
         calls: (calls.data ?? []).filter((x) => open.has(x.session_id)),
       });
-      setReady((items.data ?? []).filter((x) => open.has(x.session_id)));
+      setReady(((items.data ?? []) as Ready[]).filter((x) => open.has(x.session_id)));
       setVersion((v) => v + 1);
     } catch {
       if (n !== seq.current) return;
@@ -111,10 +128,13 @@ function useFloor(localId: string) {
   return { data, ready, error, loaded, signedOut, version, refetch };
 }
 
-const TABS = [["mesas", "Mesas"], ["listos", "Listos"], ["historial", "Historial"]] as const;
+const TABS = [["mesas", "Mesas", Armchair], ["listos", "Listos", CookingPot], ["historial", "Historial", History]] as const;
 
 /** F5.3: pestañas Mesas, Listos e Historial de la app del mesero. */
-export function Floor({ localId, staffId, roles }: { localId: string; staffId: string; roles: string[] }) {
+export function Floor({ localId, staffId, roles, staffNames }: {
+  localId: string; staffId: string; roles: string[]; staffNames: Record<string, string>;
+}) {
+  const now = useNow();
   const { data, ready, error, loaded, signedOut, version, refetch } = useFloor(localId);
   const [tab, setTab] = useState<(typeof TABS)[number][0]>("mesas");
   const [openId, setOpenId] = useState<string | null>(null);
@@ -126,6 +146,10 @@ export function Floor({ localId, staffId, roles }: { localId: string; staffId: s
   const { mine: myReady, others: othersReady } = splitReady(ready, rows);
   const tableOf = (sessionId: string) => rows.find((r) => r.session?.id === sessionId)?.number;
   const calls = [...data.calls].sort((a, b) => Number(mine.has(b.session_id)) - Number(mine.has(a.session_id)));
+  const readyCount = (sessionId?: string) => ready.filter((i) => i.session_id === sessionId).length;
+  const readyTables = [...new Set(myReady.map((i) => tableOf(i.session_id)))].map((n) => `Mesa ${n}`);
+  const free = rows.filter((x) => !x.session).length;
+  const photos = useDishPhotos(myReady.map((i) => i.dish_id));
   const selected = rows.find((r) => r.id === openId) ?? null;
 
   async function run(name: string, args: Record<string, unknown>) {
@@ -141,18 +165,27 @@ export function Floor({ localId, staffId, roles }: { localId: string; staffId: s
 
   return (
     <section aria-label="Salón" className="flex min-w-0 flex-col gap-4">
-      <div role="tablist" aria-label="Secciones" className="grid grid-cols-[repeat(3,minmax(0,1fr))] gap-1 rounded-lg border border-border bg-surface p-1">
-        {TABS.map(([id, label]) => (
-          <button key={id} type="button" role="tab" id={`tab-${id}`} aria-selected={tab === id} aria-controls={`panel-${id}`}
-            onClick={() => setTab(id)}
-            className={`relative min-h-12 min-w-0 rounded-md px-2 text-base font-semibold transition-colors duration-200 motion-reduce:transition-none ${tab === id ? "text-white" : "text-ink-muted"}`}>
-            {tab === id && (
-              <m.span layoutId="floor-tab-indicator" transition={SPRING.layout} aria-hidden="true"
-                className="absolute inset-0 rounded-md bg-brand-strong" />
-            )}
-            <span className="relative">{label}{id === "listos" && myReady.length > 0 && <> <Pop value={myReady.length}>({myReady.length})</Pop></>}</span>
-          </button>
-        ))}
+      {/* Barra inferior fija (Stitch); queda debajo de las pantallas apiladas (z-20). */}
+      <div className="fixed inset-x-0 bottom-0 z-10 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgba(43,43,43,0.06)]">
+        <div role="tablist" aria-label="Secciones" className="mx-auto grid h-16 max-w-[720px] grid-cols-[repeat(3,minmax(0,1fr))] px-4">
+          {TABS.map(([id, label, Icon]) => (
+            <button key={id} type="button" role="tab" id={`tab-${id}`} aria-selected={tab === id} aria-controls={`panel-${id}`}
+              onClick={() => { setTab(id); window.scrollTo(0, 0); }}
+              className={`relative flex min-w-0 flex-col items-center justify-center gap-1 text-[11px] leading-[14px] font-bold tracking-[0.04em] transition-colors duration-200 motion-reduce:transition-none ${tab === id ? "text-brand-strong" : "text-ink-muted"}`}>
+              {tab === id && (
+                <m.span layoutId="floor-tab-indicator" transition={SPRING.layout} aria-hidden="true"
+                  className="absolute top-0 h-[3px] w-12 rounded-b-full bg-brand-strong" />
+              )}
+              <Icon aria-hidden="true" className="size-6" />
+              <span>{label}</span>
+              {id === "listos" && myReady.length > 0 && (
+                <Pop value={myReady.length} className="absolute top-1.5 left-[calc(50%+4px)] min-w-[18px] rounded-full bg-brand-strong px-1 text-center text-[10px] leading-[18px] tracking-normal text-white">
+                  {myReady.length}
+                </Pop>
+              )}
+            </button>
+          ))}
+        </div>
       </div>
 
       {signedOut ? (
@@ -164,20 +197,33 @@ export function Floor({ localId, staffId, roles }: { localId: string; staffId: s
 
       {tab === "mesas" && (
         <div role="tabpanel" id="panel-mesas" aria-labelledby="tab-mesas" className={`flex min-w-0 flex-col gap-4 ${FADE_IN}`}>
+          {rows.length > 0 && (
+            <p className="flex items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2.5 text-[13px] leading-4 font-semibold text-ink">
+              <CircleCheck aria-hidden="true" className="size-4 text-success" />{free} {free === 1 ? "mesa libre" : "mesas libres"}
+            </p>
+          )}
           {calls.length > 0 && (
             <m.ul layout="position" transition={{ layout: SPRING.layout }} aria-label="Llamados" className="flex flex-col gap-2">
               <AnimatePresence initial={false}>
               {calls.map((c) => (
                 <m.li key={c.id} layout="position" variants={LIST_ITEM} initial="initial" animate="animate" exit="exit"
-                  transition={{ layout: SPRING.layout }} className={`${CARD} flex min-w-0 items-center justify-between gap-3 border-brand-strong p-3`}>
-                  <span className="flex min-w-0 items-center gap-2 text-base font-semibold text-ink">
-                    <BellRing aria-hidden="true" className="size-5 shrink-0 text-brand-strong" />
-                    <span className="truncate">Mesa {tableOf(c.session_id)} te llama</span>
+                  transition={{ layout: SPRING.layout }} className={`${CARD} flex min-w-0 items-center justify-between gap-2 p-2`}>
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span aria-hidden="true" className="relative flex size-10 shrink-0 items-center justify-center rounded-full bg-brand/15 text-brand-strong">
+                      <BellRing className="size-5" />
+                      <span className="absolute -top-0.5 -right-0.5 size-3 rounded-full bg-brand-strong ring-2 ring-surface" />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-[13px] leading-[18px] text-ink-muted">
+                        <strong className="font-bold text-brand-strong">Mesa {tableOf(c.session_id)}</strong> te llama
+                      </span>
+                      <span className="block truncate text-[11px] leading-[14px] font-bold text-ink-muted">Hace {elapsed(c.created_at, now)}</span>
+                    </span>
                   </span>
                   {operator && (
                     <button type="button" disabled={busy} onClick={() => void run("resolve_call", { p_call: c.id })}
-                      aria-label={`Atendido, mesa ${tableOf(c.session_id)}`} className={`${PRIMARY} shrink-0`}>
-                      <Check aria-hidden="true" className="size-5" />Atendido
+                      aria-label={`Atendido, mesa ${tableOf(c.session_id)}`} className={`${SUCCESS} shrink-0 px-3 text-[13px]`}>
+                      <Check aria-hidden="true" className="size-4" />Atendido
                     </button>
                   )}
                 </m.li>
@@ -185,8 +231,9 @@ export function Floor({ localId, staffId, roles }: { localId: string; staffId: s
               </AnimatePresence>
             </m.ul>
           )}
-          <TableGroup title="Mis mesas" rows={rows.filter((r) => r.mine)} onOpen={setOpenId} />
-          <TableGroup title="Otras mesas" rows={rows.filter((r) => !r.mine)} onOpen={setOpenId} />
+          {rows.length > 0 && <StatusLegend rows={rows} />}
+          <TableGroup title="Mis mesas" rows={rows.filter((r) => r.mine)} now={now} readyCount={readyCount} onOpen={setOpenId} />
+          <TableGroup title="Otras mesas" rows={rows.filter((r) => !r.mine)} now={now} readyCount={readyCount} onOpen={setOpenId} />
           {!loaded && !error && <FloorSkeleton />}
           {loaded && !rows.length && <p className="text-ink-muted">Todavía no hay mesas.</p>}
         </div>
@@ -195,32 +242,63 @@ export function Floor({ localId, staffId, roles }: { localId: string; staffId: s
       {tab === "listos" && (
         <div role="tabpanel" id="panel-listos" aria-labelledby="tab-listos" className={FADE_IN}>
           {myReady.length ? (
-            <ul className="flex flex-col gap-2">
-              <AnimatePresence initial={false}>
-              {myReady.map((i) => (
-                <m.li key={i.id} layout="position" variants={LIST_ITEM} initial="initial" animate="animate" exit="exit"
-                  transition={{ layout: SPRING.layout }} className={`${CARD} flex min-w-0 items-center justify-between gap-3 p-3`}>
-                  <span className="min-w-0">
-                    <span className="block truncate text-base font-semibold text-ink">{i.dish_name}</span>
-                    <span className="block text-sm text-ink-muted">Mesa {tableOf(i.session_id)} · {i.portion_name}</span>
-                  </span>
-                  {operator ? (
-                    <button type="button" disabled={busy} onClick={() => void run("deliver_item", { p_item: i.id })}
-                      aria-label={`Entregar ${i.dish_name}, mesa ${tableOf(i.session_id)}`} className={`${PRIMARY} shrink-0`}>
-                      <HandPlatter aria-hidden="true" className="size-5" />Entregar
-                    </button>
-                  ) : <StateBadge state="listo" className="shrink-0" />}
-                </m.li>
-              ))}
-              </AnimatePresence>
-            </ul>
+            <div className="flex flex-col gap-4">
+              <div className="rounded-card bg-success p-4 text-white">
+                <p className="flex items-center gap-2 text-[11px] leading-[14px] font-bold tracking-[0.04em] uppercase">
+                  <BellRing aria-hidden="true" className="size-5" />Aviso de cocina
+                </p>
+                <p className="mt-1 text-lg leading-6 font-semibold">{myReady.length} {myReady.length === 1 ? "plato listo" : "platos listos"} para retirar</p>
+                <p className="text-[13px] leading-[18px]">Cocina completó platos para {new Intl.ListFormat("es").format(readyTables)}.</p>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <h2 className="text-xl leading-[26px] font-semibold tracking-tight text-ink">Platos para entregar</h2>
+                  <p className="text-[13px] leading-[18px] text-ink-muted">Sirve rápido para que lleguen calientes.</p>
+                </div>
+                <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-full bg-gold/40 text-[15px] font-bold text-ink">{myReady.length}</span>
+              </div>
+              <ul className="flex flex-col gap-3">
+                <AnimatePresence initial={false}>
+                {myReady.map((i) => (
+                  <m.li key={i.id} layout="position" variants={LIST_ITEM} initial="initial" animate="animate" exit="exit"
+                    transition={{ layout: SPRING.layout }} className={`${CARD} flex min-w-0 flex-col gap-3 p-4 shadow-[0_2px_12px_rgba(43,43,43,0.06)]`}>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="rounded-lg bg-success px-2 py-1 text-lg leading-6 font-semibold text-white">Mesa {tableOf(i.session_id)}</span>
+                      <span className={`${PILL} py-1 ${i.ready_overdue ? "bg-brand/15 text-brand-strong" : "bg-success/8 text-success"}`}>
+                        {i.ready_overdue ? <TriangleAlert aria-hidden="true" className="size-3.5" /> : <Timer aria-hidden="true" className="size-3.5" />}
+                        Listo hace {elapsed(i.ready_at, now)}
+                      </span>
+                    </div>
+                    <div className="flex min-w-0 items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <h3 className="text-lg leading-6 font-semibold break-words text-ink"><span className="text-brand-strong">1×</span> {i.dish_name}</h3>
+                        <p className="text-[13px] leading-[18px] text-ink-muted">{i.portion_name}</p>
+                        <ItemMods item={i} />
+                      </div>
+                      <DishPhoto path={photos[i.dish_id]} />
+                    </div>
+                    {operator ? (
+                      <button type="button" disabled={busy} onClick={() => void run("deliver_item", { p_item: i.id })}
+                        aria-label={`Entregar en mesa ${tableOf(i.session_id)}: ${i.dish_name}`} className={`${SUCCESS} w-full text-[15px]`}>
+                        <CircleCheck aria-hidden="true" className="size-5" />Entregar en mesa {tableOf(i.session_id)}
+                      </button>
+                    ) : <StateBadge state="listo" className="self-start" />}
+                  </m.li>
+                ))}
+                </AnimatePresence>
+              </ul>
+            </div>
           ) : error ? <p className="text-ink-muted">No pudimos cargar tus platos listos todavía.</p>
-            : !loaded ? <SkeletonList label="Cargando platos listos…" rows={2} itemClassName="h-[74px]" />
+            : !loaded ? <SkeletonList label="Cargando platos listos…" rows={2} itemClassName="h-[196px]" />
             : (
-              <p className="text-ink-muted">
+              <div className={`${CARD} flex flex-col items-center px-4 py-8 text-center`}>
+                <span aria-hidden="true" className="mb-3 flex size-16 items-center justify-center rounded-full bg-success/8 text-success"><CircleCheck className="size-9" /></span>
+                <h2 className="text-lg leading-6 font-semibold text-ink">Nada por retirar</h2>
+                <p className="mt-1 max-w-[280px] text-sm text-ink-muted">
                 No tienes platos listos para retirar.
                 {othersReady > 0 && ` Hay ${othersReady} ${othersReady === 1 ? "plato listo" : "platos listos"} en otras mesas: ábrelas desde Mesas.`}
-              </p>
+                </p>
+              </div>
             )}
         </div>
       )}
@@ -233,10 +311,11 @@ export function Floor({ localId, staffId, roles }: { localId: string; staffId: s
 
       <AnimatePresence>
         {selected && (
-          <TableDetail key="table-detail" row={selected} localId={localId} roles={roles} version={version} busy={busy} failure={failure}
+          <TableDetail key="table-detail" row={selected} now={now} waiter={staffNames[selected.session?.assigned_staff_id ?? ""]} localId={localId} roles={roles} version={version} busy={busy} failure={failure}
             calls={data.calls.filter((c) => c.session_id === selected.session?.id)}
             free={rows.filter((r) => !r.session)}
             balance={data.balances.find((b) => b.session_id === selected.session?.id)?.balance_cents ?? 0}
+            total={data.balances.find((b) => b.session_id === selected.session?.id)?.total_cents ?? 0}
             onRun={run} onRefetch={() => void refetch()} onMoved={setOpenId} onClose={() => { setOpenId(null); setFailure(null); }} />
         )}
       </AnimatePresence>
@@ -244,25 +323,62 @@ export function Floor({ localId, staffId, roles }: { localId: string; staffId: s
   );
 }
 
-function TableGroup({ title, rows, onOpen }: { title: string; rows: FloorRow[]; onOpen: (id: string) => void }) {
+/** Cuántas mesas hay en cada estado (Stitch: tira de leyenda sobre la grilla). */
+function StatusLegend({ rows }: { rows: FloorRow[] }) {
+  return (
+    <ul aria-label="Mesas por estado" className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none]">
+      {(["libre", "abierta", "por_confirmar", "llamando", "con_saldo"] as const).map((status) => {
+        const Icon = ICONS[status];
+        return (
+          <li key={status} className={`${PILL} border py-1 ${TONE[status]}`}>
+            <Icon aria-hidden="true" className="size-3.5" />{TABLE_STATUSES[status]} ({rows.filter((r) => r.status === status).length})
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function TableGroup({ title, rows, now, readyCount, onOpen }: {
+  title: string; rows: FloorRow[]; now: number; readyCount: (sessionId?: string) => number; onOpen: (id: string) => void;
+}) {
   if (!rows.length) return null;
   return (
     <m.div layout="position" transition={{ layout: SPRING.layout }} className="flex min-w-0 flex-col gap-2">
-      <h2 className="text-lg font-semibold text-ink">{title}</h2>
-      {/* Stitch "Mesas – App Camarero" (2dc210a0…): grilla de tarjetas con número grande y estado. */}
-      <ul className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-2">
+      <h2 className="text-[15px] leading-5 font-semibold text-ink">{title}</h2>
+      {/* Stitch "Mesas – App Camarero" (2dc210a0…): grilla de tres columnas; el verde marca platos por retirar. */}
+      <ul className="grid grid-cols-[repeat(3,minmax(0,1fr))] gap-2 sm:grid-cols-[repeat(4,minmax(0,1fr))]">
         {rows.map((r) => {
           const Icon = ICONS[r.status];
+          const ready = r.session ? readyCount(r.session.id) : 0;
+          const urgent = r.status === "llamando" || r.status === "por_confirmar";
+          const green = ready > 0 && !urgent;
           return (
             <m.li key={r.id} layout="position" layoutId={`mesa-${r.id}`} transition={{ layout: SPRING.layout }} className="min-w-0">
               <button type="button" onClick={() => onOpen(r.id)} data-testid={`mesa-${r.number}`}
-                className={`${CARD} relative flex min-h-24 w-full min-w-0 flex-col items-start justify-between gap-2 p-3 text-left ${TONE[r.status]}`}>
-                <span className="text-2xl font-bold text-ink">Mesa {r.number}</span>
-                <span className="inline-flex min-w-0 items-center gap-1.5 text-sm font-semibold">
-                  <Icon aria-hidden="true" className="size-4 shrink-0" />
-                  <span className="truncate">{TABLE_STATUSES[r.status]}</span>
+                className={`relative flex min-h-[104px] w-full min-w-0 flex-col items-stretch justify-between gap-2 rounded-card border p-2 text-left shadow-[0_1px_3px_rgba(43,43,43,0.06)] ${green ? "border-success bg-success text-white" : TONE[r.status]}`}>
+                <span className="flex items-start justify-between gap-1">
+                  <span className={`text-lg leading-6 font-bold ${r.status === "libre" ? "text-ink" : ""}`}>
+                    <span aria-hidden="true">M{r.number}</span><span className="sr-only">Mesa {r.number}</span>
+                  </span>
+                  {ready > 0 ? (
+                    <span className={`${PILL} bg-surface px-1.5 text-success`}>
+                      <Utensils aria-hidden="true" className="size-3.5" />{ready}<span className="sr-only"> {ready === 1 ? "plato listo" : "platos listos"}</span>
+                    </span>
+                  ) : <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />}
                 </span>
-                <Flash trigger={r.status === "por_confirmar" || r.status === "llamando" ? r.status : null} />
+                {green && (
+                  <span aria-hidden="true" className="rounded-lg bg-surface py-1 text-center text-sm leading-5 font-bold text-success">Listo</span>
+                )}
+                <span className="flex min-w-0 flex-col">
+                  <span className="truncate text-[11px] leading-[14px] font-bold">{TABLE_STATUSES[r.status]}</span>
+                  {r.session?.opened_at && (
+                    <span className="flex items-center gap-1 text-[13px] leading-[18px]">
+                      <Clock aria-hidden="true" className="size-3 shrink-0" /><span className="truncate">{elapsed(r.session.opened_at, now)}</span>
+                    </span>
+                  )}
+                </span>
+                <Flash trigger={urgent ? r.status : null} />
               </button>
             </m.li>
           );
@@ -272,13 +388,89 @@ function TableGroup({ title, rows, onOpen }: { title: string; rows: FloorRow[]; 
   );
 }
 
-function TableDetail({ row, localId, roles, version, busy, failure, calls, free, balance, onRun, onRefetch, onMoved, onClose }: {
-  row: FloorRow; localId: string; roles: string[]; version: number; busy: boolean; failure: string | null;
-  calls: FloorData["calls"]; free: FloorRow[]; balance: number;
+/** Cambios del plato y alergia: lo que el mesero comprueba antes de servir. */
+function ItemMods({ item }: { item: Mods }) {
+  const changes = [...item.removed_ingredients.map((n) => `Sin ${n}`), ...item.extras.map((e) => `Con ${e.name}`), item.notes].filter(Boolean).join(" · ");
+  const names = useAllergenNames(item.allergens.length > 0);
+  const allergy = allergyText({ ...item, allergens: item.allergens.map((code) => names[code] ?? code) });
+  return (
+    <>
+      {changes && (
+        <p className="mt-2 flex w-fit max-w-full items-start gap-1 rounded-md bg-gold/30 px-2 py-1 text-[11px] leading-[14px] font-bold text-ink">
+          <NotebookPen aria-hidden="true" className="size-3.5 shrink-0" /><span className="min-w-0 break-words">{changes}</span>
+        </p>
+      )}
+      {allergy && (
+        <p className="mt-2 flex w-fit max-w-full items-start gap-1 rounded-md bg-brand/15 px-2 py-1 text-[11px] leading-[14px] font-bold text-brand-strong">
+          <TriangleAlert aria-hidden="true" className="size-3.5 shrink-0" /><span className="min-w-0 break-words">{allergy}</span>
+        </p>
+      )}
+    </>
+  );
+}
+
+/** order_items guarda códigos («mani»); el mesero lee el nombre («Maní»). Si la lectura falla queda el código: la alergia nunca se oculta. */
+function useAllergenNames(needed: boolean) {
+  const [names, setNames] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!needed) return;
+    void createBrowserSupabaseClient().from("allergens").select("code, name")
+      .then(({ data }) => { if (data) setNames(Object.fromEntries(data.map((a) => [a.code, a.name]))); }, () => {});
+  }, [needed]);
+  return names;
+}
+
+/** Miniatura decorativa (el nombre va al lado); sin foto no ocupa espacio. */
+function DishPhoto({ path }: { path: string | null | undefined }) {
+  if (!path) return null;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={createBrowserSupabaseClient().storage.from("dish-images").getPublicUrl(path).data.publicUrl} alt="" loading="lazy"
+      className="size-20 shrink-0 rounded-card bg-bg object-cover" />
+  );
+}
+
+/** Fotos de los platos listos. Lectura aparte: si falla, la lista sigue completa sin fotos. */
+function useDishPhotos(dishIds: string[]) {
+  const [photos, setPhotos] = useState<Record<string, string | null>>({});
+  const key = [...new Set(dishIds)].sort().join(",");
+  useEffect(() => {
+    if (!key) return;
+    void createBrowserSupabaseClient().from("dishes").select("id, image_path").in("id", key.split(","))
+      .then(({ data }) => { if (data) setPhotos(Object.fromEntries(data.map((d) => [d.id, d.image_path]))); }, () => {});
+  }, [key]);
+  return photos;
+}
+
+/** Secciones del detalle de mesa (Stitch a9efe0d4…), con los estados de ítem de cada una. */
+const SECTIONS: { title: string; icon: LucideIcon; states: ItemState[]; tone: string }[] = [
+  { title: "En cocina", icon: CookingPot, states: ["nuevo", "preparando"], tone: "bg-gold/30 text-ink" },
+  { title: "Listo para entregar", icon: BellRing, states: ["listo"], tone: "bg-success text-white" },
+  { title: "Entregados", icon: CircleCheck, states: ["entregado"], tone: "bg-border text-ink" },
+  { title: "Anulados", icon: Ban, states: ["anulado", "rechazado"], tone: "bg-border text-ink" },
+];
+const BADGE: Partial<Record<ItemState, string>> = {
+  preparando: "border-transparent bg-gold/30", listo: "border-transparent bg-success text-white", entregado: "border-transparent bg-success/8 text-success",
+};
+
+function SectionTitle({ icon: Icon, title, count, tone }: { icon: LucideIcon; title: ReactNode; count: number; tone: string }) {
+  return (
+    <div className="flex items-center justify-between gap-2 px-1">
+      <h3 className="flex min-w-0 items-center gap-2 text-lg leading-6 font-semibold tracking-tight text-ink">
+        <Icon aria-hidden="true" className="size-[18px] shrink-0 text-ink-muted" />{title}
+      </h3>
+      <span className={`${PILL} ${tone}`}>{count} {count === 1 ? "plato" : "platos"}</span>
+    </div>
+  );
+}
+
+function TableDetail({ row, now, waiter, localId, roles, version, busy, failure, calls, free, balance, total, onRun, onRefetch, onMoved, onClose }: {
+  row: FloorRow; now: number; waiter?: string; localId: string; roles: string[]; version: number; busy: boolean; failure: string | null;
+  calls: FloorData["calls"]; free: FloorRow[]; balance: number; total: number;
   onRun: (name: string, args: Record<string, unknown>) => Promise<boolean>; onRefetch: () => void; onMoved: (tableId: string) => void; onClose: () => void;
 }) {
   const [orders, setOrders] = useState<StatusOrder[]>([]);
-  const [items, setItems] = useState<BillItem[]>([]);
+  const [items, setItems] = useState<DetailItem[]>([]);
   const [voiding, setVoiding] = useState<BillItem | null>(null);
   const [reason, setReason] = useState("");
   const [ordering, setOrdering] = useState(false);
@@ -298,18 +490,21 @@ function TableDetail({ row, localId, roles, version, busy, failure, calls, free,
     const c = createBrowserSupabaseClient();
     void Promise.all([
       c.from("orders").select("id, status, created_at").eq("session_id", sessionId).order("created_at"),
-      c.from("order_items").select("id, order_id, dish_name, portion_name, state, void_reason, created_at, unit_price_cents, qty")
+      c.from("order_items").select(`id, order_id, dish_name, portion_name, state, void_reason, created_at, preparing_at, ready_at, delivered_at, unit_price_cents, qty, ${MODS}`)
         .eq("session_id", sessionId).order("created_at"),
     ]).then(([o, i]) => {
       if (o.error || i.error) return setLoadFailed(true); // conserva lo último que se vio
       setLoadFailed(false);
       setDetailLoaded(true);
       setOrders((o.data ?? []) as StatusOrder[]);
-      setItems((i.data ?? []) as BillItem[]);
+      setItems((i.data ?? []) as DetailItem[]);
     }, () => setLoadFailed(true));
   }, [sessionId, version]);
 
   const groups = sessionId ? groupByOrder(orders, items) : [];
+  const pending = groups.filter((g) => g.order.status === "pending_confirmation");
+  const sent = groups.filter((g) => g.order.status !== "pending_confirmation").flatMap((g) => g.items);
+  const StatusIcon = ICONS[row.status];
 
   async function voidItem() {
     if (!voiding || !reason.trim()) return;
@@ -326,15 +521,55 @@ function TableDetail({ row, localId, roles, version, busy, failure, calls, free,
     if (await onRun("release_table", { p_session: sessionId, p_reason: reason.trim() })) onClose();
   }
 
+  const itemCard = (i: DetailItem) => {
+    const at = i.state === "preparando" ? elapsed(i.preparing_at, now) : i.state === "listo" ? i.ready_at && `hace ${elapsed(i.ready_at, now)}`
+      : i.state === "entregado" ? i.delivered_at && hhmm(i.delivered_at) : "";
+    return (
+      <m.li key={i.id} layout="position" layoutId={`item-${i.id}`} transition={{ layout: SPRING.layout }}
+        className={`relative flex min-w-0 flex-col gap-3 rounded-2xl border p-3.5 ${i.state === "listo" ? "border-success bg-surface" : "border-border bg-surface"}`}>
+        <Flash trigger={i.state} />
+        <div className="flex min-w-0 items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="mb-1 flex flex-wrap items-center gap-1.5 text-[11px] leading-[14px] font-bold text-ink-muted">
+              <Pop value={i.state}><StateBadge state={i.state} className={`h-6 gap-1 px-2 text-[11px] font-bold ${BADGE[i.state] ?? ""}`} /></Pop>
+              {at}
+            </div>
+            <p className="text-base leading-snug font-semibold break-words text-ink">{i.dish_name}</p>
+            <p className="mt-0.5 text-[13px] leading-[18px] text-ink-muted">{i.portion_name}{i.void_reason ? ` · ${i.void_reason}` : ""}</p>
+            <ItemMods item={i} />
+            <p className={`mt-2 text-[15px] leading-[18px] font-bold ${i.state === "anulado" || i.state === "rechazado" ? "text-ink-muted line-through" : "text-ink"}`}>
+              {formatBs(i.unit_price_cents * i.qty)}
+            </p>
+          </div>
+          {canVoid(roles, i.state) && (
+            <button type="button" disabled={busy} aria-label={`Anular ${i.dish_name}`}
+              onClick={() => { setReason(""); setVoiding(i); }} className={`${SECONDARY} shrink-0 px-3 text-[13px]`}>
+              Anular
+            </button>
+          )}
+        </div>
+        {i.state === "listo" && operator && (
+          <button type="button" disabled={busy} aria-label={`Marcar entregado: ${i.dish_name}`}
+            onClick={() => void onRun("deliver_item", { p_item: i.id })} className={`${SUCCESS} w-full text-[13px]`}>
+            <Check aria-hidden="true" className="size-[18px]" />Marcar entregado
+          </button>
+        )}
+      </m.li>
+    );
+  };
+
   return (
     <>
     <Screen label={`Mesa ${row.number}`}>
-      <ScreenHeader title={`Mesa ${row.number}`} onBack={onClose} backLabel="Volver a mesas" />
-      <div className="mx-auto flex max-w-md min-w-0 flex-col gap-4 px-4 pt-4 pb-8">
-        <p className="inline-flex items-center gap-2 text-base font-semibold text-ink">
-          {(() => { const Icon = ICONS[row.status]; return <Icon aria-hidden="true" className="size-5" />; })()}
-          {TABLE_STATUSES[row.status]}
+      <ScreenHeader title={`Mesa ${row.number}`} onBack={onClose} backLabel="Volver a mesas">
+        <p className="mx-auto -mt-3 flex max-w-md items-center whitespace-nowrap gap-x-1.5 pr-4 pb-2.5 pl-[56px] text-[13px] leading-[18px] text-ink-muted">
+          <StatusIcon aria-hidden="true" className="size-4 shrink-0" />
+          <span className="font-semibold text-ink">{TABLE_STATUSES[row.status]}</span>
+          {row.session?.opened_at && <span>· {elapsed(row.session.opened_at, now)}</span>}
+          {waiter && <span className="min-w-0 truncate">· Mesero: {waiter}</span>}
         </p>
+      </ScreenHeader>
+      <div className="mx-auto flex max-w-md min-w-0 flex-col gap-4 px-4 pt-4 pb-8">
         {failure && <p role="alert" className="text-sm font-semibold text-brand-strong">{failure}</p>}
         {notice && <p role="status" className="text-base font-semibold text-ink">{notice}</p>}
 
@@ -352,41 +587,19 @@ function TableDetail({ row, localId, roles, version, busy, failure, calls, free,
           </button>
         ))}
 
-        {groups.map(({ order, items: list }) => (
-          <m.section key={order.id} layout="position" transition={{ layout: SPRING.layout }}
-            aria-label={order.status === "pending_confirmation" ? "Pedido por confirmar" : "Pedido"}
-            className={`${CARD} relative flex min-w-0 flex-col gap-2 p-3 ${order.status === "pending_confirmation" ? "border-brand-strong" : ""}`}>
+        {sessionId && operator && (
+          <button type="button" className={`${BTN} border border-border bg-surface text-[13px] text-brand-strong`} onClick={() => { setNotice(""); setOrdering(true); }}>
+            <UtensilsCrossed aria-hidden="true" className="size-[18px]" />Agregar pedido
+          </button>
+        )}
+
+        {pending.map(({ order, items: list }) => (
+          <m.section key={order.id} layout="position" transition={{ layout: SPRING.layout }} aria-label="Pedido por confirmar"
+            className="relative flex min-w-0 flex-col gap-3 rounded-2xl border border-gold bg-gold/10 p-3">
             <Flash trigger={order.status} />
-            <h3 className="flex items-center gap-2 text-base font-semibold text-ink">
-              {order.status === "pending_confirmation" && <Hourglass aria-hidden="true" className="size-5 text-brand-strong" />}
-              {order.status === "pending_confirmation" ? "Por confirmar" : "Pedido"} ·{" "}
-              {new Date(order.created_at).toLocaleTimeString("es-BO", { hour: "2-digit", minute: "2-digit", hour12: false })}
-            </h3>
-            <ul className="flex flex-col gap-2">
-              {list.map((i) => (
-                <li key={i.id} className="relative flex min-w-0 flex-wrap items-center justify-between gap-2">
-                  <Flash trigger={i.state} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-base text-ink">{i.dish_name}</span>
-                    <span className="block text-sm text-ink-muted">{i.portion_name}{i.void_reason ? ` · ${i.void_reason}` : ""}</span>
-                  </span>
-                  <Pop value={i.state}><StateBadge state={i.state} /></Pop>
-                  {i.state === "listo" && operator && (
-                    <button type="button" disabled={busy} aria-label={`Entregar ${i.dish_name}`}
-                      onClick={() => void onRun("deliver_item", { p_item: i.id })} className={PRIMARY}>
-                      <HandPlatter aria-hidden="true" className="size-5" />Entregar
-                    </button>
-                  )}
-                  {canVoid(roles, i.state) && (
-                    <button type="button" disabled={busy} aria-label={`Anular ${i.dish_name}`}
-                      onClick={() => { setReason(""); setVoiding(i); }} className={`${SECONDARY} min-w-12`}>
-                      Anular
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
-            {order.status === "pending_confirmation" && operator && (
+            <SectionTitle icon={Hourglass} title={<>Por confirmar · {hhmm(order.created_at)}</>} count={list.length} tone="bg-gold/40 text-ink" />
+            <ul className="flex flex-col gap-2">{list.map(itemCard)}</ul>
+            {operator && (
               <button type="button" disabled={busy} className={PRIMARY}
                 onClick={() => void onRun("confirm_order", { p_order: order.id })}>
                 <Check aria-hidden="true" className="size-5" />Confirmar
@@ -394,18 +607,37 @@ function TableDetail({ row, localId, roles, version, busy, failure, calls, free,
             )}
           </m.section>
         ))}
+        {SECTIONS.map(({ title, icon, states, tone }) => {
+          const list = sent.filter((i) => states.includes(i.state));
+          return list.length > 0 && (
+            <m.section key={title} layout="position" transition={{ layout: SPRING.layout }} aria-label={title} className="flex min-w-0 flex-col gap-2">
+              <SectionTitle icon={icon} title={title} count={list.length} tone={tone} />
+              <ul className="flex flex-col gap-2">{list.map(itemCard)}</ul>
+            </m.section>
+          );
+        })}
         {loadFailed && <p role="alert" className="text-sm font-semibold text-brand-strong">No pudimos actualizar los pedidos de la mesa. Reintentando…</p>}
         {sessionId && !groups.length && detailLoaded && !loadFailed && <p className="text-ink-muted">Sin pedidos todavía.</p>}
 
         {sessionId && (
-          <m.section layout="position" transition={{ layout: SPRING.layout }} aria-label="Cuenta" className={`${CARD} flex min-w-0 flex-col gap-3 p-3`}>
-            <p className="flex items-center justify-between gap-2 text-base text-ink">
-              <span className="font-semibold">{balance < 0 ? "A devolver" : "Saldo"}</span>
-              <span className="text-xl font-bold">{formatBs(balance < 0 ? -balance : balance)}</span>
+          <m.section layout="position" transition={{ layout: SPRING.layout }} aria-label="Cuenta" className={`${CARD} flex min-w-0 flex-col gap-2.5 p-4`}>
+            <p className="flex items-center justify-between gap-2 text-sm text-ink-muted">
+              Consumo total <span className="text-[15px] font-semibold text-ink">{formatBs(total)}</span>
+            </p>
+            {total !== balance && (
+              <p className="flex items-center justify-between gap-2 text-sm font-medium text-success">
+                <span className="flex items-center gap-1.5"><ReceiptText aria-hidden="true" className="size-4" />Ya pagado</span>
+                <span className="text-[15px] font-semibold">-{formatBs(total - balance)}</span>
+              </p>
+            )}
+            <p className="flex items-center justify-between gap-2 border-t border-border pt-3 text-brand-strong">
+              <span className="text-xl leading-tight font-bold">{balance < 0 ? "A devolver" : "Por cobrar"}</span>
+              <span className="text-2xl font-bold tracking-tight">{formatBs(balance < 0 ? -balance : balance)}</span>
             </p>
             {balance > 0 && canPay(roles) && (
-              <button type="button" className={PRIMARY} onClick={() => { setNotice(""); setPaying(true); }}>
-                <Wallet aria-hidden="true" className="size-5" />Cobrar
+              <button type="button" className={`${PRIMARY} mt-1 min-h-14`} onClick={() => { setNotice(""); setPaying(true); }}>
+                <span className="mr-auto flex items-center gap-2.5"><Wallet aria-hidden="true" className="size-6" />Cobrar</span>
+                <span className="rounded-lg bg-black/15 px-3 py-1 text-lg leading-[22px] font-bold">{formatBs(balance)}</span>
               </button>
             )}
             {balance < 0 && canRefund(roles) && (
@@ -414,12 +646,6 @@ function TableDetail({ row, localId, roles, version, busy, failure, calls, free,
               </button>
             )}
           </m.section>
-        )}
-
-        {sessionId && operator && (
-          <m.button layout="position" transition={{ layout: SPRING.layout }} type="button" className={PRIMARY} onClick={() => { setNotice(""); setOrdering(true); }}>
-            <UtensilsCrossed aria-hidden="true" className="size-5" />Agregar pedido
-          </m.button>
         )}
 
         {sessionId && operator && (

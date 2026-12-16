@@ -36,7 +36,7 @@ export function EnablePush({ state, onChange }: { state: PushState; onChange: ()
   if (state.permission === "granted" && state.subscribed) {
     return (
       <p role="status" className="flex items-center gap-2 text-base font-semibold text-ink">
-        <CheckCircle2 aria-hidden="true" className="size-5 text-[#2E7D32]" /> Avisos activados en este dispositivo
+        <CheckCircle2 aria-hidden="true" className="size-5 text-success" /> Avisos activados en este dispositivo
       </p>
     );
   }

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Check, Lock, ShieldCheck } from "lucide-react";
+import { ArrowRight, CircleCheck, Eye, EyeOff, Lock, ShieldCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 
@@ -14,6 +14,7 @@ export default function CambiarPinPage() {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [showPin, setShowPin] = useState(false);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -45,14 +46,14 @@ export default function CambiarPinPage() {
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 pt-6 pb-6">
-      <span className="self-center rounded-full border border-border bg-surface px-3 py-1 text-[11px] font-bold tracking-wider text-ink-muted uppercase">
-        Primer acceso · Seguridad
+      <span className="flex items-center gap-1.5 self-center rounded-full border border-border bg-surface px-3 py-1 text-[11px] font-bold tracking-wider text-ink-muted uppercase">
+        <span aria-hidden="true" className="size-2 rounded-full bg-success" />Primer acceso · Seguridad
       </span>
       <div className="pt-6 pb-4">
         <span className="mb-2 inline-flex size-12 items-center justify-center rounded-xl bg-brand/10 text-brand-strong">
           <ShieldCheck aria-hidden="true" className="size-7" />
         </span>
-        <h1 className="text-2xl font-bold tracking-tight text-ink">Cambia tu PIN</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-ink">Crea tu nuevo PIN</h1>
         <p className="mt-1.5 text-sm text-ink-muted">Por seguridad, define un PIN personal antes de empezar tu turno.</p>
       </div>
       <form onSubmit={onSubmit} className="flex flex-1 flex-col">
@@ -62,12 +63,18 @@ export default function CambiarPinPage() {
             <Input id="currentPin" name="currentPin" type="password" required inputMode="numeric" pattern="\d{4,6}" maxLength={6} autoComplete="current-password" placeholder="••••" className={field} />
           </div>
           <div className="grid gap-2 rounded-xl border border-border bg-surface p-4">
-            <Label htmlFor="newPin" className={label}>PIN nuevo <span className="text-[11px] font-bold text-brand-strong">(4 a 6 dígitos)</span></Label>
-            <Input id="newPin" name="newPin" type="password" required inputMode="numeric" pattern="\d{4,6}" maxLength={6} autoComplete="new-password" placeholder="••••" className={field} />
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="newPin" className={label}>PIN nuevo <span className="text-[11px] font-bold text-brand-strong">(4 a 6 dígitos)</span></Label>
+              <button type="button" aria-label={showPin ? "Ocultar PIN" : "Ver PIN"} onClick={() => setShowPin((v) => !v)}
+                className="-my-3 -mr-2 flex min-h-12 items-center gap-1 rounded-lg px-2 text-[13px] font-semibold text-ink-muted hover:text-brand-strong">
+                {showPin ? <EyeOff aria-hidden="true" className="size-[18px]" /> : <Eye aria-hidden="true" className="size-[18px]" />}{showPin ? "Ocultar" : "Ver"}
+              </button>
+            </div>
+            <Input id="newPin" name="newPin" type={showPin ? "text" : "password"} required inputMode="numeric" pattern="\d{4,6}" maxLength={6} autoComplete="new-password" placeholder="••••" className={field} />
           </div>
           <ul className="grid gap-2.5 rounded-xl border border-border bg-surface p-4 text-[13px] text-ink">
-            <li className="flex items-center gap-2"><Check aria-hidden="true" className="size-4 shrink-0 text-ink-muted" />De 4 a 6 dígitos numéricos</li>
-            <li className="flex items-center gap-2"><Check aria-hidden="true" className="size-4 shrink-0 text-ink-muted" />Ni repetido ni secuencial (evita 1234, 0000 o 4321)</li>
+            <li className="flex items-center gap-2"><CircleCheck aria-hidden="true" className="size-[18px] shrink-0 text-success" />De 4 a 6 dígitos numéricos</li>
+            <li className="flex items-center gap-2"><CircleCheck aria-hidden="true" className="size-[18px] shrink-0 text-success" />Ni repetido ni secuencial (evita 1234, 0000 o 4321)</li>
           </ul>
           {error && <p role="alert" className="text-sm font-semibold text-brand-strong">{error}</p>}
         </div>

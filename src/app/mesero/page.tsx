@@ -1,3 +1,4 @@
+import { LayoutDashboard, Settings } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 
@@ -12,6 +13,9 @@ import { PushReminder } from "./push-reminder";
 import { type Recipient, ShiftControl } from "./shift-control";
 import { MeseroSkeleton } from "./skeletons";
 import { StaffNotifications } from "./staff-notifications";
+import { COLUMN, CONTENT, HEADER } from "./styles";
+
+const ICON_LINK = "inline-flex size-12 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-bg hover:text-ink";
 
 async function Mesero() {
   const roles = await requireRoles(["mesero", "cajero", "encargado", "dueno"]);
@@ -19,29 +23,35 @@ async function Mesero() {
   const { data: claims } = await client.auth.getClaims();
   // auth_user_id no se puede leer con el rol authenticated: se busca la propia fila con el cliente admin y el id ya verificado.
   // shortcut: un solo local por persona (MVP, como /kds).
-  const { data: staff } = await createAdminSupabaseClient().from("staff").select("id, local_id")
+  const { data: staff } = await createAdminSupabaseClient().from("staff").select("id, name, local_id")
     .eq("auth_user_id", claims?.claims.sub ?? "").eq("active", true).order("created_at").limit(1).maybeSingle();
   const shift = staff && await loadShift(client, staff.id, staff.local_id);
 
   return (
     <>
       {staff && <StaffNotifications staffId={staff.id} />}
-      <PushReminder />
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold text-ink">Mesero</h1>
-        {shift && <ShiftControl {...shift} />}
+      <header className={HEADER}>
+        <div className={`${COLUMN} flex min-h-16 flex-wrap items-center gap-x-2 py-2`}>
+          {staff && shift && <ShiftControl {...shift} name={staff.name} />}
+          <nav aria-label="Cuenta del personal" className="ml-auto flex shrink-0">
+            {roles.includes("encargado") && (
+              <Link href="/admin" aria-label="Ir al panel" title="Ir al panel" className={ICON_LINK}>
+                <LayoutDashboard aria-hidden="true" className="size-5" />
+              </Link>
+            )}
+            <Link href="/mesero/ajustes" aria-label="Ajustes" title="Ajustes" className={`${ICON_LINK} -mr-3`}>
+              <Settings aria-hidden="true" className="size-5" />
+            </Link>
+          </nav>
+        </div>
       </header>
-      <nav className="flex flex-wrap gap-4">
-        <Link href="/mesero/ajustes" className="inline-flex min-h-12 items-center text-base font-semibold text-brand-strong underline">
-          Ajustes
-        </Link>
-        {roles.includes("encargado") && (
-          <Link href="/admin" className="inline-flex min-h-12 items-center text-base font-semibold text-brand-strong underline">
-            Ir al panel
-          </Link>
+      <div className={CONTENT}>
+        <PushReminder />
+        {staff && (
+          <Floor localId={staff.local_id} staffId={staff.id} roles={roles}
+            staffNames={Object.fromEntries([staff, ...(shift?.recipients ?? [])].map((s) => [s.id, s.name]))} />
         )}
-      </nav>
-      {staff && <Floor localId={staff.local_id} staffId={staff.id} roles={roles} />}
+      </div>
     </>
   );
 }
@@ -70,8 +80,8 @@ async function loadShift(client: Client, staffId: string, localId: string) {
 export default function MeseroPage() {
   return (
     <MotionProvider>
-      <main className="flex flex-col gap-4 p-6">
-        <OfflineBanner />
+      <main className="min-h-dvh">
+        <div className={`${COLUMN} py-2 empty:hidden`}><OfflineBanner /></div>
         <Suspense fallback={<MeseroSkeleton />}>
           <Mesero />
         </Suspense>

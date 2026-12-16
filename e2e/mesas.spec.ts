@@ -127,7 +127,7 @@ test("el mesero atiende, confirma, agrega pedido, anula y abre una mesa desde Me
     .eq("id", staffItems[0].id).select("id"));
   await page.getByRole("button", { name: "Volver a mesas" }).click();
   await page.getByRole("tab", { name: /^Listos/ }).click();
-  await expect(page.getByRole("tabpanel").getByText("Mesa 1 · Única")).toBeVisible();
+  await expect(page.getByRole("tabpanel").getByRole("listitem")).toContainText(/Mesa 1.*Única/);
   await page.getByRole("tab", { name: "Historial" }).click();
   await expect(page.getByRole("tabpanel")).toContainText("Todavía no cerraste mesas en este turno.");
 
