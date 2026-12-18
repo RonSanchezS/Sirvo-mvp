@@ -521,6 +521,14 @@ function TableDetail({ row, now, waiter, localId, roles, version, busy, failure,
   const [detailLoaded, setDetailLoaded] = useState(false);
   const sessionId = row.session?.id;
   const operator = canOperate(roles);
+  // Cada acción propia vuelve a leer el detalle aunque la relectura del salón falle o el aviso en vivo no llegue.
+  const [local, setLocal] = useState(0);
+  const refresh = () => { setLocal((n) => n + 1); onRefetch(); };
+  const act = async (name: string, args: Record<string, unknown>) => {
+    const ok = await onRun(name, args);
+    setLocal((n) => n + 1);
+    return ok;
+  };
 
   // Se vuelve a leer con cada aviso del salón (version).
   useEffect(() => {
@@ -537,7 +545,7 @@ function TableDetail({ row, now, waiter, localId, roles, version, busy, failure,
       setOrders((o.data ?? []) as StatusOrder[]);
       setItems((i.data ?? []) as DetailItem[]);
     }, () => setLoadFailed(true));
-  }, [sessionId, version]);
+  }, [sessionId, version, local]);
 
   const groups = sessionId ? groupByOrder(orders, items) : [];
   const pending = groups.filter((g) => g.order.status === "pending_confirmation");
@@ -547,17 +555,17 @@ function TableDetail({ row, now, waiter, localId, roles, version, busy, failure,
 
   async function voidItem() {
     if (!voiding || !reason.trim()) return;
-    if (await onRun("void_item", { p_item_id: voiding.id, p_reason: reason.trim() })) setVoiding(null);
+    if (await act("void_item", { p_item_id: voiding.id, p_reason: reason.trim() })) setVoiding(null);
   }
 
   // D12: la sesión cambia de mesa y el detalle la sigue a su nueva mesa.
   async function move(tableId: string) {
-    if (await onRun("transfer_session", { p_session: sessionId, p_dest_table: tableId })) { setMoving(false); onMoved(tableId); }
+    if (await act("transfer_session", { p_session: sessionId, p_dest_table: tableId })) { setMoving(false); onMoved(tableId); }
   }
 
   async function release() {
     if (!reason.trim()) return;
-    if (await onRun("release_table", { p_session: sessionId, p_reason: reason.trim() })) onClose();
+    if (await act("release_table", { p_session: sessionId, p_reason: reason.trim() })) onClose();
   }
 
   const itemCard = (i: DetailItem) => {
@@ -596,7 +604,7 @@ function TableDetail({ row, now, waiter, localId, roles, version, busy, failure,
         </div>
         {i.state === "listo" && operator && (
           <button type="button" disabled={busy} aria-label={`Marcar entregado: ${i.dish_name}`}
-            onClick={() => void onRun("deliver_item", { p_item: i.id })} className={`${SUCCESS} w-full text-[13px]`}>
+            onClick={() => void act("deliver_item", { p_item: i.id })} className={`${SUCCESS} w-full text-[13px]`}>
             <Check aria-hidden="true" className="size-[18px]" />Marcar entregado
           </button>
         )}
@@ -621,14 +629,14 @@ function TableDetail({ row, now, waiter, localId, roles, version, busy, failure,
 
         {!sessionId && operator && (
           <button type="button" disabled={busy} className={PRIMARY}
-            onClick={() => void onRun("staff_open_table", { p_table: row.id })}>
+            onClick={() => void act("staff_open_table", { p_table: row.id })}>
             <CirclePlus aria-hidden="true" className="size-5" />Abrir mesa
           </button>
         )}
 
         {operator && calls.map((c) => (
           <button key={c.id} type="button" disabled={busy} className={SECONDARY}
-            onClick={() => void onRun("resolve_call", { p_call: c.id })}>
+            onClick={() => void act("resolve_call", { p_call: c.id })}>
             {c.kind === "cuenta"
               ? <><ReceiptText aria-hidden="true" className="size-5 text-brand-strong" />Pide la cuenta · Atendido</>
               : <><BellRing aria-hidden="true" className="size-5 text-brand-strong" />Te llama · Atendido</>}
@@ -649,7 +657,7 @@ function TableDetail({ row, now, waiter, localId, roles, version, busy, failure,
             <ul className="flex flex-col gap-2">{list.map(itemCard)}</ul>
             {operator && (
               <button type="button" disabled={busy} className={PRIMARY}
-                onClick={() => void onRun("confirm_order", { p_order: order.id })}>
+                onClick={() => void act("confirm_order", { p_order: order.id })}>
                 <Check aria-hidden="true" className="size-5" />Confirmar
               </button>
             )}
@@ -661,7 +669,7 @@ function TableDetail({ row, now, waiter, localId, roles, version, busy, failure,
             <m.section key={title} layout="position" transition={{ layout: SPRING.layout }} aria-label={title} className="flex min-w-0 flex-col gap-2">
               <SectionTitle icon={icon} title={title} count={list.length} tone={tone} />
               {operator && states.includes("listo") && list.length > 1 && (
-                <DeliverAll count={list.length} busy={busy} onClick={() => void onRun("deliver_items", { p_items: list.map((i) => i.id) })} />
+                <DeliverAll count={list.length} busy={busy} onClick={() => void act("deliver_items", { p_items: list.map((i) => i.id) })} />
               )}
               <ul className="flex flex-col gap-2">{list.map(itemCard)}</ul>
             </m.section>
@@ -783,9 +791,9 @@ function TableDetail({ row, now, waiter, localId, roles, version, busy, failure,
       {sessionId && (
         <>
           <PaymentDialog open={paying} onOpenChange={setPaying} sessionId={sessionId} tableNumber={row.number} balance={balance}
-            items={items} onDone={(msg) => { setPaying(false); setNotice(msg); onRefetch(); }} />
+            items={items} onDone={(msg) => { setPaying(false); setNotice(msg); refresh(); }} />
           <RefundDialog open={refunding} onOpenChange={setRefunding} sessionId={sessionId} tableNumber={row.number} balance={balance}
-            items={items} onDone={(msg) => { setRefunding(false); setNotice(msg); onRefetch(); }} />
+            items={items} onDone={(msg) => { setRefunding(false); setNotice(msg); refresh(); }} />
         </>
       )}
 
@@ -794,7 +802,7 @@ function TableDetail({ row, now, waiter, localId, roles, version, busy, failure,
     <AnimatePresence>
       {ordering && sessionId && (
         <WaiterOrder key="waiter-order" localId={localId} sessionId={sessionId} tableNumber={row.number}
-          onClose={() => setOrdering(false)} onSent={(msg) => { setOrdering(false); setNotice(msg); }} />
+          onClose={() => setOrdering(false)} onSent={(msg) => { setOrdering(false); setNotice(msg); refresh(); }} />
       )}
     </AnimatePresence>
     </>
