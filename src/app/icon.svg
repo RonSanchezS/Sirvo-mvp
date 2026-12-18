@@ -1,10 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <!-- Marca de la app (Stitch "Bienvenida Mesa 5": cubiertos blancos sobre Tomato Red #D93F2B).
-       Fondo a sangre y glifo dentro del 60 % central: sirve igual como icono "any" y "maskable". -->
-  <rect width="512" height="512" fill="#D93F2B"/>
-  <g transform="translate(128 128) scale(10.6667)" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/>
-    <path d="M7 2v20"/>
-    <path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Sirvo: plato con vapor"><g fill="#D45023"><path d="M21 15c-9 4-12 10-8 16 3 4 4 7 1 10 8-4 11-10 6-16-3-4-2-7 1-10Z"/><path d="M36 8c-11 5-14 12-9 20 3 5 4 9 0 13 10-5 13-12 8-20-4-5-3-9 1-13Z"/><path d="M49 15c-9 4-12 10-8 16 3 4 4 7 1 10 8-4 11-10 6-16-3-4-2-7 1-10Z"/></g><path fill="#480E32" d="M8 44Q32 46 56 44Q58 44 57 46C52 53 44 55 38 55Q38 58 35 58H29Q26 58 26 55C20 55 12 53 7 46Q6 44 8 44Z"/></svg>

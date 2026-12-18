@@ -1,5 +1,6 @@
-// Genera los iconos de la PWA, el favicon y el icono de iOS desde una sola fuente: public/icons/sirvo.svg.
-// Para cambiar el logo, reemplaza ese SVG y vuelve a correr: node scripts/generate-pwa-icons.mjs
+// Genera los iconos de la PWA y el de iOS desde public/icons/sirvo.svg (marca sobre fondo crema) y el favicon.ico
+// desde src/app/icon.svg (la marca sola, transparente, igual que en la landing).
+// Para cambiar el logo, reemplaza esos SVG y vuelve a correr: node scripts/generate-pwa-icons.mjs
 // Rasteriza con el Chromium de Playwright (ya es dependencia de desarrollo): `npx playwright install chromium` si falta.
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -9,6 +10,7 @@ import { chromium } from "@playwright/test";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const svg = readFileSync(join(ROOT, "public", "icons", "sirvo.svg"), "utf8");
+const mark = readFileSync(join(ROOT, "src", "app", "icon.svg"), "utf8");
 
 // PLAYWRIGHT_CHROMIUM: ruta a un Chromium ya instalado si el de esta versión de Playwright no está descargado.
 const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM || undefined });
@@ -19,8 +21,8 @@ async function png(size) {
   return page.screenshot({ type: "png" });
 }
 
-/** Píxeles RGBA de la fuente a `size` px, leídos de un canvas. */
-async function rgba(size) {
+/** Píxeles RGBA de `source` a `size` px, leídos de un canvas. */
+async function rgba(source, size) {
   await page.setContent("");
   return Buffer.from(await page.evaluate(async ([src, n]) => {
     const img = new Image();
@@ -29,7 +31,7 @@ async function rgba(size) {
     const ctx = Object.assign(document.createElement("canvas"), { width: n, height: n }).getContext("2d");
     ctx.drawImage(img, 0, 0, n, n);
     return [...ctx.getImageData(0, 0, n, n).data];
-  }, [svg, size]));
+  }, [source, size]));
 }
 
 /**
@@ -76,7 +78,7 @@ const out = {
   "public/icons/icon-512.png": await png(512),
   "public/icons/icon-maskable-512.png": await png(512),
   "src/app/apple-icon.png": await png(180),
-  "src/app/favicon.ico": ico([{ size: 16, pixels: await rgba(16) }, { size: 32, pixels: await rgba(32) }, { size: 48, pixels: await rgba(48) }]),
+  "src/app/favicon.ico": ico([{ size: 16, pixels: await rgba(mark, 16) }, { size: 32, pixels: await rgba(mark, 32) }, { size: 48, pixels: await rgba(mark, 48) }]),
 };
 await browser.close();
 for (const [path, data] of Object.entries(out)) {
