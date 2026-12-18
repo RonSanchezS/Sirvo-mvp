@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { availabilityMap, fromPriceCents, lineTotalCents, selectionError } from "@/lib/menu";
+import { ALL_CATEGORIES, availabilityMap, dishesForTab, fromPriceCents, lineTotalCents, selectionError } from "@/lib/menu";
 
 const base = { portionId: "p1", allergyNote: "", notes: "", qty: 1 };
 
@@ -22,6 +22,17 @@ describe("menu", () => {
     expect(selectionError({ ...base, qty: 0 })).not.toBeNull();
     expect(selectionError({ ...base, qty: 3 }, 2)).not.toBeNull();
     expect(selectionError({ ...base, qty: 2 }, 2)).toBeNull();
+  });
+  it("requires the detail when Otros is checked", () => {
+    expect(selectionError({ ...base, otherAllergy: true, allergyNote: "  " })).toMatch(/Otros/);
+    expect(selectionError({ ...base, otherAllergy: true, allergyNote: "Kiwi" })).toBeNull();
+  });
+  it("shows every priced dish in category order under Ver todos", () => {
+    const d = (id: string, category_id: string, n = 1) => ({ id, category_id, dish_portions: Array(n).fill({}) });
+    const dishes = [d("a", "c2"), d("b", "c1"), d("x", "c1", 0)];
+    expect(dishesForTab(dishes, ["c1", "c2"], ALL_CATEGORIES).map((x) => x.id)).toEqual(["b", "a"]);
+    expect(dishesForTab(dishes, ["c1", "c2"], "c1").map((x) => x.id)).toEqual(["b"]);
+    expect(dishesForTab(dishes, ["c1", "c2", "c3"], "c3")).toEqual([]);
   });
   it("indexes availability by dish", () => {
     expect(availabilityMap([{ dish_id: "d", available: false, remaining: 0 }]).get("d")?.available).toBe(false);

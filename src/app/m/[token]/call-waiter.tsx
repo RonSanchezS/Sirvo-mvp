@@ -26,7 +26,7 @@ export function CallWaiter({ sessionId, className, short }: { sessionId: string;
       const uid = data.user?.id;
       if (!uid) return setReady(true);
       const { data: rows } = await client.from("waiter_calls").select("id")
-        .eq("session_id", sessionId).eq("device_uid", uid).is("resolved_at", null).limit(1);
+        .eq("session_id", sessionId).eq("device_uid", uid).eq("kind", "atencion").is("resolved_at", null).limit(1);
       setCalled(!!rows?.length);
       setReady(true);
     });

@@ -1,98 +1,85 @@
-// Genera los iconos de la PWA (192, 512 y maskable 512) sin dependencias: PNG hecho con node:zlib.
-// Uso: node scripts/generate-pwa-icons.mjs
-import { mkdirSync, writeFileSync } from "node:fs";
+// Genera los iconos de la PWA, el favicon y el icono de iOS desde una sola fuente: public/icons/sirvo.svg.
+// Para cambiar el logo, reemplaza ese SVG y vuelve a correr: node scripts/generate-pwa-icons.mjs
+// Rasteriza con el Chromium de Playwright (ya es dependencia de desarrollo): `npx playwright install chromium` si falta.
+import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { crc32, deflateSync } from "node:zlib";
 
-const BRAND = [0xd9, 0x3f, 0x2b]; // --color-brand (#D93F2B)
-const WHITE = [0xff, 0xff, 0xff];
-const SUPERSAMPLE = 2;
-const OUT_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "public", "icons");
+import { chromium } from "@playwright/test";
 
-// Una "S" hecha de dos arcos tangentes, en coordenadas de -1 a 1 antes de escalar.
-const ARC_RADIUS = 0.35;
-const STROKE = 0.16;
-const STEPS = 48;
-function arc(centerY, fromDeg, toDeg) {
-  const points = [];
-  for (let i = 0; i <= STEPS; i++) {
-    const angle = ((fromDeg + ((toDeg - fromDeg) * i) / STEPS) * Math.PI) / 180;
-    points.push([ARC_RADIUS * Math.cos(angle), centerY + ARC_RADIUS * Math.sin(angle)]);
-  }
-  return points;
-}
-const PATH = [...arc(-ARC_RADIUS, -20, -270), ...arc(ARC_RADIUS, -90, 160).slice(1)];
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const svg = readFileSync(join(ROOT, "public", "icons", "sirvo.svg"), "utf8");
 
-function distanceToPath(x, y) {
-  let best = Infinity;
-  for (let i = 0; i < PATH.length - 1; i++) {
-    const [ax, ay] = PATH[i];
-    const [bx, by] = PATH[i + 1];
-    const dx = bx - ax;
-    const dy = by - ay;
-    const len2 = dx * dx + dy * dy;
-    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / len2));
-    best = Math.min(best, Math.hypot(ax + t * dx - x, ay + t * dy - y));
-  }
-  return best;
+// PLAYWRIGHT_CHROMIUM: ruta a un Chromium ya instalado si el de esta versión de Playwright no está descargado.
+const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM || undefined });
+const page = await browser.newPage();
+async function png(size) {
+  await page.setViewportSize({ width: size, height: size });
+  await page.setContent(`<style>*{margin:0}svg{display:block;width:${size}px;height:${size}px}</style>${svg}`);
+  return page.screenshot({ type: "png" });
 }
 
-function chunk(type, data) {
-  const length = Buffer.alloc(4);
-  length.writeUInt32BE(data.length);
-  const typeAndData = Buffer.concat([Buffer.from(type, "ascii"), data]);
-  const crc = Buffer.alloc(4);
-  crc.writeUInt32BE(crc32(typeAndData));
-  return Buffer.concat([length, typeAndData, crc]);
+/** Píxeles RGBA de la fuente a `size` px, leídos de un canvas. */
+async function rgba(size) {
+  await page.setContent("");
+  return Buffer.from(await page.evaluate(async ([src, n]) => {
+    const img = new Image();
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(src)}`;
+    await img.decode();
+    const ctx = Object.assign(document.createElement("canvas"), { width: n, height: n }).getContext("2d");
+    ctx.drawImage(img, 0, 0, n, n);
+    return [...ctx.getImageData(0, 0, n, n).data];
+  }, [svg, size]));
 }
 
-function encodePng(size, pixels) {
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(size, 0);
-  header.writeUInt32BE(size, 4);
-  header[8] = 8; // profundidad de bits
-  header[9] = 6; // RGBA
-  const rows = Buffer.alloc((size * 4 + 1) * size);
-  for (let y = 0; y < size; y++) pixels.copy(rows, y * (size * 4 + 1) + 1, y * size * 4, (y + 1) * size * 4);
-  return Buffer.concat([
-    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
-    chunk("IHDR", header),
-    chunk("IDAT", deflateSync(rows)),
-    chunk("IEND", Buffer.alloc(0)),
-  ]);
-}
-
-// scale: tamaño de la S respecto del lienzo. Maskable usa menos para quedar dentro de la zona segura.
-function renderIcon(size, scale) {
-  const pixels = Buffer.alloc(size * size * 4);
-  const samples = SUPERSAMPLE * SUPERSAMPLE;
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      let covered = 0;
-      for (let sy = 0; sy < SUPERSAMPLE; sy++) {
-        for (let sx = 0; sx < SUPERSAMPLE; sx++) {
-          const nx = (((x + (sx + 0.5) / SUPERSAMPLE) / size) * 2 - 1) / scale;
-          const ny = (((y + (sy + 0.5) / SUPERSAMPLE) / size) * 2 - 1) / scale;
-          if (distanceToPath(nx, ny) <= STROKE / 2) covered++;
-        }
+/**
+ * ICO con imágenes BMP de 32 bits (BGRA, filas de abajo arriba y máscara AND vacía). No se usan PNG embebidos:
+ * Chromium los guarda en RGB cuando el ícono es opaco, y el decodificador de Turbopack solo acepta PNG RGBA en un ICO.
+ */
+function ico(images) {
+  const dibs = images.map(({ size, pixels }) => {
+    const maskRow = Math.ceil(size / 32) * 4;
+    const dib = Buffer.alloc(40 + size * size * 4 + maskRow * size);
+    dib.writeUInt32LE(40, 0);
+    dib.writeInt32LE(size, 4);
+    dib.writeInt32LE(size * 2, 8); // alto doble: imagen + máscara
+    dib.writeUInt16LE(1, 12);
+    dib.writeUInt16LE(32, 14);
+    dib.writeUInt32LE(size * size * 4 + maskRow * size, 20);
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const src = (y * size + x) * 4;
+        const dst = 40 + ((size - 1 - y) * size + x) * 4;
+        dib[dst] = pixels[src + 2]; dib[dst + 1] = pixels[src + 1]; dib[dst + 2] = pixels[src]; dib[dst + 3] = pixels[src + 3];
       }
-      const c = covered / samples;
-      const offset = (y * size + x) * 4;
-      for (let k = 0; k < 3; k++) pixels[offset + k] = Math.round(BRAND[k] * (1 - c) + WHITE[k] * c);
-      pixels[offset + 3] = 255;
     }
-  }
-  return encodePng(size, pixels);
+    return { size, data: dib };
+  });
+  const header = Buffer.alloc(6 + 16 * dibs.length);
+  header.writeUInt16LE(1, 2);
+  header.writeUInt16LE(dibs.length, 4);
+  let offset = header.length;
+  dibs.forEach(({ size, data }, i) => {
+    const e = 6 + 16 * i;
+    header[e] = size; header[e + 1] = size; // 0 significaría 256
+    header.writeUInt16LE(1, e + 4);
+    header.writeUInt16LE(32, e + 6);
+    header.writeUInt32LE(data.length, e + 8);
+    header.writeUInt32LE(offset, e + 12);
+    offset += data.length;
+  });
+  return Buffer.concat([header, ...dibs.map((x) => x.data)]);
 }
 
-mkdirSync(OUT_DIR, { recursive: true });
-const icons = [
-  ["icon-192.png", 192, 0.75],
-  ["icon-512.png", 512, 0.75],
-  ["icon-maskable-512.png", 512, 0.5],
-];
-for (const [name, size, scale] of icons) {
-  writeFileSync(join(OUT_DIR, name), renderIcon(size, scale));
-  console.log(`ok ${name} ${size}x${size}`);
+const out = {
+  "public/icons/icon-192.png": await png(192),
+  "public/icons/icon-512.png": await png(512),
+  "public/icons/icon-maskable-512.png": await png(512),
+  "src/app/apple-icon.png": await png(180),
+  "src/app/favicon.ico": ico([{ size: 16, pixels: await rgba(16) }, { size: 32, pixels: await rgba(32) }, { size: 48, pixels: await rgba(48) }]),
+};
+await browser.close();
+for (const [path, data] of Object.entries(out)) {
+  writeFileSync(join(ROOT, path), data);
+  console.log(`ok ${path}`);
 }

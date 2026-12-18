@@ -1,11 +1,12 @@
 "use client";
 
 import {
-  Armchair, ArrowRightLeft, Ban, BellRing, Check, CircleCheck, CirclePlus, Clock, CookingPot, DoorOpen, History, Hourglass, type LucideIcon,
+  Armchair, ArrowRightLeft, Ban, BellRing, Check, CheckCheck, CircleCheck, CircleX, Flame, CirclePlus, Clock, CookingPot, DoorOpen, History, Hourglass, type LucideIcon,
   NotebookPen, ReceiptText, Timer, TriangleAlert, Undo2, Users, Utensils, UtensilsCrossed, Wallet,
 } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
+import { useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
 import { CARD, ScreenHeader } from "@/app/m/[token]/ui";
@@ -82,7 +83,7 @@ function useFloor(localId: string) {
       const [t, s, calls, pending, items] = await Promise.all([
         c.from("tables").select("id, number").eq("local_id", localId).eq("active", true).order("number"),
         c.from("table_sessions").select("id, table_id, assigned_staff_id, opened_at").eq("local_id", localId).eq("status", "open"),
-        c.from("waiter_calls").select("id, session_id, created_at").eq("local_id", localId).is("resolved_at", null).order("created_at"),
+        c.from("waiter_calls").select("id, session_id, created_at, kind").eq("local_id", localId).is("resolved_at", null).order("created_at"),
         c.from("orders").select("id, session_id").eq("local_id", localId).eq("status", "pending_confirmation"),
         c.from("order_items").select(`id, session_id, dish_id, dish_name, portion_name, ready_at, ready_overdue, ${MODS}`).eq("local_id", localId).eq("state", "listo").order("ready_at"),
       ]);
@@ -151,6 +152,23 @@ export function Floor({ localId, staffId, roles, staffNames }: {
   const free = rows.filter((x) => !x.session).length;
   const photos = useDishPhotos(myReady.map((i) => i.dish_id));
   const selected = rows.find((r) => r.id === openId) ?? null;
+  const router = useRouter();
+  const target = useSearchParams().get("sesion");
+
+  // Un aviso (push o toast) lleva a /mesero?sesion=<id>: se abre esa mesa (al renderizar, una vez por URL) y se limpia la URL.
+  const [handled, setHandled] = useState<string | null>(null);
+  if (target !== handled && (!target || loaded)) {
+    setHandled(target);
+    if (target) {
+      const session = data.sessions.find((s) => s.id === target);
+      setTab("mesas");
+      setOpenId(session?.table_id ?? null);
+      setFailure(session ? null : "Esa mesa ya se cerró.");
+    }
+  }
+  useEffect(() => {
+    if (target && handled === target) router.replace("/mesero", { scroll: false });
+  }, [target, handled, router]);
 
   async function run(name: string, args: Record<string, unknown>) {
     if (busy) return false; // doble toque
@@ -210,12 +228,12 @@ export function Floor({ localId, staffId, roles, staffNames }: {
                   transition={{ layout: SPRING.layout }} className={`${CARD} flex min-w-0 items-center justify-between gap-2 p-2`}>
                   <span className="flex min-w-0 items-center gap-2">
                     <span aria-hidden="true" className="relative flex size-10 shrink-0 items-center justify-center rounded-full bg-brand/15 text-brand-strong">
-                      <BellRing className="size-5" />
+                      {c.kind === "cuenta" ? <ReceiptText className="size-5" /> : <BellRing className="size-5" />}
                       <span className="absolute -top-0.5 -right-0.5 size-3 rounded-full bg-brand-strong ring-2 ring-surface" />
                     </span>
                     <span className="min-w-0">
                       <span className="block truncate text-[13px] leading-[18px] text-ink-muted">
-                        <strong className="font-bold text-brand-strong">Mesa {tableOf(c.session_id)}</strong> te llama
+                        <strong className="font-bold text-brand-strong">Mesa {tableOf(c.session_id)}</strong> {c.kind === "cuenta" ? "pide la cuenta" : "te llama"}
                       </span>
                       <span className="block truncate text-[11px] leading-[14px] font-bold text-ink-muted">Hace {elapsed(c.created_at, now)}</span>
                     </span>
@@ -257,6 +275,9 @@ export function Floor({ localId, staffId, roles, staffNames }: {
                 </div>
                 <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-full bg-gold/40 text-[15px] font-bold text-ink">{myReady.length}</span>
               </div>
+              {operator && myReady.length > 1 && (
+                <DeliverAll count={myReady.length} busy={busy} onClick={() => void run("deliver_items", { p_items: myReady.map((i) => i.id) })} />
+              )}
               <ul className="flex flex-col gap-3">
                 <AnimatePresence initial={false}>
                 {myReady.map((i) => (
@@ -442,16 +463,33 @@ function useDishPhotos(dishIds: string[]) {
   return photos;
 }
 
-/** Secciones del detalle de mesa (Stitch a9efe0d4…), con los estados de ítem de cada una. */
+/**
+ * Secciones del detalle de mesa (Stitch a9efe0d4…), una por estado y en el orden en que el mesero actúa:
+ * primero lo que hay que llevar, luego lo que está en cocina, lo entregado y lo que salió de la cuenta.
+ */
 const SECTIONS: { title: string; icon: LucideIcon; states: ItemState[]; tone: string }[] = [
-  { title: "En cocina", icon: CookingPot, states: ["nuevo", "preparando"], tone: "bg-gold/30 text-ink" },
   { title: "Listo para entregar", icon: BellRing, states: ["listo"], tone: "bg-success text-white" },
-  { title: "Entregados", icon: CircleCheck, states: ["entregado"], tone: "bg-border text-ink" },
-  { title: "Anulados", icon: Ban, states: ["anulado", "rechazado"], tone: "bg-border text-ink" },
+  { title: "Preparando", icon: Flame, states: ["preparando"], tone: "bg-gold/40 text-ink" },
+  { title: "En cola de cocina", icon: CookingPot, states: ["nuevo"], tone: "bg-gold/20 text-ink" },
+  { title: "Entregados", icon: CircleCheck, states: ["entregado"], tone: "bg-success/8 text-success" },
+  { title: "Anulados", icon: Ban, states: ["anulado"], tone: "bg-brand/15 text-brand-strong" },
+  { title: "Rechazados por alérgeno", icon: CircleX, states: ["rechazado"], tone: "bg-brand/15 text-brand-strong" },
 ];
+
 const BADGE: Partial<Record<ItemState, string>> = {
   preparando: "border-transparent bg-gold/30", listo: "border-transparent bg-success text-white", entregado: "border-transparent bg-success/8 text-success",
+  anulado: "border-transparent bg-brand-strong text-white", rechazado: "border-transparent bg-brand-strong text-white",
 };
+const isOut = (state: ItemState) => state === "anulado" || state === "rechazado";
+
+/** Entrega en bloque (deliver_items): una sola llamada; los que ya no estén listos se omiten. */
+function DeliverAll({ count, busy, onClick }: { count: number; busy: boolean; onClick: () => void }) {
+  return (
+    <button type="button" disabled={busy} onClick={onClick} className={`${SUCCESS} w-full text-[15px]`}>
+      <CheckCheck aria-hidden="true" className="size-5" />Marcar todos entregados ({count})
+    </button>
+  );
+}
 
 function SectionTitle({ icon: Icon, title, count, tone }: { icon: LucideIcon; title: ReactNode; count: number; tone: string }) {
   return (
@@ -483,6 +521,14 @@ function TableDetail({ row, now, waiter, localId, roles, version, busy, failure,
   const [detailLoaded, setDetailLoaded] = useState(false);
   const sessionId = row.session?.id;
   const operator = canOperate(roles);
+  // Cada acción propia vuelve a leer el detalle aunque la relectura del salón falle o el aviso en vivo no llegue.
+  const [local, setLocal] = useState(0);
+  const refresh = () => { setLocal((n) => n + 1); onRefetch(); };
+  const act = async (name: string, args: Record<string, unknown>) => {
+    const ok = await onRun(name, args);
+    setLocal((n) => n + 1);
+    return ok;
+  };
 
   // Se vuelve a leer con cada aviso del salón (version).
   useEffect(() => {
@@ -499,26 +545,27 @@ function TableDetail({ row, now, waiter, localId, roles, version, busy, failure,
       setOrders((o.data ?? []) as StatusOrder[]);
       setItems((i.data ?? []) as DetailItem[]);
     }, () => setLoadFailed(true));
-  }, [sessionId, version]);
+  }, [sessionId, version, local]);
 
   const groups = sessionId ? groupByOrder(orders, items) : [];
   const pending = groups.filter((g) => g.order.status === "pending_confirmation");
   const sent = groups.filter((g) => g.order.status !== "pending_confirmation").flatMap((g) => g.items);
   const StatusIcon = ICONS[row.status];
+  const inKitchen = items.filter((i) => i.state === "nuevo" || i.state === "preparando" || i.state === "listo").length;
 
   async function voidItem() {
     if (!voiding || !reason.trim()) return;
-    if (await onRun("void_item", { p_item_id: voiding.id, p_reason: reason.trim() })) setVoiding(null);
+    if (await act("void_item", { p_item_id: voiding.id, p_reason: reason.trim() })) setVoiding(null);
   }
 
   // D12: la sesión cambia de mesa y el detalle la sigue a su nueva mesa.
   async function move(tableId: string) {
-    if (await onRun("transfer_session", { p_session: sessionId, p_dest_table: tableId })) { setMoving(false); onMoved(tableId); }
+    if (await act("transfer_session", { p_session: sessionId, p_dest_table: tableId })) { setMoving(false); onMoved(tableId); }
   }
 
   async function release() {
     if (!reason.trim()) return;
-    if (await onRun("release_table", { p_session: sessionId, p_reason: reason.trim() })) onClose();
+    if (await act("release_table", { p_session: sessionId, p_reason: reason.trim() })) onClose();
   }
 
   const itemCard = (i: DetailItem) => {
@@ -526,8 +573,10 @@ function TableDetail({ row, now, waiter, localId, roles, version, busy, failure,
       : i.state === "entregado" ? i.delivered_at && hhmm(i.delivered_at) : "";
     return (
       <m.li key={i.id} layout="position" layoutId={`item-${i.id}`} transition={{ layout: SPRING.layout }}
-        className={`relative flex min-w-0 flex-col gap-3 rounded-2xl border p-3.5 ${i.state === "listo" ? "border-success bg-surface" : "border-border bg-surface"}`}>
-        <Flash trigger={i.state} />
+        className={`relative flex min-w-0 flex-col gap-3 rounded-2xl border p-3.5 ${
+          i.state === "listo" ? "border-success bg-surface" : isOut(i.state) ? "border-l-4 border-brand-strong bg-brand/5" : "border-border bg-surface"}`}>
+        {/* Destello al llegar o al verlo por primera vez, y en cada cambio de estado. */}
+        <Flash trigger={i.state} seenKey={`item-${i.id}`} className={isOut(i.state) ? "bg-brand/20" : i.state === "listo" ? "bg-success/15" : undefined} />
         <div className="flex min-w-0 items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="mb-1 flex flex-wrap items-center gap-1.5 text-[11px] leading-[14px] font-bold text-ink-muted">
@@ -535,7 +584,12 @@ function TableDetail({ row, now, waiter, localId, roles, version, busy, failure,
               {at}
             </div>
             <p className="text-base leading-snug font-semibold break-words text-ink">{i.dish_name}</p>
-            <p className="mt-0.5 text-[13px] leading-[18px] text-ink-muted">{i.portion_name}{i.void_reason ? ` · ${i.void_reason}` : ""}</p>
+            <p className="mt-0.5 text-[13px] leading-[18px] text-ink-muted">{i.portion_name}</p>
+            {isOut(i.state) && i.void_reason && (
+              <p className="mt-1.5 flex items-start gap-1 text-[13px] leading-[18px] font-bold text-brand-strong">
+                <TriangleAlert aria-hidden="true" className="mt-px size-3.5 shrink-0" /><span className="min-w-0 break-words">Motivo: {i.void_reason}</span>
+              </p>
+            )}
             <ItemMods item={i} />
             <p className={`mt-2 text-[15px] leading-[18px] font-bold ${i.state === "anulado" || i.state === "rechazado" ? "text-ink-muted line-through" : "text-ink"}`}>
               {formatBs(i.unit_price_cents * i.qty)}
@@ -550,7 +604,7 @@ function TableDetail({ row, now, waiter, localId, roles, version, busy, failure,
         </div>
         {i.state === "listo" && operator && (
           <button type="button" disabled={busy} aria-label={`Marcar entregado: ${i.dish_name}`}
-            onClick={() => void onRun("deliver_item", { p_item: i.id })} className={`${SUCCESS} w-full text-[13px]`}>
+            onClick={() => void act("deliver_item", { p_item: i.id })} className={`${SUCCESS} w-full text-[13px]`}>
             <Check aria-hidden="true" className="size-[18px]" />Marcar entregado
           </button>
         )}
@@ -575,15 +629,17 @@ function TableDetail({ row, now, waiter, localId, roles, version, busy, failure,
 
         {!sessionId && operator && (
           <button type="button" disabled={busy} className={PRIMARY}
-            onClick={() => void onRun("staff_open_table", { p_table: row.id })}>
+            onClick={() => void act("staff_open_table", { p_table: row.id })}>
             <CirclePlus aria-hidden="true" className="size-5" />Abrir mesa
           </button>
         )}
 
         {operator && calls.map((c) => (
           <button key={c.id} type="button" disabled={busy} className={SECONDARY}
-            onClick={() => void onRun("resolve_call", { p_call: c.id })}>
-            <BellRing aria-hidden="true" className="size-5 text-brand-strong" />Atendido
+            onClick={() => void act("resolve_call", { p_call: c.id })}>
+            {c.kind === "cuenta"
+              ? <><ReceiptText aria-hidden="true" className="size-5 text-brand-strong" />Pide la cuenta · Atendido</>
+              : <><BellRing aria-hidden="true" className="size-5 text-brand-strong" />Te llama · Atendido</>}
           </button>
         ))}
 
@@ -596,12 +652,12 @@ function TableDetail({ row, now, waiter, localId, roles, version, busy, failure,
         {pending.map(({ order, items: list }) => (
           <m.section key={order.id} layout="position" transition={{ layout: SPRING.layout }} aria-label="Pedido por confirmar"
             className="relative flex min-w-0 flex-col gap-3 rounded-2xl border border-gold bg-gold/10 p-3">
-            <Flash trigger={order.status} />
+            <Flash trigger={order.status} seenKey={`order-${order.id}`} />
             <SectionTitle icon={Hourglass} title={<>Por confirmar · {hhmm(order.created_at)}</>} count={list.length} tone="bg-gold/40 text-ink" />
             <ul className="flex flex-col gap-2">{list.map(itemCard)}</ul>
             {operator && (
               <button type="button" disabled={busy} className={PRIMARY}
-                onClick={() => void onRun("confirm_order", { p_order: order.id })}>
+                onClick={() => void act("confirm_order", { p_order: order.id })}>
                 <Check aria-hidden="true" className="size-5" />Confirmar
               </button>
             )}
@@ -612,6 +668,9 @@ function TableDetail({ row, now, waiter, localId, roles, version, busy, failure,
           return list.length > 0 && (
             <m.section key={title} layout="position" transition={{ layout: SPRING.layout }} aria-label={title} className="flex min-w-0 flex-col gap-2">
               <SectionTitle icon={icon} title={title} count={list.length} tone={tone} />
+              {operator && states.includes("listo") && list.length > 1 && (
+                <DeliverAll count={list.length} busy={busy} onClick={() => void act("deliver_items", { p_items: list.map((i) => i.id) })} />
+              )}
               <ul className="flex flex-col gap-2">{list.map(itemCard)}</ul>
             </m.section>
           );
@@ -709,6 +768,12 @@ function TableDetail({ row, now, waiter, localId, roles, version, busy, failure,
             La sesión se cierra. El motivo es obligatorio y queda en la auditoría.
           </DialogDescription>
           {balance > 0 && <p className="text-base font-semibold text-brand-strong">Saldo pendiente: {formatBs(balance)}</p>}
+          {inKitchen > 0 && (
+            <p className="flex items-start gap-2 text-base font-semibold text-brand-strong">
+              <TriangleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+              Se {inKitchen === 1 ? "anulará 1 plato que sigue" : `anularán ${inKitchen} platos que siguen`} en cocina.
+            </p>
+          )}
           <label className="flex flex-col gap-2 text-base font-semibold text-ink">
             Motivo
             <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={200} required className={REASON} />
@@ -726,9 +791,9 @@ function TableDetail({ row, now, waiter, localId, roles, version, busy, failure,
       {sessionId && (
         <>
           <PaymentDialog open={paying} onOpenChange={setPaying} sessionId={sessionId} tableNumber={row.number} balance={balance}
-            items={items} onDone={(msg) => { setPaying(false); setNotice(msg); onRefetch(); }} />
+            items={items} onDone={(msg) => { setPaying(false); setNotice(msg); refresh(); }} />
           <RefundDialog open={refunding} onOpenChange={setRefunding} sessionId={sessionId} tableNumber={row.number} balance={balance}
-            items={items} onDone={(msg) => { setRefunding(false); setNotice(msg); onRefetch(); }} />
+            items={items} onDone={(msg) => { setRefunding(false); setNotice(msg); refresh(); }} />
         </>
       )}
 
@@ -737,7 +802,7 @@ function TableDetail({ row, now, waiter, localId, roles, version, busy, failure,
     <AnimatePresence>
       {ordering && sessionId && (
         <WaiterOrder key="waiter-order" localId={localId} sessionId={sessionId} tableNumber={row.number}
-          onClose={() => setOrdering(false)} onSent={(msg) => { setOrdering(false); setNotice(msg); }} />
+          onClose={() => setOrdering(false)} onSent={(msg) => { setOrdering(false); setNotice(msg); refresh(); }} />
       )}
     </AnimatePresence>
     </>

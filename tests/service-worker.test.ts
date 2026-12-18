@@ -7,7 +7,9 @@ const SW_SOURCE = readFileSync(join(__dirname, "..", "public", "sw.js"), "utf8")
 
 type Listener = (event: Record<string, unknown>) => void;
 
-function loadServiceWorker(windows: Array<{ focus: () => Promise<void> }> = []) {
+type FakeWindow = { focus: () => Promise<void>; navigate?: (url: string) => Promise<unknown>; postMessage?: (msg: unknown) => void };
+
+function loadServiceWorker(windows: FakeWindow[] = []) {
   const listeners = new Map<string, Listener>();
   const showNotification = vi.fn(async (...args: unknown[]) => { void args; });
   const openWindow = vi.fn(async () => null);
@@ -63,15 +65,28 @@ describe("sw.js", () => {
     ]);
   });
 
-  it("focuses an existing window on click", async () => {
+  it("focuses an existing window on click and takes it to the notification url", async () => {
     const focus = vi.fn(async () => undefined);
-    const { dispatch, openWindow } = loadServiceWorker([{ focus }]);
+    const navigate = vi.fn(async () => ({}));
+    const { dispatch, openWindow } = loadServiceWorker([{ focus, navigate }]);
     const close = vi.fn();
 
-    await dispatch("notificationclick", { notification: { close, data: { url: "/mesero/pedidos/abc" } } });
+    await dispatch("notificationclick", { notification: { close, data: { url: "/mesero?sesion=abc" } } });
 
     expect(close).toHaveBeenCalled();
     expect(focus).toHaveBeenCalledTimes(1);
+    expect(navigate).toHaveBeenCalledWith("/mesero?sesion=abc");
+    expect(openWindow).not.toHaveBeenCalled();
+  });
+
+  it("asks an uncontrolled window to navigate by message", async () => {
+    const postMessage = vi.fn();
+    const navigate = vi.fn(async () => { throw new TypeError("not controlled"); });
+    const { dispatch, openWindow } = loadServiceWorker([{ focus: vi.fn(async () => undefined), navigate, postMessage }]);
+
+    await dispatch("notificationclick", { notification: { close: vi.fn(), data: { url: "/mesero?sesion=abc" } } });
+
+    expect(postMessage).toHaveBeenCalledWith({ type: "sirvo:navigate", url: "/mesero?sesion=abc" });
     expect(openWindow).not.toHaveBeenCalled();
   });
 

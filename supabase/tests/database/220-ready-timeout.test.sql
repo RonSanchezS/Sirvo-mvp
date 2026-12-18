@@ -106,8 +106,9 @@ select is((select count(*)::int from public.notifications where staff_id in
 select is((select count(*)::int from public.notifications where staff_id = '9e000000-0000-0000-0000-000000000c07'), 0,
   'RN-03: no fallback to the encargado when a waiter on shift qualifies');
 select is((select count(*)::int from public.notifications where local_id = '9e000000-0000-0000-0000-000000000b01'
-  and kind = 'retiro_vencido' and url = '/mesero' and body = 'Lleva más de 10 min listo. Retíralo en cocina.'), 6,
-  'QA-02: six retiro_vencido notifications point to /mesero');
+  and kind = 'retiro_vencido' and url in ('/mesero?sesion=9e000000-0000-0000-0000-000000000f01', '/mesero?sesion=9e000000-0000-0000-0000-000000000f02')
+  and body = 'Lleva más de 10 min listo. Retíralo en cocina.'), 6,
+  'QA-02: six retiro_vencido notifications open the table session they come from');
 
 -- RN-03: sin meseros que califiquen (el asignado está inactivo) avisa a los encargados activos; sin encargados, a nadie.
 select is((select array_agg(staff_id order by staff_id) from public.notifications where title = 'Mesa 1: Sajta espera retiro'),

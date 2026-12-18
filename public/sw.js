@@ -32,9 +32,18 @@ self.addEventListener("notificationclick", (event) => {
   const url = safeUrl(event.notification.data?.url);
   event.waitUntil(
     (async () => {
+      // La app ya abierta va al origen del aviso (p. ej. /mesero?sesion=<id>) en vez de solo enfocarse.
       const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-      if (windows.length > 0) return windows[0].focus();
-      return self.clients.openWindow(url);
+      const client = windows[0];
+      if (!client) return self.clients.openWindow(url);
+      await client.focus();
+      try {
+        // navigate() solo sirve en ventanas que controla este service worker; si no, la app navega al recibir el mensaje.
+        if (await client.navigate(url)) return;
+      } catch {
+        // sigue con el mensaje
+      }
+      client.postMessage({ type: "sirvo:navigate", url });
     })(),
   );
 });

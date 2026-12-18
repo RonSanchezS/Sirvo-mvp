@@ -1,5 +1,5 @@
 begin;
-select plan(37);
+select plan(40);
 
 -- Local b01: u1 -> c01 mesero, u2 -> c02 encargado, u4 -> c04 cajero, u5 -> c05 cocina.
 -- Local b02: u6 -> c11 mesero. u9 es el comensal anónimo de la sesión f01.
@@ -161,6 +161,14 @@ select is((select count(*)::int from public.audit_log where action = 'release_ta
   'RN-03: the release is audited once with its reason and pending balance');
 select is((select count(*)::int from public.table_sessions where local_id = 'a6000000-0000-0000-0000-000000000b01' and status = 'open'), 0,
   'the released tables are free');
+select is((select state || ':' || previous_state || ':' || void_reason || ':' || (voided_by = 'a6000000-0000-0000-0000-000000000c01')::text
+  from public.order_items where id = 'a6000000-0000-0000-0000-000000000102'),
+  'anulado:nuevo:Mesa liberada: Se fueron sin pagar:true', 'releasing voids the items still in the kitchen');
+select is((select state from public.order_items where id = 'a6000000-0000-0000-0000-000000000103'), 'entregado',
+  'releasing keeps delivered items');
+select is((select count(*)::int from public.audit_log where action = 'void_item'
+  and entity_id = 'a6000000-0000-0000-0000-000000000102' and reason = 'Mesa liberada: Se fueron sin pagar'), 1,
+  'each voided item is audited');
 
 select * from finish();
 rollback;

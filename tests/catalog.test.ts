@@ -26,6 +26,14 @@ describe("parsePortions", () => {
   it("requires at least one portion", () => expect(parsePortions(form({})).ok).toBe(false));
   it("rejects a bad price", () => expect(parsePortions(form({ portion_name_0: "A", portion_price_0: "-2" })).ok).toBe(false));
   it("rejects a name without price", () => expect(parsePortions(form({ portion_name_0: "A" })).ok).toBe(false));
+  it("needs a name per portion when there are several", () => {
+    const r = parsePortions(form({ portion_name_0: "Entera", portion_price_0: "25", portion_price_1: "15" }));
+    expect(r).toEqual({ ok: false, error: expect.stringContaining("nombre de la porción 2") });
+  });
+  it("rejects two unnamed prices instead of two Única", () =>
+    expect(parsePortions(form({ portion_price_0: "25", portion_price_1: "15" })).ok).toBe(false));
+  it("rejects repeated names", () =>
+    expect(parsePortions(form({ portion_name_0: "Media", portion_price_0: "25", portion_name_1: "media", portion_price_1: "15" })).ok).toBe(false));
 });
 
 describe("validateDishImage and labels", () => {

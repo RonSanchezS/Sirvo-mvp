@@ -30,4 +30,9 @@ describe("Pop y Flash", () => {
   it("Flash no pinta nada al montar", () => {
     expect(renderToStaticMarkup(<Flash trigger="listo" />)).toBe("");
   });
+
+  it("Flash con seenKey destella al montar lo que se ve por primera vez", () => {
+    expect(renderToStaticMarkup(<Flash trigger="anulado" seenKey="item-nuevo" />)).toContain("aria-hidden");
+    expect(renderToStaticMarkup(<Flash trigger={null} seenKey="item-sin-estado" />)).toBe("");
+  });
 });

@@ -1,5 +1,5 @@
 begin;
-select plan(10);
+select plan(15);
 
 insert into auth.users (id, aud, role, email, is_anonymous) values
   ('80000000-0000-0000-0000-000000000001', 'authenticated', 'authenticated', 'u1-80@example.invalid', true),
@@ -34,6 +34,22 @@ select is((select (j ->> 'created')::boolean from r2), false, 'CA-02: the retry 
 select is((select j ->> 'call_id' from r2), (select j ->> 'call_id' from r1), 'CA-02: the retry returns the same call');
 select is((select count(*)::int from public.waiter_calls where device_uid = '80000000-0000-0000-0000-000000000001'), 1, 'QA-02 / RN-01: the retry creates no duplicate');
 select is((select count(*)::int from public.notifications where kind = 'llamado'), 1, 'QA-02: the retry sends no new notification');
+select is((select url from public.notifications where kind = 'llamado'), '/mesero?sesion=80000000-0000-0000-0000-000000000f01',
+  'the notification opens the table session');
+
+-- Pedir la cuenta: otro llamado, abierto junto al de atención, con su propio aviso e idempotente.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"80000000-0000-0000-0000-000000000001","role":"authenticated","is_anonymous":true}';
+create temp table r3 as select public.call_waiter('80000000-0000-0000-0000-000000000f01', 'cuenta') as j;
+create temp table r4 as select public.call_waiter('80000000-0000-0000-0000-000000000f01', 'cuenta') as j;
+select throws_ok($$select public.call_waiter('80000000-0000-0000-0000-000000000f01', 'propina')$$, 'P0001', 'invalid_state', 'an unknown call kind is rejected');
+reset role;
+select is((select (j ->> 'created')::boolean from r3), true, 'asking for the bill opens a bill call');
+select is((select array_agg(kind order by kind) from public.waiter_calls where device_uid = '80000000-0000-0000-0000-000000000001' and resolved_at is null),
+  array['atencion', 'cuenta'], 'the bill call lives next to the attention call');
+select is((select count(*)::int from public.notifications where staff_id = '80000000-0000-0000-0000-000000000c01' and kind = 'cuenta'
+  and title = 'Mesa 7 pide la cuenta' and url = '/mesero?sesion=80000000-0000-0000-0000-000000000f01'), 1,
+  'asking for the bill notifies the waiter once');
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"80000000-0000-0000-0000-000000000003","role":"authenticated","is_anonymous":true}';
