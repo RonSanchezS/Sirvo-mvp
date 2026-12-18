@@ -118,7 +118,7 @@ test("el mesero atiende, confirma, agrega pedido, anula y abre una mesa desde Me
   await expect(dialog.getByRole("button", { name: "Anular" })).toBeDisabled();
   await dialog.getByLabel("Motivo").fill("Pidió otro plato");
   await dialog.getByRole("button", { name: "Anular" }).click();
-  await expect(page.getByText("Única · Pidió otro plato")).toBeVisible();
+  await expect(page.getByText("Motivo: Pidió otro plato")).toBeVisible();
   expect(must(await admin.from("order_items").select("state, void_reason").eq("id", firstItem.id).single()))
     .toEqual({ state: "anulado", void_reason: "Pidió otro plato" });
 
