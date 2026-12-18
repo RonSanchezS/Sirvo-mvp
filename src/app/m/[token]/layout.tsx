@@ -32,6 +32,6 @@ export default function MesaLayout({ children }: { children: ReactNode }) {
     return () => subscription.unsubscribe();
   }, []);
 
-  if (state === "error") return <ErrorScreen message="No pudimos iniciar tu sesión. Recarga la página." />;
+  if (state === "error") return <ErrorScreen message="No pudimos iniciar tu sesión." />;
   return <MotionProvider>{state === "ready" ? children : <WelcomeSkeleton />}</MotionProvider>;
 }

@@ -11,7 +11,13 @@ import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
 import { cn } from "cn";
 
 /** "Llamar al mesero" (F3.6): el RPC es idempotente; el estado abierto se lee al cargar para sobrevivir a un refresh. */
-export function CallWaiter({ sessionId, className, short }: { sessionId: string; className?: string; /** Encabezado del menú (Stitch): se lee solo "Mesero". */ short?: boolean }) {
+export function CallWaiter({ sessionId, pulse, className, short }: {
+  sessionId: string;
+  /** Avisos del tópico de la sesión: cuando el mesero atiende, el botón vuelve a estar disponible (F3.6). */
+  pulse: number;
+  className?: string;
+  /** Encabezado del menú (Stitch): se lee solo "Mesero". */ short?: boolean;
+}) {
   const [called, setCalled] = useState(false);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -30,7 +36,12 @@ export function CallWaiter({ sessionId, className, short }: { sessionId: string;
       setCalled(!!rows?.length);
       setReady(true);
     });
-  }, [sessionId]);
+  }, [sessionId, pulse]);
+  useEffect(() => {
+    if (!error) return;
+    const t = setTimeout(() => setError(false), 6000);
+    return () => clearTimeout(t);
+  }, [error]);
 
   async function call() {
     if (busy || called) return; // doble clic

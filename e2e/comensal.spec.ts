@@ -71,7 +71,7 @@ test("el comensal abre y cierra sus pantallas con el foco correcto", async ({ pa
   const cart = page.getByRole("dialog", { name: "Carrito" });
   await expect(cart).toBeFocused();
   await cart.getByRole("button", { name: "Más", exact: true }).click();
-  await expect(cart.getByLabel("Cantidad")).toHaveText("2");
+  await expect(cart.getByRole("status").filter({ hasText: "Cantidad" })).toHaveText("Cantidad: 2");
   await expect(cart.getByText("Bs 30,00").first()).toBeVisible();
   await cart.getByRole("button", { name: "Volver al menú" }).click();
   await expect(cart).toHaveCount(0);
@@ -87,8 +87,10 @@ test("el comensal abre y cierra sus pantallas con el foco correcto", async ({ pa
   await ask.click();
   const account = page.getByRole("dialog", { name: "Tu cuenta" });
   await expect(account).toBeFocused();
-  await account.getByRole("button", { name: "Cerrar" }).click();
+  // Escape cierra solo la pantalla de arriba.
+  await page.keyboard.press("Escape");
   await expect(account).toHaveCount(0);
+  await expect(status).toBeVisible();
   await expect(ask).toBeFocused();
   await status.getByRole("button", { name: "Volver al menú" }).click();
   await expect(status).toHaveCount(0);

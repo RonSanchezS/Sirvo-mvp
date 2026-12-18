@@ -74,7 +74,7 @@ export function WaiterOrder({ localId, sessionId, tableNumber, onClose, onSent }
 
   return (
     <>
-    <Screen label={`Agregar pedido, mesa ${tableNumber}`} footer={
+    <Screen label={`Agregar pedido, mesa ${tableNumber}`} onClose={onClose} footer={
       <div className="border-t border-border bg-surface px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <div className="mx-auto max-w-md">
           <Button className="h-[52px] w-full gap-2 rounded-xl text-base font-semibold" disabled={busy || !picked.length} onClick={() => void submit()}>

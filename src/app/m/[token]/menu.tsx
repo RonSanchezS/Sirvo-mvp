@@ -16,8 +16,7 @@ import {
   lineTotalCents, MAX_QTY, MAX_TEXT, type Portion, selectionError,
 } from "@/lib/menu";
 import { cartTotalCents } from "@/lib/cart";
-import { getErrorMessage } from "@/lib/errors";
-import { NOT_ORDERING_NOTICE } from "@/lib/join";
+import { dinerErrorMessage, NOT_ORDERING_NOTICE } from "@/lib/join";
 import { BAR, FADE_IN, LIST_ITEM, SPRING } from "@/lib/motion";
 import { formatBs } from "@/lib/money";
 import { callRpc } from "@/lib/rpc";
@@ -89,6 +88,11 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
     }
   }, [quick?.dishId]);
   const [notice, setNotice] = useState("");
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(""), 4000);
+    return () => clearTimeout(t);
+  }, [notice]);
   const [cart, setCart] = useState<CartLine[]>([]);
   const [showCart, setShowCart] = useState(false);
   const [showStatus, setShowStatus] = useState(false);
@@ -126,7 +130,7 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
     };
   }, [localId, sessionId, refreshAvailability, refreshCart]);
 
-  if (error) return <ErrorScreen message="No pudimos cargar el menú. Recarga la página." />;
+  if (error) return <ErrorScreen message="No pudimos cargar el menú." />;
   if (!data) return <MenuSkeleton />;
 
   const client = createBrowserSupabaseClient();
@@ -150,9 +154,9 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
       p_notes: null, p_allergens: [], p_allergy_note: null,
     });
     setQuickBusy(false);
-    if (!res.ok) return setQuickError(getErrorMessage(res.code));
+    if (!res.ok) return setQuickError(dinerErrorMessage(res.code));
     setQuick(null);
-    setNotice(`${qty} × ${d.name} agregado al carrito.`);
+    setNotice(`${qty} × ${d.name} agregado a tu pedido.`);
     void refreshCart();
   }
   const tabs = [{ id: ALL_CATEGORIES, name: ALL_CATEGORIES_LABEL }, ...data.categories];
@@ -190,7 +194,7 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
             </div>
           </div>
           <div className="flex flex-col items-end">
-            <CallWaiter short sessionId={sessionId} className="rounded-full bg-gold/40 px-3 text-ink hover:bg-gold/60" />
+            <CallWaiter short sessionId={sessionId} pulse={sessionPulse} className="rounded-full bg-gold/40 px-3 text-ink hover:bg-gold/60" />
           </div>
         </div>
         {data.categories.length > 0 && (
@@ -198,7 +202,7 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
             {tabs.map((c) => (
               <button
                 key={c.id} type="button" role="tab" id={`tab-${c.id}`} aria-selected={tab === c.id} aria-controls="panel-dishes"
-                onClick={() => setTab(c.id)}
+                onClick={(e) => { setTab(c.id); window.scrollTo({ top: 0 }); e.currentTarget.scrollIntoView({ block: "nearest", inline: "center" }); }}
                 className={`min-h-11 shrink-0 rounded-full border px-4 text-sm font-semibold transition-colors duration-100 motion-reduce:transition-none ${
                   tab === c.id ? "border-brand-strong bg-brand-strong text-surface" : "border-border bg-surface text-ink-muted"
                 }`}
@@ -226,7 +230,10 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
         </AnimatePresence>
         <m.button type="button" layout="position" transition={{ layout: SPRING.layout }} onClick={() => setShowStatus(true)}
           className="flex min-h-12 items-center justify-between gap-2 rounded-card border border-border bg-surface px-3.5 text-left text-[15px] font-semibold text-ink hover:bg-bg">
-          <span className="flex items-center gap-2"><ReceiptText aria-hidden="true" className="size-5 text-ink-muted" />Pedido de la mesa</span>
+          <span className="flex items-center gap-2">
+            <ReceiptText aria-hidden="true" className="size-5 shrink-0 text-ink-muted" />
+            <span className="flex flex-col leading-tight">Pedido de la mesa<span className="text-[13px] font-normal text-ink-muted">Estado y cuenta</span></span>
+          </span>
           <ChevronRight aria-hidden="true" className="size-5 text-ink-muted" />
         </m.button>
 
@@ -269,7 +276,7 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
                         {d.name}
                       </button>
                     </Name>
-                    {from !== null && <p className="mt-2.5 text-lg font-bold tracking-tight text-brand-strong">desde {formatBs(from)}</p>}
+                    {from !== null && <p className="mt-2.5 text-lg font-bold tracking-tight text-brand-strong">{d.dish_portions.length > 1 && "desde "}{formatBs(from)}</p>}
                   </div>
                   <div className="relative size-24 shrink-0 overflow-hidden rounded-card bg-bg">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -298,7 +305,7 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
                               className="flex size-11 items-center justify-center rounded-full text-ink disabled:text-ink-muted">
                               <Minus aria-hidden="true" className="size-5" />
                             </button>
-                            <span aria-label="Cantidad" aria-live="polite" className="w-7 text-center text-lg font-bold text-ink">{quick.qty}</span>
+                            <span role="status" className="w-7 text-center text-lg font-bold text-ink"><span className="sr-only">Cantidad: </span>{quick.qty}</span>
                             <button type="button" aria-label="Más" disabled={quickBusy || quick.qty >= max}
                               onClick={() => setQuick({ ...quick, qty: quick.qty + 1 })}
                               className="flex size-11 items-center justify-center rounded-full text-ink disabled:text-ink-muted">
@@ -366,7 +373,7 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
         <Cart key="cart"
           items={cart} sessionId={sessionId} tableNumber={tableNumber} names={new Map(data.dishes.map((d) => [d.id, d.name]))}
           detail={cartDetail} imageUrl={(id) => imageUrl(dishById.get(id)?.image_path ?? null)}
-          onChange={refreshCart} onClose={() => setShowCart(false)}
+          onChange={refreshCart} onClose={() => setShowCart(false)} onStatus={() => { setShowCart(false); setShowStatus(true); }}
         />
         )}
       </AnimatePresence>
@@ -399,11 +406,19 @@ export function Detail({ dish, sessionId, allergens, remaining, canOrder, imageU
   const total = portion ? lineTotalCents(portion, dish.dish_extras.filter((e) => extraIds.includes(e.id)), qty) : null;
   const own = new Set(dish.dish_allergens.map((x) => x.allergen_code));
   const shownPrice = portion?.price_cents ?? fromPriceCents(portions);
+  const maxQty = Math.min(MAX_QTY, remaining ?? MAX_QTY);
+  // Alergia marcada que el plato declara: se avisa antes de pedir, no cuando cocina lo rechaza.
+  const conflicts = allergens.filter((a) => own.has(a.code) && codes.includes(a.code)).map((a) => a.name);
 
   async function submit() {
     const err = selectionError({ portionId, allergyNote, notes, qty, otherAllergy }, remaining);
     setError(err ?? "");
-    if (err) return;
+    if (err) {
+      // El aviso queda junto al botón; el foco va al campo que falta para que se vea qué corregir.
+      if (!portionId) document.querySelector<HTMLInputElement>('input[name="portion"]')?.focus();
+      else if (otherAllergy && !allergyNote.trim()) allergyNoteRef.current?.focus();
+      return;
+    }
     if (onPick && portion && total !== null) {
       return onPick({
         dish_id: dish.id, portion_id: portion.id, removed, extras: extraIds, qty, notes: notes || null, allergens: codes,
@@ -417,8 +432,8 @@ export function Detail({ dish, sessionId, allergens, remaining, canOrder, imageU
       p_notes: notes || null, p_allergens: codes, p_allergy_note: allergyNote || null,
     });
     setBusy(false);
-    if (!res.ok) return setError(getErrorMessage(res.code));
-    onAdd(`${qty} × ${dish.name} agregado al carrito.`);
+    if (!res.ok) return setError(dinerErrorMessage(res.code));
+    onAdd(`${qty} × ${dish.name} agregado a tu pedido.`);
   }
 
   // Chip de casilla: el input queda accesible (sr-only) y la pastilla refleja su estado con borde, icono y tachado.
@@ -430,14 +445,16 @@ export function Detail({ dish, sessionId, allergens, remaining, canOrder, imageU
     <Sheet label={dish.name} onDismiss={onClose}
       footer={
           <div className="border-t border-border bg-surface px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            {error && <p role="alert" className="mx-auto mb-2 flex max-w-md items-center gap-1.5 text-sm font-semibold text-brand-strong">
+              <CircleAlert aria-hidden="true" className="size-4 shrink-0" />{error}</p>}
             <div className="mx-auto flex max-w-md items-center gap-2">
               <div className="flex shrink-0 items-center rounded-2xl bg-bg p-1">
                 <button type="button" aria-label="Menos" disabled={qty <= 1} onClick={() => setQty(qty - 1)}
                   className="flex size-11 items-center justify-center rounded-xl bg-surface text-ink disabled:opacity-40">
                   <Minus aria-hidden="true" className="size-5" />
                 </button>
-                <span aria-label="Cantidad" className="w-7 text-center text-lg font-bold text-ink">{qty}</span>
-                <button type="button" aria-label="Más" disabled={qty >= MAX_QTY} onClick={() => setQty(qty + 1)}
+                <span role="status" className="w-7 text-center text-lg font-bold text-ink"><span className="sr-only">Cantidad: </span>{qty}</span>
+                <button type="button" aria-label="Más" disabled={qty >= maxQty} onClick={() => setQty(qty + 1)}
                   className="flex size-11 items-center justify-center rounded-xl bg-surface text-ink disabled:opacity-40">
                   <Plus aria-hidden="true" className="size-5" />
                 </button>
@@ -472,8 +489,14 @@ export function Detail({ dish, sessionId, allergens, remaining, canOrder, imageU
         <div className="px-4 pt-4">
           <div className="flex items-baseline justify-between gap-2">
             <h2 className="text-2xl font-bold tracking-tight text-ink">{dish.name}</h2>
-            {shownPrice !== null && <span className="text-xl font-bold tracking-tight whitespace-nowrap text-brand-strong">{formatBs(shownPrice)}</span>}
+            {shownPrice !== null && <span className="text-xl font-bold tracking-tight whitespace-nowrap text-brand-strong">
+              {!portion && portions.length > 1 && <span className="text-sm font-semibold">desde </span>}{formatBs(shownPrice)}</span>}
           </div>
+          {remaining != null && remaining > 0 && (
+            <span className="mt-1 inline-flex w-fit items-center gap-1 rounded-full bg-gold/40 px-2 py-0.5 text-[11px] font-bold tracking-wide text-ink">
+              <Clock aria-hidden="true" className="size-3" />{remaining === 1 ? "Queda 1" : `Quedan ${remaining}`}
+            </span>
+          )}
           {dish.description && <p className="mt-1 text-sm leading-relaxed text-ink-muted">{dish.description}</p>}
           {own.size > 0 && (
             <div className="mt-3 flex flex-wrap items-center gap-1" aria-label="Alérgenos del plato">
@@ -578,14 +601,20 @@ export function Detail({ dish, sessionId, allergens, remaining, canOrder, imageU
               Otros
             </label>
           </div>
+          {conflicts.length > 0 && (
+            <p role="alert" className="mt-3 flex items-start gap-2 rounded-card border border-brand-strong bg-brand/5 p-3 text-sm font-semibold text-ink">
+              <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-brand-strong" />
+              Este plato contiene {conflicts.join(", ")}. Consulta con el mesero antes de pedirlo.
+            </p>
+          )}
           <label className="mt-4 flex flex-col gap-2">
             <span className="flex items-center justify-between text-[15px] font-semibold text-ink">
               {otherAllergy
                 ? <span>Especifica tu alergia <span className="text-[13px] font-bold text-brand-strong">(obligatorio)</span></span>
                 : "Cuéntanos más sobre tu alergia"}
-              <span aria-live="polite" className="text-[13px] font-normal text-ink-muted">{allergyNote.length}/{MAX_TEXT}</span>
+              <span className="text-[13px] font-normal text-ink-muted">{allergyNote.length}/{MAX_TEXT}</span>
             </span>
-            <textarea ref={allergyNoteRef} value={allergyNote} onChange={(e) => setAllergyNote(e.target.value)}
+            <textarea ref={allergyNoteRef} value={allergyNote} maxLength={MAX_TEXT} onChange={(e) => setAllergyNote(e.target.value)}
               required={otherAllergy} placeholder={otherAllergy ? "Ej.: kiwi, mostaza…" : undefined}
               aria-invalid={allergyNote.length > MAX_TEXT || (otherAllergy && !!error && !allergyNote.trim())}
               className={textarea} rows={2} />
@@ -597,9 +626,9 @@ export function Detail({ dish, sessionId, allergens, remaining, canOrder, imageU
           <label className="flex flex-col gap-2">
             <span className={`flex items-center justify-between ${SECTION_TITLE}`}>
               Instrucciones especiales
-              <span aria-live="polite" className="text-[13px] font-normal text-ink-muted">{notes.length}/{MAX_TEXT}</span>
+              <span className="text-[13px] font-normal text-ink-muted">{notes.length}/{MAX_TEXT}</span>
             </span>
-            <textarea value={notes} onChange={(e) => setNotes(e.target.value)} aria-invalid={notes.length > MAX_TEXT}
+            <textarea value={notes} maxLength={MAX_TEXT} onChange={(e) => setNotes(e.target.value)} aria-invalid={notes.length > MAX_TEXT}
               className={textarea} rows={3} placeholder="Ej.: sin picante, salsa aparte…" />
           </label>
           <p className="mt-1.5 flex items-center gap-1 text-[11px] font-bold tracking-wide text-ink-muted">
@@ -609,7 +638,6 @@ export function Detail({ dish, sessionId, allergens, remaining, canOrder, imageU
         </div>
 
         <div className="flex flex-col gap-2 px-4 pt-4">
-          {error && <p role="alert" className="font-semibold text-brand-strong">{error}</p>}
           {!canOrder && <p role="status" className="font-semibold text-ink">{NOT_ORDERING_NOTICE}</p>}
         </div>
       </div>

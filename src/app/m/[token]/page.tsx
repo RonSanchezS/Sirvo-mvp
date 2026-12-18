@@ -37,7 +37,11 @@ export default function MesaPage() {
   }, [token]);
 
   if (state.kind === "loading") return <WelcomeSkeleton />;
-  if (state.kind === "error") return <ErrorScreen message={state.message} />;
+  // Un QR no válido no se arregla recargando: se pide otro al personal.
+  if (state.kind === "error") {
+    const badQr = state.message === joinErrorMessage("not_found");
+    return <ErrorScreen message={state.message} retry={!badQr} hint={badQr ? "Pide al mesero el código de tu mesa." : undefined} />;
+  }
 
   const { join } = state;
   return (

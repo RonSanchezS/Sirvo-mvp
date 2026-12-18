@@ -614,7 +614,7 @@ function TableDetail({ row, now, waiter, localId, roles, version, busy, failure,
 
   return (
     <>
-    <Screen label={`Mesa ${row.number}`}>
+    <Screen label={`Mesa ${row.number}`} onClose={onClose}>
       <ScreenHeader title={`Mesa ${row.number}`} onBack={onClose} backLabel="Volver a mesas">
         <p className="mx-auto -mt-3 flex max-w-md items-center whitespace-nowrap gap-x-1.5 pr-4 pb-2.5 pl-[56px] text-[13px] leading-[18px] text-ink-muted">
           <StatusIcon aria-hidden="true" className="size-4 shrink-0" />
