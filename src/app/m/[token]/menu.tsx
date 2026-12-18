@@ -6,14 +6,14 @@ import {
 } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
-import { type SyntheticEvent, useCallback, useEffect, useState } from "react";
+import { type SyntheticEvent, useCallback, useEffect, useRef, useState } from "react";
 
 import { Pop } from "@/components/motion/pop";
 import { Sheet, SheetDragZone } from "@/components/motion/screen";
 import { Button } from "@/components/ui/button";
 import {
-  availabilityMap, type Availability, type Extra, fromPriceCents, lineTotalCents, MAX_QTY, MAX_TEXT,
-  type Portion, selectionError,
+  ALL_CATEGORIES, ALL_CATEGORIES_LABEL, availabilityMap, type Availability, dishesForTab, EMPTY_CATEGORY, type Extra, fromPriceCents,
+  lineTotalCents, MAX_QTY, MAX_TEXT, type Portion, selectionError,
 } from "@/lib/menu";
 import { cartTotalCents } from "@/lib/cart";
 import { getErrorMessage } from "@/lib/errors";
@@ -70,7 +70,7 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
   const [data, setData] = useState<MenuData | null>(null);
   const [error, setError] = useState(false);
   const [avail, setAvail] = useState<Map<string, Availability>>(new Map());
-  const [tab, setTab] = useState<string | null>(null);
+  const [tab, setTab] = useState<string>(ALL_CATEGORIES);
   const [open, setOpen] = useState<Dish | null>(null);
   const [notice, setNotice] = useState("");
   const [cart, setCart] = useState<CartLine[]>([]);
@@ -96,7 +96,6 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
     (async () => {
       const menu = await loadMenu(localId);
       setData(menu);
-      setTab(menu.categories[0]?.id ?? null);
       await refreshCart();
     })().catch(() => setError(true));
 
@@ -116,7 +115,10 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
 
   const client = createBrowserSupabaseClient();
   const imageUrl = (p: string | null) => (p ? client.storage.from("dish-images").getPublicUrl(p).data.publicUrl : null);
-  const dishes = data.dishes.filter((d) => d.category_id === tab && d.dish_portions.length > 0);
+  const dishes = dishesForTab(data.dishes, data.categories.map((c) => c.id), tab);
+  const all = tab === ALL_CATEGORIES;
+  const tabs = [{ id: ALL_CATEGORIES, name: ALL_CATEGORIES_LABEL }, ...data.categories];
+  const categoryName = new Map(data.categories.map((c) => [c.id, c.name]));
   const count = cart.reduce((n, i) => n + i.qty, 0);
   const dishById = new Map(data.dishes.map((d) => [d.id, d]));
   /** Porción, cambios, notas y alergia del ítem (Stitch "Revisar Pedido"). La porción única no se nombra (D8). */
@@ -155,7 +157,7 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
         </div>
         {data.categories.length > 0 && (
           <div role="tablist" aria-label="Categorías" className="flex gap-2 overflow-x-auto px-4 pb-2">
-            {data.categories.map((c) => (
+            {tabs.map((c) => (
               <button
                 key={c.id} type="button" role="tab" id={`tab-${c.id}`} aria-selected={tab === c.id} aria-controls="panel-dishes"
                 onClick={() => setTab(c.id)}
@@ -190,16 +192,25 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
           <ChevronRight aria-hidden="true" className="size-5 text-ink-muted" />
         </m.button>
 
-        {!data.categories.length ? (
+        {!data.categories.length || (all && !dishes.length) ? (
           <p className="py-8 text-center text-ink-muted">El menú aún no tiene platos.</p>
+        ) : !dishes.length ? (
+          <p role="tabpanel" id="panel-dishes" aria-labelledby={`tab-${tab}`} className="flex flex-col items-center gap-2 py-8 text-center text-ink-muted">
+            <Utensils aria-hidden="true" className="size-6" />{EMPTY_CATEGORY}
+          </p>
         ) : (
-          <m.ul key={tab ?? "none"} layout="position" transition={{ layout: SPRING.layout }} role="tabpanel" id="panel-dishes" aria-labelledby={tab ? `tab-${tab}` : undefined} className="flex flex-col gap-3">
-            {dishes.map((d, i) => {
+          <m.ul key={tab} layout="position" transition={{ layout: SPRING.layout }} role="tabpanel" id="panel-dishes" aria-labelledby={`tab-${tab}`} className="flex flex-col gap-3">
+            {dishes.flatMap((d, i) => {
               const a = avail.get(d.id);
               const out = soldOut(a);
               const from = fromPriceCents(d.dish_portions);
               const src = imageUrl(d.image_path);
-              return (
+              // En "Ver todos" cada categoría abre con su título.
+              const heading = all && dishes[i - 1]?.category_id !== d.category_id && (
+                <li key={`h-${d.category_id}`} className="pt-2 first:pt-0"><h2 className={SECTION_TITLE}>{categoryName.get(d.category_id)}</h2></li>
+              );
+              const Name = all ? "h3" : "h2";
+              return [heading,
                 <m.li key={d.id} custom={i} variants={LIST_ITEM} initial="initial" animate="animate" data-testid={`plato-${d.name}`} className="flex items-center justify-between gap-3 rounded-card border border-border bg-surface p-3">
                   <div className="flex min-w-0 flex-1 flex-col pr-1">
                     {out && (
@@ -212,7 +223,7 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
                         <Clock aria-hidden="true" className="size-3" />{a.remaining === 1 ? "Queda 1" : `Quedan ${a.remaining}`}
                       </span>
                     )}
-                    <h2 className="line-clamp-2 text-lg leading-tight font-semibold text-ink">{d.name}</h2>
+                    <Name className="line-clamp-2 text-lg leading-tight font-semibold text-ink">{d.name}</Name>
                     {from !== null && <p className="mt-2.5 text-lg font-bold tracking-tight text-brand-strong">desde {formatBs(from)}</p>}
                   </div>
                   <div className="relative size-24 shrink-0 overflow-hidden rounded-card bg-bg">
@@ -228,8 +239,8 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
                       </span>
                     </button>
                   </div>
-                </m.li>
-              );
+                </m.li>,
+              ];
             })}
           </m.ul>
         )}
@@ -300,6 +311,8 @@ export function Detail({ dish, sessionId, allergens, remaining, canOrder, imageU
   const [extraIds, setExtraIds] = useState<string[]>([]);
   const [codes, setCodes] = useState<string[]>([]);
   const [allergyNote, setAllergyNote] = useState("");
+  const [otherAllergy, setOtherAllergy] = useState(false); // "Otros" no es un alérgeno de la lista: va escrito en allergy_note
+  const allergyNoteRef = useRef<HTMLTextAreaElement>(null);
   const [notes, setNotes] = useState("");
   const [qty, setQty] = useState(1);
   const [error, setError] = useState("");
@@ -313,7 +326,7 @@ export function Detail({ dish, sessionId, allergens, remaining, canOrder, imageU
   const shownPrice = portion?.price_cents ?? fromPriceCents(portions);
 
   async function submit() {
-    const err = selectionError({ portionId, allergyNote, notes, qty }, remaining);
+    const err = selectionError({ portionId, allergyNote, notes, qty, otherAllergy }, remaining);
     setError(err ?? "");
     if (err) return;
     if (onPick && portion && total !== null) {
@@ -483,13 +496,23 @@ export function Detail({ dish, sessionId, allergens, remaining, canOrder, imageU
                 </label>
               );
             })}
+            <label className={`${chip} ${otherAllergy ? "border-brand-strong bg-brand/10 text-ink" : "border-border bg-surface text-ink-muted"}`}>
+              <input type="checkbox" checked={otherAllergy} className="sr-only"
+                onChange={() => { setOtherAllergy(!otherAllergy); if (!otherAllergy) allergyNoteRef.current?.focus(); }} />
+              {otherAllergy && <Check aria-hidden="true" className="size-4 text-brand-strong" />}
+              Otros
+            </label>
           </div>
           <label className="mt-4 flex flex-col gap-2">
             <span className="flex items-center justify-between text-[15px] font-semibold text-ink">
-              Cuéntanos más sobre tu alergia
+              {otherAllergy
+                ? <span>Especifica tu alergia <span className="text-[13px] font-bold text-brand-strong">(obligatorio)</span></span>
+                : "Cuéntanos más sobre tu alergia"}
               <span aria-live="polite" className="text-[13px] font-normal text-ink-muted">{allergyNote.length}/{MAX_TEXT}</span>
             </span>
-            <textarea value={allergyNote} onChange={(e) => setAllergyNote(e.target.value)} aria-invalid={allergyNote.length > MAX_TEXT}
+            <textarea ref={allergyNoteRef} value={allergyNote} onChange={(e) => setAllergyNote(e.target.value)}
+              required={otherAllergy} placeholder={otherAllergy ? "Ej.: kiwi, mostaza…" : undefined}
+              aria-invalid={allergyNote.length > MAX_TEXT || (otherAllergy && !!error && !allergyNote.trim())}
               className={textarea} rows={2} />
           </label>
         </fieldset>

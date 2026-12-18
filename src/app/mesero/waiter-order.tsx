@@ -12,7 +12,9 @@ import { Button } from "@/components/ui/button";
 import { SkeletonList } from "@/components/ui/skeleton";
 import { clearOrderKey, getOrderKey } from "@/lib/cart";
 import { getErrorMessage } from "@/lib/errors";
-import { type Availability, availabilityMap, fromPriceCents } from "@/lib/menu";
+import {
+  ALL_CATEGORIES, ALL_CATEGORIES_LABEL, type Availability, availabilityMap, dishesForTab, EMPTY_CATEGORY, fromPriceCents,
+} from "@/lib/menu";
 import { formatBs } from "@/lib/money";
 import { LIST_ITEM } from "@/lib/motion";
 import { callRpc } from "@/lib/rpc";
@@ -27,7 +29,7 @@ export function WaiterOrder({ localId, sessionId, tableNumber, onClose, onSent }
   const [menu, setMenu] = useState<MenuData | null>(null);
   const [avail, setAvail] = useState<Map<string, Availability>>(new Map());
   const [loadError, setLoadError] = useState(false);
-  const [tab, setTab] = useState<string | null>(null);
+  const [tab, setTab] = useState<string>(ALL_CATEGORIES);
   const [open, setOpen] = useState<Dish | null>(null);
   const [picked, setPicked] = useState<PickedItem[]>([]);
   const [error, setError] = useState("");
@@ -37,7 +39,6 @@ export function WaiterOrder({ localId, sessionId, tableNumber, onClose, onSent }
     void Promise.all([loadMenu(localId), callRpc<Availability[]>("menu_availability", { p_local: localId })])
       .then(([m, a]) => {
         setMenu(m);
-        setTab(m.categories[0]?.id ?? null);
         if (a.ok) setAvail(availabilityMap(a.data ?? []));
       })
       .catch(() => setLoadError(true));
@@ -69,7 +70,7 @@ export function WaiterOrder({ localId, sessionId, tableNumber, onClose, onSent }
   const total = picked.reduce((s, i) => s + i.unit_price_cents * i.qty, 0);
   const imageUrl = (p: string | null) =>
     (p ? createBrowserSupabaseClient().storage.from("dish-images").getPublicUrl(p).data.publicUrl : null);
-  const dishes = menu?.dishes.filter((d) => d.category_id === tab && d.dish_portions.length > 0) ?? [];
+  const dishes = menu ? dishesForTab(menu.dishes, menu.categories.map((c) => c.id), tab) : [];
 
   return (
     <>
@@ -86,7 +87,7 @@ export function WaiterOrder({ localId, sessionId, tableNumber, onClose, onSent }
       <ScreenHeader title="Agregar pedido" tableNumber={tableNumber} onBack={onClose} backLabel="Volver a la mesa">
         {menu && menu.categories.length > 0 && (
           <div role="tablist" aria-label="Categorías" className="mx-auto flex max-w-md gap-2 overflow-x-auto px-4 pb-2">
-            {menu.categories.map((c) => (
+            {[{ id: ALL_CATEGORIES, name: ALL_CATEGORIES_LABEL }, ...menu.categories].map((c) => (
               <button key={c.id} type="button" role="tab" aria-selected={tab === c.id} onClick={() => setTab(c.id)}
                 className={`min-h-11 shrink-0 rounded-full border px-4 text-sm font-semibold transition-colors duration-100 motion-reduce:transition-none ${
                   tab === c.id ? "border-brand-strong bg-brand-strong text-white" : "border-border bg-surface text-ink-muted"}`}>
@@ -119,6 +120,7 @@ export function WaiterOrder({ localId, sessionId, tableNumber, onClose, onSent }
           </ul>
         )}
 
+        {menu && !dishes.length && <p className="py-6 text-center text-ink-muted">{EMPTY_CATEGORY}</p>}
         <ul className="flex flex-col gap-2">
           {dishes.map((d) => {
             const out = avail.get(d.id)?.available === false;
