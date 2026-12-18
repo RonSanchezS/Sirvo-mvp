@@ -1,6 +1,6 @@
 "use client";
 
-import { Minus, Plus } from "lucide-react";
+import { Check, Minus, Plus } from "lucide-react";
 import { useState } from "react";
 
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -22,6 +22,8 @@ const RETRY_MSG = "No pudimos registrar el cobro por la conexión. Toca el botó
 const AMOUNT_MSG = "Escribe un monto válido en Bs, por ejemplo 25 o 25,50.";
 const FIELD = "min-h-12 w-full rounded-card border border-border bg-bg px-3 text-base font-normal text-ink";
 const PANEL = `${DIALOG} max-h-[90dvh] overflow-y-auto`;
+/** Atajo elegido: mismo relleno que el método de pago, más un check (el estado no depende solo del color). */
+const PICKED = "border-brand-strong bg-brand-strong text-white hover:bg-brand-strong";
 
 /** Centavos -> texto editable sin separador de miles, que parsePriceCents vuelve a leer. */
 const toInput = (cents: number) => (cents / 100).toFixed(2).replace(".", ",");
@@ -64,12 +66,18 @@ export function PaymentDialog({ open, onOpenChange, sessionId, tableNumber, bala
   const [method, setMethod] = useState<Method>("efectivo");
   const [reference, setReference] = useState("");
   const [parts, setParts] = useState(2);
-  const [byItems, setByItems] = useState(false);
+  const [mode, setMode] = useState<"partes" | "items" | null>(null); // atajo elegido; null = monto a mano
   const [picked, setPicked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const billable = items.filter((i) => i.state !== "anulado" && i.state !== "rechazado");
   const split = balance > 0 ? splitEqual(balance, parts) : [];
+
+  // Con "Partes iguales" elegido, cambiar la cantidad de partes recalcula el monto.
+  function changeParts(n: number) {
+    setParts(n);
+    if (mode === "partes" && balance > 0) setAmount(toInput(splitEqual(balance, n)[0]));
+  }
 
   function toggle(id: string) {
     const next = picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id];
@@ -89,7 +97,7 @@ export function PaymentDialog({ open, onOpenChange, sessionId, tableNumber, bala
     setBusy(false);
     if (failure) return setError(failure);
     // El método vuelve a Efectivo: el siguiente pago no hereda el QR del anterior sin que el mesero lo vea.
-    setAmount(""); setReference(""); setPicked([]); setByItems(false); setMethod("efectivo"); setParts(2);
+    setAmount(""); setReference(""); setPicked([]); setMode(null); setMethod("efectivo"); setParts(2);
     onDone(`Pago registrado: ${formatBs(cents.value)}.`);
   }
 
@@ -104,22 +112,27 @@ export function PaymentDialog({ open, onOpenChange, sessionId, tableNumber, bala
         <div className="flex flex-col gap-2">
           <span className="text-base font-semibold text-ink">Atajos</span>
           <div className="flex items-center gap-2">
-            <button type="button" aria-label="Menos partes" disabled={parts <= 1} onClick={() => setParts(parts - 1)}
+            <button type="button" aria-label="Menos partes" disabled={parts <= 1} onClick={() => changeParts(parts - 1)}
               className={`${SECONDARY} w-12 shrink-0 px-0`}>
               <Minus aria-hidden="true" className="size-5" />
             </button>
-            <button type="button" disabled={!split.length} onClick={() => { setByItems(false); setPicked([]); setAmount(toInput(split[0])); }}
-              className={`${SECONDARY} min-w-0 flex-1`}>
-              Partes iguales ({parts})
+            <button type="button" disabled={!split.length} aria-pressed={mode === "partes"}
+              onClick={() => { setMode("partes"); setPicked([]); setAmount(toInput(split[0])); }}
+              className={`${SECONDARY} min-w-0 flex-1 ${mode === "partes" ? PICKED : ""}`}>
+              {mode === "partes" && <Check aria-hidden="true" className="size-5 shrink-0" />}Partes iguales ({parts})
             </button>
-            <button type="button" aria-label="Más partes" disabled={parts >= 20} onClick={() => setParts(parts + 1)}
+            <button type="button" aria-label="Más partes" disabled={parts >= 20} onClick={() => changeParts(parts + 1)}
               className={`${SECONDARY} w-12 shrink-0 px-0`}>
               <Plus aria-hidden="true" className="size-5" />
             </button>
           </div>
           {split.length > 0 && <p className="text-sm text-ink-muted">{split.map((p) => formatBs(p)).join(" · ")}</p>}
-          <button type="button" aria-expanded={byItems} onClick={() => setByItems(!byItems)} className={SECONDARY}>Por ítems</button>
-          {byItems && (
+          <button type="button" aria-pressed={mode === "items"} aria-expanded={mode === "items"}
+            onClick={() => { setMode(mode === "items" ? null : "items"); if (mode !== "items") setAmount(picked.length ? toInput(sumItems(billable, picked)) : ""); }}
+            className={`${SECONDARY} ${mode === "items" ? PICKED : ""}`}>
+            {mode === "items" && <Check aria-hidden="true" className="size-5 shrink-0" />}Por ítems
+          </button>
+          {mode === "items" && (
             <ul aria-label="Ítems a cobrar" className={`flex flex-col gap-1 ${FADE_IN}`}>
               {billable.map((i) => (
                 <li key={i.id}>
@@ -136,7 +149,7 @@ export function PaymentDialog({ open, onOpenChange, sessionId, tableNumber, bala
 
         <label className="flex flex-col gap-2 text-base font-semibold text-ink">
           Monto (Bs)
-          <input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" autoComplete="off" placeholder="0,00" className={FIELD} />
+          <input value={amount} onChange={(e) => { setAmount(e.target.value); if (mode === "partes") setMode(null); }} inputMode="decimal" autoComplete="off" placeholder="0,00" className={FIELD} />
         </label>
         <MethodPicker value={method} onChange={setMethod} />
         <label className="flex flex-col gap-2 text-base font-semibold text-ink">
