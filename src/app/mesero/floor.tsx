@@ -10,6 +10,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
 import { CARD, ScreenHeader } from "@/app/m/[token]/ui";
+import { OfflineBanner } from "@/components/offline-banner";
 import { StateBadge } from "@/components/state-badge";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Flash, Pop } from "@/components/motion/pop";
@@ -42,10 +43,10 @@ const MODS = "removed_ingredients, extras, notes, allergens, allergy_note";
 const EMPTY: FloorData = { tables: [], sessions: [], calls: [], pending: [], balances: [] };
 
 const ICONS: Record<TableStatus, LucideIcon> = {
-  llamando: BellRing, por_confirmar: Hourglass, con_saldo: ReceiptText, abierta: Users, libre: CircleCheck,
+  llamando: BellRing, pide_cuenta: Wallet, por_confirmar: Hourglass, con_saldo: ReceiptText, abierta: Users, libre: CircleCheck,
 };
 const TONE: Record<TableStatus, string> = {
-  llamando: "border-brand/30 bg-brand/15 text-brand-strong", por_confirmar: "border-gold bg-gold/30 text-ink",
+  llamando: "border-brand/30 bg-brand/15 text-brand-strong", pide_cuenta: "border-brand/30 bg-brand/15 text-brand-strong", por_confirmar: "border-gold bg-gold/30 text-ink",
   con_saldo: "border-border bg-border text-ink", abierta: "border-border bg-border/50 text-ink", libre: "border-border bg-surface text-ink-muted",
 };
 const PILL = "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] leading-[14px] font-bold";
@@ -69,6 +70,7 @@ function useFloor(localId: string) {
   const [loaded, setLoaded] = useState(false); // evita pintar listas vacías antes de la primera lectura
   const [signedOut, setSignedOut] = useState(false);
   const [version, setVersion] = useState(0);
+  const [channelStatus, setChannelStatus] = useState<string>();
   const seq = useRef(0);
 
   const refetch = useCallback(async () => {
@@ -120,13 +122,13 @@ function useFloor(localId: string) {
       void refetch();
       channel.on("broadcast", { event: "change" }, () => void refetch())
         // SUBSCRIBED llega al montar y en cada reconexión: recupera los avisos perdidos.
-        .subscribe((status) => { if (status === "SUBSCRIBED") void refetch(); });
+        .subscribe((status) => { setChannelStatus(status); if (status === "SUBSCRIBED") void refetch(); });
     };
     client.realtime.setAuth().then(listen, () => { console.warn("[floor] realtime auth failed"); listen(); });
     return () => void client.removeChannel(channel);
   }, [localId, refetch]);
 
-  return { data, ready, error, loaded, signedOut, version, refetch };
+  return { data, ready, error, loaded, signedOut, version, channelStatus, refetch };
 }
 
 const TABS = [["mesas", "Mesas", Armchair], ["listos", "Listos", CookingPot], ["historial", "Historial", History]] as const;
@@ -136,7 +138,7 @@ export function Floor({ localId, staffId, roles, staffNames }: {
   localId: string; staffId: string; roles: string[]; staffNames: Record<string, string>;
 }) {
   const now = useNow();
-  const { data, ready, error, loaded, signedOut, version, refetch } = useFloor(localId);
+  const { data, ready, error, loaded, signedOut, version, channelStatus, refetch } = useFloor(localId);
   const [tab, setTab] = useState<(typeof TABS)[number][0]>("mesas");
   const [openId, setOpenId] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -149,10 +151,27 @@ export function Floor({ localId, staffId, roles, staffNames }: {
   const calls = [...data.calls].sort((a, b) => Number(mine.has(b.session_id)) - Number(mine.has(a.session_id)));
   const readyCount = (sessionId?: string) => ready.filter((i) => i.session_id === sessionId).length;
   const readyTables = [...new Set(myReady.map((i) => tableOf(i.session_id)))].map((n) => `Mesa ${n}`);
-  const free = rows.filter((x) => !x.session).length;
   const photos = useDishPhotos(myReady.map((i) => i.dish_id));
   const selected = rows.find((r) => r.id === openId) ?? null;
   const router = useRouter();
+  const [floorNotice, setFloorNotice] = useState("");
+  useEffect(() => {
+    if (!floorNotice) return;
+    const t = setTimeout(() => setFloorNotice(""), 6000);
+    return () => clearTimeout(t);
+  }, [floorNotice]);
+  // Sesión con la que se abrió el detalle: si se cierra (último pago), se vuelve al salón en vez de ofrecer "Abrir mesa".
+  const [openedWith, setOpenedWith] = useState<string | null>(null);
+  const openTable = (id: string | null) => { setOpenedWith(null); setFailure(null); setOpenId(id); };
+  const selSession = selected?.session?.id ?? null;
+  if (selected && selSession && selSession !== openedWith) setOpenedWith(selSession);
+  if (selected && !selSession && openedWith) {
+    setOpenedWith(null);
+    setOpenId(null);
+    setFloorNotice(`Mesa ${selected.number} cerrada.`);
+  }
+  // Llamados y pedidos por confirmar de mis mesas: se ven desde cualquier pestaña.
+  const mesasBadge = data.calls.filter((c) => mine.has(c.session_id)).length + data.pending.filter((o) => mine.has(o.session_id)).length;
   const target = useSearchParams().get("sesion");
 
   // Un aviso (push o toast) lleva a /mesero?sesion=<id>: se abre esa mesa (al renderizar, una vez por URL) y se limpia la URL.
@@ -162,6 +181,7 @@ export function Floor({ localId, staffId, roles, staffNames }: {
     if (target) {
       const session = data.sessions.find((s) => s.id === target);
       setTab("mesas");
+      setOpenedWith(null);
       setOpenId(session?.table_id ?? null);
       setFailure(session ? null : "Esa mesa ya se cerró.");
     }
@@ -196,9 +216,9 @@ export function Floor({ localId, staffId, roles, staffNames }: {
               )}
               <Icon aria-hidden="true" className="size-6" />
               <span>{label}</span>
-              {id === "listos" && myReady.length > 0 && (
-                <Pop value={myReady.length} className="absolute top-1.5 left-[calc(50%+4px)] min-w-[18px] rounded-full bg-brand-strong px-1 text-center text-[10px] leading-[18px] tracking-normal text-white">
-                  {myReady.length}
+              {(id === "listos" ? myReady.length : id === "mesas" ? mesasBadge : 0) > 0 && (
+                <Pop value={id === "listos" ? myReady.length : mesasBadge} className="absolute top-1.5 left-[calc(50%+4px)] min-w-[18px] rounded-full bg-brand-strong px-1 text-center text-[10px] leading-[18px] tracking-normal text-white">
+                  {id === "listos" ? myReady.length : mesasBadge}<span className="sr-only"> {id === "listos" ? "por retirar" : "por atender"}</span>
                 </Pop>
               )}
             </button>
@@ -206,6 +226,13 @@ export function Floor({ localId, staffId, roles, staffNames }: {
         </div>
       </div>
 
+      {/* Sin el canal en vivo el salón no se entera de llamados ni pedidos nuevos: se avisa aunque haya red. */}
+      <OfflineBanner channelStatus={channelStatus} />
+      {floorNotice && (
+        <p role="status" className={`${CARD} flex items-center gap-2 p-3 text-base font-semibold text-ink ${FADE_IN}`}>
+          <CircleCheck aria-hidden="true" className="size-5 shrink-0 text-success" />{floorNotice}
+        </p>
+      )}
       {signedOut ? (
         <p role="alert" className="text-sm font-semibold text-brand-strong">
           Tu sesión se cerró. <a href="/ingresar" className="underline">Vuelve a ingresar</a> para ver el salón.
@@ -215,18 +242,15 @@ export function Floor({ localId, staffId, roles, staffNames }: {
 
       {tab === "mesas" && (
         <div role="tabpanel" id="panel-mesas" aria-labelledby="tab-mesas" className={`flex min-w-0 flex-col gap-4 ${FADE_IN}`}>
-          {rows.length > 0 && (
-            <p className="flex items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2.5 text-[13px] leading-4 font-semibold text-ink">
-              <CircleCheck aria-hidden="true" className="size-4 text-success" />{free} {free === 1 ? "mesa libre" : "mesas libres"}
-            </p>
-          )}
           {calls.length > 0 && (
             <m.ul layout="position" transition={{ layout: SPRING.layout }} aria-label="Llamados" className="flex flex-col gap-2">
               <AnimatePresence initial={false}>
               {calls.map((c) => (
                 <m.li key={c.id} layout="position" variants={LIST_ITEM} initial="initial" animate="animate" exit="exit"
                   transition={{ layout: SPRING.layout }} className={`${CARD} flex min-w-0 items-center justify-between gap-2 p-2`}>
-                  <span className="flex min-w-0 items-center gap-2">
+                  <button type="button" onClick={() => openTable(rows.find((r) => r.session?.id === c.session_id)?.id ?? null)}
+                    aria-label={`Abrir mesa ${tableOf(c.session_id)}: ${c.kind === "cuenta" ? "pide la cuenta" : "te llama"}`}
+                    className="flex min-h-12 min-w-0 flex-1 items-center gap-2 rounded-lg text-left">
                     <span aria-hidden="true" className="relative flex size-10 shrink-0 items-center justify-center rounded-full bg-brand/15 text-brand-strong">
                       {c.kind === "cuenta" ? <ReceiptText className="size-5" /> : <BellRing className="size-5" />}
                       <span className="absolute -top-0.5 -right-0.5 size-3 rounded-full bg-brand-strong ring-2 ring-surface" />
@@ -237,7 +261,7 @@ export function Floor({ localId, staffId, roles, staffNames }: {
                       </span>
                       <span className="block truncate text-[11px] leading-[14px] font-bold text-ink-muted">Hace {elapsed(c.created_at, now)}</span>
                     </span>
-                  </span>
+                  </button>
                   {operator && (
                     <button type="button" disabled={busy} onClick={() => void run("resolve_call", { p_call: c.id })}
                       aria-label={`Atendido, mesa ${tableOf(c.session_id)}`} className={`${SUCCESS} shrink-0 px-3 text-[13px]`}>
@@ -250,8 +274,8 @@ export function Floor({ localId, staffId, roles, staffNames }: {
             </m.ul>
           )}
           {rows.length > 0 && <StatusLegend rows={rows} />}
-          <TableGroup title="Mis mesas" rows={rows.filter((r) => r.mine)} now={now} readyCount={readyCount} onOpen={setOpenId} />
-          <TableGroup title="Otras mesas" rows={rows.filter((r) => !r.mine)} now={now} readyCount={readyCount} onOpen={setOpenId} />
+          <TableGroup title="Mis mesas" rows={rows.filter((r) => r.mine)} now={now} readyCount={readyCount} onOpen={openTable} />
+          <TableGroup title="Otras mesas" rows={rows.filter((r) => !r.mine)} now={now} readyCount={readyCount} onOpen={openTable} />
           {!loaded && !error && <FloorSkeleton />}
           {loaded && !rows.length && <p className="text-ink-muted">Todavía no hay mesas.</p>}
         </div>
@@ -275,12 +299,17 @@ export function Floor({ localId, staffId, roles, staffNames }: {
                 </div>
                 <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-full bg-gold/40 text-[15px] font-bold text-ink">{myReady.length}</span>
               </div>
-              {operator && myReady.length > 1 && (
-                <DeliverAll count={myReady.length} busy={busy} onClick={() => void run("deliver_items", { p_items: myReady.map((i) => i.id) })} />
-              )}
               <ul className="flex flex-col gap-3">
                 <AnimatePresence initial={false}>
-                {myReady.map((i) => (
+                {/* Agrupados por mesa: la bandeja se lleva a una mesa a la vez, así que la entrega en bloque es por mesa. */}
+                {byTable(myReady).flatMap(([sessionId, list]) => [
+                  operator && list.length > 1 && (
+                    <m.li key={`all-${sessionId}`} layout="position" transition={{ layout: SPRING.layout }}>
+                      <DeliverAll count={list.length} table={tableOf(sessionId)} busy={busy}
+                        onClick={() => void run("deliver_items", { p_items: list.map((i) => i.id) })} />
+                    </m.li>
+                  ),
+                  ...list.map((i) => (
                   <m.li key={i.id} layout="position" variants={LIST_ITEM} initial="initial" animate="animate" exit="exit"
                     transition={{ layout: SPRING.layout }} className={`${CARD} flex min-w-0 flex-col gap-3 p-4 shadow-[0_2px_12px_rgba(43,43,43,0.06)]`}>
                     <div className="flex items-center justify-between gap-2">
@@ -305,7 +334,8 @@ export function Floor({ localId, staffId, roles, staffNames }: {
                       </button>
                     ) : <StateBadge state="listo" className="self-start" />}
                   </m.li>
-                ))}
+                  )),
+                ])}
                 </AnimatePresence>
               </ul>
             </div>
@@ -332,12 +362,12 @@ export function Floor({ localId, staffId, roles, staffNames }: {
 
       <AnimatePresence>
         {selected && (
-          <TableDetail key="table-detail" row={selected} now={now} waiter={staffNames[selected.session?.assigned_staff_id ?? ""]} localId={localId} roles={roles} version={version} busy={busy} failure={failure}
+          <TableDetail key={selected.session?.id ?? selected.id} row={selected} now={now} waiter={staffNames[selected.session?.assigned_staff_id ?? ""]} localId={localId} roles={roles} version={version} busy={busy} failure={failure}
             calls={data.calls.filter((c) => c.session_id === selected.session?.id)}
             free={rows.filter((r) => !r.session)}
             balance={data.balances.find((b) => b.session_id === selected.session?.id)?.balance_cents ?? 0}
             total={data.balances.find((b) => b.session_id === selected.session?.id)?.total_cents ?? 0}
-            onRun={run} onRefetch={() => void refetch()} onMoved={setOpenId} onClose={() => { setOpenId(null); setFailure(null); }} />
+            onRun={run} onRefetch={() => void refetch()} onMoved={setOpenId} onClearFailure={() => setFailure(null)} onClose={() => openTable(null)} />
         )}
       </AnimatePresence>
     </section>
@@ -348,7 +378,7 @@ export function Floor({ localId, staffId, roles, staffNames }: {
 function StatusLegend({ rows }: { rows: FloorRow[] }) {
   return (
     <ul aria-label="Mesas por estado" className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none]">
-      {(["libre", "abierta", "por_confirmar", "llamando", "con_saldo"] as const).map((status) => {
+      {(["libre", "abierta", "por_confirmar", "llamando", "pide_cuenta", "con_saldo"] as const).map((status) => {
         const Icon = ICONS[status];
         return (
           <li key={status} className={`${PILL} border py-1 ${TONE[status]}`}>
@@ -372,7 +402,7 @@ function TableGroup({ title, rows, now, readyCount, onOpen }: {
         {rows.map((r) => {
           const Icon = ICONS[r.status];
           const ready = r.session ? readyCount(r.session.id) : 0;
-          const urgent = r.status === "llamando" || r.status === "por_confirmar";
+          const urgent = r.status === "llamando" || r.status === "pide_cuenta" || r.status === "por_confirmar";
           const green = ready > 0 && !urgent;
           return (
             <m.li key={r.id} layout="position" layoutId={`mesa-${r.id}`} transition={{ layout: SPRING.layout }} className="min-w-0">
@@ -483,12 +513,20 @@ const BADGE: Partial<Record<ItemState, string>> = {
 const isOut = (state: ItemState) => state === "anulado" || state === "rechazado";
 
 /** Entrega en bloque (deliver_items): una sola llamada; los que ya no estén listos se omiten. */
-function DeliverAll({ count, busy, onClick }: { count: number; busy: boolean; onClick: () => void }) {
+function DeliverAll({ count, table, busy, onClick }: { count: number; table?: number; busy: boolean; onClick: () => void }) {
   return (
     <button type="button" disabled={busy} onClick={onClick} className={`${SUCCESS} w-full text-[15px]`}>
-      <CheckCheck aria-hidden="true" className="size-5" />Marcar todos entregados ({count})
+      <CheckCheck aria-hidden="true" className="size-5" />
+      {table === undefined ? `Marcar todos entregados (${count})` : `Entregar todo en mesa ${table} (${count})`}
     </button>
   );
+}
+
+/** Platos listos por mesa, en el orden en que salió el primero de cada una. */
+function byTable<T extends { session_id: string }>(items: T[]): [string, T[]][] {
+  const groups = new Map<string, T[]>();
+  for (const i of items) groups.set(i.session_id, [...(groups.get(i.session_id) ?? []), i]);
+  return [...groups];
 }
 
 function SectionTitle({ icon: Icon, title, count, tone }: { icon: LucideIcon; title: ReactNode; count: number; tone: string }) {
@@ -502,10 +540,12 @@ function SectionTitle({ icon: Icon, title, count, tone }: { icon: LucideIcon; ti
   );
 }
 
-function TableDetail({ row, now, waiter, localId, roles, version, busy, failure, calls, free, balance, total, onRun, onRefetch, onMoved, onClose }: {
+function TableDetail({ row, now, waiter, localId, roles, version, busy, failure, calls, free, balance, total, onRun, onRefetch, onMoved, onClearFailure, onClose }: {
   row: FloorRow; now: number; waiter?: string; localId: string; roles: string[]; version: number; busy: boolean; failure: string | null;
   calls: FloorData["calls"]; free: FloorRow[]; balance: number; total: number;
-  onRun: (name: string, args: Record<string, unknown>) => Promise<boolean>; onRefetch: () => void; onMoved: (tableId: string) => void; onClose: () => void;
+  onRun: (name: string, args: Record<string, unknown>) => Promise<boolean>; onRefetch: () => void; onMoved: (tableId: string) => void;
+  /** Un diálogo nuevo no arrastra el error de la acción anterior. */
+  onClearFailure: () => void; onClose: () => void;
 }) {
   const [orders, setOrders] = useState<StatusOrder[]>([]);
   const [items, setItems] = useState<DetailItem[]>([]);
@@ -517,6 +557,9 @@ function TableDetail({ row, now, waiter, localId, roles, version, busy, failure,
   const [paying, setPaying] = useState(false);
   const [refunding, setRefunding] = useState(false);
   const [notice, setNotice] = useState("");
+  const noticeRef = useRef<HTMLParagraphElement>(null);
+  // El aviso (pago, devolución, pedido enviado) se pinta arriba; se lleva a la vista porque el botón que lo causó está abajo.
+  useEffect(() => { if (notice) noticeRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [notice]);
   const [loadFailed, setLoadFailed] = useState(false);
   const [detailLoaded, setDetailLoaded] = useState(false);
   const sessionId = row.session?.id;
@@ -597,7 +640,7 @@ function TableDetail({ row, now, waiter, localId, roles, version, busy, failure,
           </div>
           {canVoid(roles, i.state) && (
             <button type="button" disabled={busy} aria-label={`Anular ${i.dish_name}`}
-              onClick={() => { setReason(""); setVoiding(i); }} className={`${SECONDARY} shrink-0 px-3 text-[13px]`}>
+              onClick={() => { setReason(""); onClearFailure(); setVoiding(i); }} className={`${SECONDARY} shrink-0 px-3 text-[13px]`}>
               Anular
             </button>
           )}
@@ -625,7 +668,11 @@ function TableDetail({ row, now, waiter, localId, roles, version, busy, failure,
       </ScreenHeader>
       <div className="mx-auto flex max-w-md min-w-0 flex-col gap-4 px-4 pt-4 pb-8">
         {failure && <p role="alert" className="text-sm font-semibold text-brand-strong">{failure}</p>}
-        {notice && <p role="status" className="text-base font-semibold text-ink">{notice}</p>}
+        {notice && (
+          <p ref={noticeRef} role="status" className={`${CARD} flex scroll-mt-28 items-center gap-2 p-3 text-base font-semibold text-ink`}>
+            <CircleCheck aria-hidden="true" className="size-5 shrink-0 text-success" />{notice}
+          </p>
+        )}
 
         {!sessionId && operator && (
           <button type="button" disabled={busy} className={PRIMARY}
@@ -709,11 +756,11 @@ function TableDetail({ row, now, waiter, localId, roles, version, busy, failure,
 
         {sessionId && operator && (
           <m.div layout="position" transition={{ layout: SPRING.layout }} className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-2">
-            <button type="button" disabled={busy} className={SECONDARY} onClick={() => setMoving(true)}>
+            <button type="button" disabled={busy} className={SECONDARY} onClick={() => { onClearFailure(); setMoving(true); }}>
               <ArrowRightLeft aria-hidden="true" className="size-5 shrink-0" />Trasladar
             </button>
             <button type="button" disabled={busy} className={`${BTN} border border-brand-strong bg-surface text-brand-strong`}
-              onClick={() => { setReason(""); setReleasing(true); }}>
+              onClick={() => { setReason(""); onClearFailure(); setReleasing(true); }}>
               <DoorOpen aria-hidden="true" className="size-5 shrink-0" />Liberar
             </button>
           </m.div>

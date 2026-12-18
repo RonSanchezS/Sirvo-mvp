@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, CircleCheck, Eye, EyeOff, Lock, ShieldCheck } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, Info, Lock, ShieldCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 
@@ -39,7 +39,7 @@ export default function CambiarPinPage() {
         setError(getErrorMessage(result.code ?? "unknown"));
         return;
       }
-      router.push(destinationFor(result.roles));
+      router.replace(destinationFor(result.roles));
     } catch {
       setError(getErrorMessage("network"));
     } finally {
@@ -77,14 +77,15 @@ export default function CambiarPinPage() {
             <Input id="confirmPin" name="confirmPin" type={showPin ? "text" : "password"} required inputMode="numeric" pattern="\d{4,6}" maxLength={6} autoComplete="new-password" placeholder="••••" className={field} />
           </div>
           <ul className="grid gap-2.5 rounded-xl border border-border bg-surface p-4 text-[13px] text-ink">
-            <li className="flex items-center gap-2"><CircleCheck aria-hidden="true" className="size-[18px] shrink-0 text-success" />De 4 a 6 dígitos numéricos</li>
-            <li className="flex items-center gap-2"><CircleCheck aria-hidden="true" className="size-[18px] shrink-0 text-success" />Ni repetido ni secuencial (evita 1234, 0000 o 4321)</li>
+            {/* Reglas, no validación en vivo: un check verde antes de escribir parecería que ya se cumplen. */}
+            <li className="flex items-center gap-2"><Info aria-hidden="true" className="size-[18px] shrink-0 text-ink-muted" />De 4 a 6 dígitos numéricos</li>
+            <li className="flex items-center gap-2"><Info aria-hidden="true" className="size-[18px] shrink-0 text-ink-muted" />Ni repetido ni secuencial (evita 1234, 0000 o 4321)</li>
           </ul>
           {error && <p role="alert" className="text-sm font-semibold text-brand-strong">{error}</p>}
         </div>
         <div className="mt-auto flex flex-col gap-2 pt-6">
           <Button type="submit" disabled={pending} className="h-13 w-full gap-2 rounded-xl text-[15px] font-semibold">
-            Guardar PIN <ArrowRight aria-hidden="true" className="size-5" />
+            {pending ? "Guardando…" : "Guardar PIN"} <ArrowRight aria-hidden="true" className="size-5" />
           </Button>
           <p className="py-2 text-center text-[13px] text-ink-muted">¿Problemas con tu PIN? Pídele ayuda al encargado del local.</p>
           <p className="flex items-center justify-center gap-1.5 text-[11px] text-ink-muted">

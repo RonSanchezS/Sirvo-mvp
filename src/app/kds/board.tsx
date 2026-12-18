@@ -3,6 +3,7 @@
 import { AlarmClock, Ban, CircleCheck, Clock, CookingPot, Flame, Plus, Timer, TriangleAlert, Undo2, WifiOff } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { SignOutButton } from "@/components/sign-out-button";
 import { OfflineBanner } from "@/components/offline-banner";
 import { ITEM_STATES } from "@/components/state-badge";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -136,12 +137,16 @@ export function KdsBoard({ localId, tv = false }: { localId: string; tv?: boolea
           <span className="text-[22px] leading-none font-black tracking-tight text-ink tv:text-4xl">Sirvo</span>
           <span className="rounded-lg border border-border bg-bg px-2.5 py-1 text-sm font-extrabold tracking-wider text-ink uppercase tv:text-3xl">Cocina</span>
         </div>
-        {now > 0 && (
-          <span className="flex items-center gap-1.5 rounded-lg border border-border bg-bg px-3 py-1 text-[26px] font-black text-ink tabular-nums tv:text-5xl">
-            <Clock aria-hidden="true" className="size-5 text-ink-muted tv:size-10" />
-            {new Date(now).toLocaleTimeString("es-BO", { hour12: false })}
-          </span>
-        )}
+        <div className="flex items-center gap-2">
+          {now > 0 && (
+            <span className="flex items-center gap-1.5 rounded-lg border border-border bg-bg px-3 py-1 text-[26px] font-black text-ink tabular-nums tv:text-5xl">
+              <Clock aria-hidden="true" className="size-5 text-ink-muted tv:size-10" />
+              {new Date(now).toLocaleTimeString("es-BO", { hour12: false })}
+            </span>
+          )}
+          {/* El modo TV no lleva controles (F4.3). */}
+          {!tv && <SignOutButton to="/ingresar" label="Salir" />}
+        </div>
       </header>
 
       {(error || failure) && (

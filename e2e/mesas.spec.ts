@@ -129,7 +129,7 @@ test("el mesero atiende, confirma, agrega pedido, anula y abre una mesa desde Me
   await page.getByRole("tab", { name: /^Listos/ }).click();
   await expect(page.getByRole("tabpanel").getByRole("listitem")).toContainText(/Mesa 1.*Única/);
   await page.getByRole("tab", { name: "Historial" }).click();
-  await expect(page.getByRole("tabpanel")).toContainText("Todavía no cerraste mesas en este turno.");
+  await expect(page.getByRole("tabpanel")).toContainText("Todavía no cerraste mesas.");
 
   // CA-03: abrir a mano la mesa libre.
   await page.getByRole("tab", { name: "Mesas" }).click();

@@ -66,7 +66,7 @@ export function PaymentDialog({ open, onOpenChange, sessionId, tableNumber, bala
   const [method, setMethod] = useState<Method>("efectivo");
   const [reference, setReference] = useState("");
   const [parts, setParts] = useState(2);
-  const [mode, setMode] = useState<"partes" | "items" | null>(null); // atajo elegido; null = monto a mano
+  const [mode, setMode] = useState<"todo" | "partes" | "items" | null>(null); // atajo elegido; null = monto a mano
   const [picked, setPicked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -97,7 +97,8 @@ export function PaymentDialog({ open, onOpenChange, sessionId, tableNumber, bala
     setBusy(false);
     if (failure) return setError(failure);
     // El método vuelve a Efectivo: el siguiente pago no hereda el QR del anterior sin que el mesero lo vea.
-    setAmount(""); setReference(""); setPicked([]); setMode(null); setMethod("efectivo"); setParts(2);
+    // Tras pagar una parte, el resto se reparte entre los que faltan (4 partes → quedan 3).
+    setAmount(""); setReference(""); setPicked([]); setMode(null); setMethod("efectivo"); setParts(mode === "partes" ? Math.max(1, parts - 1) : 2);
     onDone(`Pago registrado: ${formatBs(cents.value)}.`);
   }
 
@@ -111,6 +112,11 @@ export function PaymentDialog({ open, onOpenChange, sessionId, tableNumber, bala
 
         <div className="flex flex-col gap-2">
           <span className="text-base font-semibold text-ink">Atajos</span>
+          <button type="button" disabled={balance <= 0} aria-pressed={mode === "todo"}
+            onClick={() => { setMode("todo"); setPicked([]); setAmount(toInput(balance)); }}
+            className={`${SECONDARY} ${mode === "todo" ? PICKED : ""}`}>
+            {mode === "todo" && <Check aria-hidden="true" className="size-5 shrink-0" />}Todo el saldo · {formatBs(Math.max(balance, 0))}
+          </button>
           <div className="flex items-center gap-2">
             <button type="button" aria-label="Menos partes" disabled={parts <= 1} onClick={() => changeParts(parts - 1)}
               className={`${SECONDARY} w-12 shrink-0 px-0`}>
@@ -149,7 +155,7 @@ export function PaymentDialog({ open, onOpenChange, sessionId, tableNumber, bala
 
         <label className="flex flex-col gap-2 text-base font-semibold text-ink">
           Monto (Bs)
-          <input value={amount} onChange={(e) => { setAmount(e.target.value); if (mode === "partes") setMode(null); }} inputMode="decimal" autoComplete="off" placeholder="0,00" className={FIELD} />
+          <input value={amount} onChange={(e) => { setAmount(e.target.value); if (mode === "partes" || mode === "todo") setMode(null); }} inputMode="decimal" autoComplete="off" placeholder="0,00" className={FIELD} />
         </label>
         <MethodPicker value={method} onChange={setMethod} />
         <label className="flex flex-col gap-2 text-base font-semibold text-ink">

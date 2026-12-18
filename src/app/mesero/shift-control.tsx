@@ -1,6 +1,6 @@
 "use client";
 
-import { Clock, LogOut, User } from "lucide-react";
+import { Clock, TimerOff, User } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -68,19 +68,19 @@ export function ShiftControl({ name, onShift, recipients, openTables }: {
   return (
     <>
       {identity}
-      <button type="button" onClick={() => { setError(null); setTo(""); setOpen(true); }}
+      <button type="button" onClick={() => { setError(null); setTo(""); setOpen(true); router.refresh(); /* cuenta de mesas al día */ }}
         className="inline-flex min-h-12 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-[13px] font-semibold text-ink">
-        <LogOut aria-hidden="true" className="size-4 text-brand-strong" /> Cerrar turno
+        <TimerOff aria-hidden="true" className="size-4 text-brand-strong" /> Cerrar turno
       </button>
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent showCloseButton={false}
           className="max-w-md gap-4 rounded-card border border-border bg-surface p-6 text-ink ring-0 sm:max-w-md">
-          <DialogTitle className="text-xl font-black text-ink">¿Quién recibe tus mesas?</DialogTitle>
+          <DialogTitle className="text-xl font-black text-ink">{openTables ? "¿Quién recibe tus mesas?" : "¿Cerrar turno?"}</DialogTitle>
           <DialogDescription className="text-base text-ink-muted">
-            {openTables === 1 ? "Tienes 1 mesa abierta." : `Tienes ${openTables} mesas abiertas.`} {FALLBACK}
+            {!openTables ? "No tienes mesas abiertas a tu cargo." : openTables === 1 ? `Tienes 1 mesa abierta. ${FALLBACK}` : `Tienes ${openTables} mesas abiertas. ${FALLBACK}`}
           </DialogDescription>
-          <fieldset className="grid gap-2">
+          {openTables > 0 && <fieldset className="grid gap-2">
             <legend className="sr-only">Recibe las mesas</legend>
             {[{ id: "", name: "Que lo decida Sirvo", role: "", onShift: false }, ...recipients].map((r) => (
               <label key={r.id || "auto"}
@@ -93,7 +93,7 @@ export function ShiftControl({ name, onShift, recipients, openTables }: {
                 </span>
               </label>
             ))}
-          </fieldset>
+          </fieldset>}
           {error && <p role="alert" className="text-sm font-semibold text-brand-strong">{error}</p>}
           <div className="grid grid-cols-2 gap-3">
             <DialogClose className="min-h-12 rounded-lg border border-border bg-surface text-base font-bold text-ink">Cancelar</DialogClose>

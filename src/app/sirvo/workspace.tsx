@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useMemo, useState } from "react";
+import { SignOutButton } from "@/components/sign-out-button";
 import { AlertCircle, CheckCircle2, Clock3, PauseCircle, Search, Store, TriangleAlert, Users, X } from "lucide-react";
 import { formatBs } from "@/lib/money";
 import { createClientAction, paymentAction, planAction, type ActionState } from "./actions";
@@ -64,7 +65,7 @@ export function Backoffice({ clients, plans }: { clients: ClientRow[]; plans: Pl
   const cards = [{ label: "Restaurantes activos", value: clients.filter(c=>c.status==="active").length, icon: CheckCircle2, color: "text-success", note: "Suscripción al día" }, { label: "En prueba", value: clients.filter(c=>c.status==="trial").length, icon: Clock3, color: "text-ink-muted", note: "Periodo gratuito de 14 días" }, { label: "Total de clientes", value: clients.length, icon: Users, color: "text-ink-muted", note: "Restaurantes registrados" }, { label: "Pagos vencidos", value: overdue, icon: TriangleAlert, color: overdue ? "text-brand-strong" : "text-ink-muted", note: overdue ? "Riesgo de suspensión: requiere seguimiento" : "Sin pagos pendientes", alert: overdue > 0 }];
   return <div className="min-h-dvh bg-bg text-ink"><aside className="border-b border-border bg-surface p-4 lg:fixed lg:inset-y-0 lg:w-64 lg:border-r lg:border-b-0">
       <div className="flex items-center gap-3 px-2 lg:py-3"><div className="flex size-10 items-center justify-center rounded-lg bg-brand text-xl font-bold text-surface">S</div><div><div className="text-xl leading-none font-bold text-brand-strong">Sirvo</div><span className="mt-1 inline-block rounded-full border border-border bg-bg px-2 py-0.5 text-[11px] font-bold tracking-wide text-ink-muted">Backoffice</span></div></div>
-      <nav aria-label="Navegación principal" className="mt-4"><div aria-current="page" className="flex min-h-12 items-center gap-3 rounded-lg bg-brand/10 px-3 text-[15px] font-bold text-brand-strong"><Store size={24} aria-hidden/>Clientes</div></nav></aside>
+      <nav aria-label="Navegación principal" className="mt-4"><div aria-current="page" className="flex min-h-12 items-center gap-3 rounded-lg bg-brand/10 px-3 text-[15px] font-bold text-brand-strong"><Store size={24} aria-hidden/>Clientes</div></nav><SignOutButton to="/admin/ingresar" className="mt-2 w-full" /></aside>
     <div className="min-w-0 lg:ml-64"><header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-border bg-surface px-4 py-3 sm:px-6 lg:sticky lg:top-0 lg:z-20"><div><h1 className="text-2xl font-bold tracking-tight">Clientes</h1><p className="text-sm text-ink-muted">Restaurantes que usan Sirvo</p></div>
         <label className="relative order-last w-full md:order-none md:ml-auto md:w-80"><Search className="absolute top-3.5 left-3 text-ink-muted" size={20} aria-hidden/><span className="sr-only">Buscar clientes</span><input className={`${input} pl-10`} value={query} onChange={e=>setQuery(e.target.value)} placeholder="Busca por restaurante u organización"/></label>
         <button className={`${button} text-[15px]`} onClick={() => setCreating(true)}>+ Nuevo cliente</button></header>

@@ -2,6 +2,7 @@ import { Store } from "lucide-react";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 
+import { SignOutButton } from "@/components/sign-out-button";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 import { AdminNav } from "./nav";
@@ -31,7 +32,10 @@ export function AdminShell({ active, title, description, children }: {
             <span className="mt-0.5 block text-[11px] font-bold tracking-wider text-ink-muted uppercase">Panel del local</span>
           </span>
         </div>
-        <div className="flex min-w-0 lg:px-6"><Suspense><LocalName /></Suspense></div>
+        <div className="flex min-w-0 items-center gap-2 lg:flex-1 lg:px-6">
+          <Suspense><LocalName /></Suspense>
+          <SignOutButton to="/admin/ingresar" className="ml-auto shrink-0" label="Salir" />
+        </div>
       </header>
       <aside className="border-b border-border bg-surface lg:fixed lg:top-16 lg:bottom-0 lg:w-64 lg:overflow-y-auto lg:border-r lg:border-b-0">
         <AdminNav active={active} />
