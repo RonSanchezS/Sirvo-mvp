@@ -4,7 +4,7 @@ import { BellOff, BellRing, CheckCircle2 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
-import { enablePush, needsInstall, type PushState, readPushState } from "@/lib/push";
+import { enablePush, needsInstall, type PushState, readPushState, syncPush } from "@/lib/push";
 
 const MESSAGES = {
   denied: "Bloqueaste los avisos. Actívalos en los ajustes del navegador para este sitio y vuelve a intentar.",
@@ -16,7 +16,16 @@ const MESSAGES = {
 export function usePushState() {
   const [state, setState] = useState<PushState | null>(null);
   const refresh = useCallback(() => void readPushState().then(setState), []);
-  useEffect(refresh, [refresh]);
+  // Con el permiso ya dado, vuelve a guardar la suscripción a nombre de quien está logueado (ver syncPush).
+  useEffect(() => {
+    void readPushState().then(async (s) => {
+      setState(s);
+      if (s.permission === "granted" && !needsInstall(s)) {
+        await syncPush();
+        setState(await readPushState());
+      }
+    });
+  }, []);
   return [state, refresh] as const;
 }
 

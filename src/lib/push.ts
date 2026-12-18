@@ -35,26 +35,53 @@ export async function readPushState(): Promise<PushState> {
 }
 
 export type EnableResult = "ok" | "denied" | "unsupported" | "error";
-
 /** RN-01: llamar solo desde un gesto del usuario (requestPermission va primero, sin awaits antes). */
 export async function enablePush(): Promise<EnableResult> {
-  const key = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
   if (!pushSupported()) return "unsupported";
   const permission = await Notification.requestPermission();
   if (permission !== "granted") return "denied";
-  if (!key) return "error";
+  return syncPush();
+}
+
+/**
+ * Con el permiso ya dado: registra el service worker, obtiene una suscripción válida para esta clave y la guarda a
+ * nombre de quien está logueado. Se llama también al abrir la app, para que el servidor no quede con una suscripción
+ * vieja (borrada por 404/410 o de otra persona) mientras la pantalla dice "Avisos activados".
+ */
+export async function syncPush(): Promise<EnableResult> {
+  const key = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+  if (!pushSupported()) return "unsupported";
+  if (Notification.permission !== "granted") return "denied";
+  if (!key) {
+    console.warn("[push] NEXT_PUBLIC_VAPID_PUBLIC_KEY is missing");
+    return "error";
+  }
   try {
     await navigator.serviceWorker.register("/sw.js", { scope: "/" });
     const registration = await navigator.serviceWorker.ready;
-    const subscription = await registration.pushManager.subscribe({
-      userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(key),
-    });
+    const subscription = await subscribe(registration.pushManager, urlBase64ToUint8Array(key));
     const { endpoint, keys } = subscription.toJSON();
     const result = await callRpc("save_push_subscription", {
       p_endpoint: endpoint, p_p256dh: keys?.p256dh, p_auth: keys?.auth, p_user_agent: navigator.userAgent,
     });
+    if (!result.ok) console.warn("[push] save failed", result.code);
     return result.ok ? "ok" : "error";
-  } catch {
+  } catch (error) {
+    console.warn("[push] enable failed", error);
     return "error";
   }
+}
+
+const sameKey = (a: ArrayBuffer | null | undefined, b: Uint8Array) =>
+  !!a && a.byteLength === b.byteLength && new Uint8Array(a).every((x, i) => x === b[i]);
+
+/**
+ * Reusa la suscripción del navegador si es de esta clave VAPID; si es de otra (p. ej. creada antes de instalar la app
+ * o con una clave anterior), subscribe() lanza InvalidStateError: se da de baja y se crea de nuevo.
+ */
+export async function subscribe(manager: PushManager, key: Uint8Array<ArrayBuffer>): Promise<PushSubscription> {
+  const current = await manager.getSubscription();
+  if (current && sameKey(current.options.applicationServerKey, key)) return current;
+  if (current) await current.unsubscribe();
+  return manager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
 }

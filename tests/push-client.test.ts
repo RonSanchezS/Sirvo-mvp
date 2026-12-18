@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { isIos, needsInstall, onboardingDone, type PushState, urlBase64ToUint8Array } from "@/lib/push";
+import { isIos, needsInstall, onboardingDone, type PushState, subscribe, urlBase64ToUint8Array } from "@/lib/push";
 
 const state = (s: Partial<PushState>): PushState =>
   ({ ios: false, standalone: false, permission: "default", subscribed: false, ...s });
@@ -29,5 +29,33 @@ describe("push en el cliente", () => {
     expect(onboardingDone(state({ ios: true, standalone: true, permission: "granted", subscribed: true }))).toBe(true);
     expect(onboardingDone(state({ permission: "granted" }))).toBe(false);
     expect(onboardingDone(state({ permission: "denied", subscribed: true }))).toBe(false);
+  });
+
+  describe("subscribe", () => {
+    const key = Uint8Array.from([1, 2, 3]);
+    const fake = (current: { key: number[] } | null) => {
+      const unsubscribe = vi.fn(async () => true);
+      const fresh = { fresh: true } as unknown as PushSubscription;
+      const existing = current && ({ options: { applicationServerKey: Uint8Array.from(current.key).buffer }, unsubscribe } as unknown as PushSubscription);
+      const manager = { getSubscription: vi.fn(async () => existing), subscribe: vi.fn(async () => fresh) } as unknown as PushManager;
+      return { manager, unsubscribe, fresh, existing };
+    };
+
+    it("reuses a subscription made with the same key", async () => {
+      const f = fake({ key: [1, 2, 3] });
+      expect(await subscribe(f.manager, key)).toBe(f.existing);
+      expect(f.manager.subscribe).not.toHaveBeenCalled();
+    });
+
+    it("replaces a subscription made with another key instead of failing", async () => {
+      const f = fake({ key: [9, 9, 9] });
+      expect(await subscribe(f.manager, key)).toBe(f.fresh);
+      expect(f.unsubscribe).toHaveBeenCalled();
+    });
+
+    it("subscribes when there is none", async () => {
+      const f = fake(null);
+      expect(await subscribe(f.manager, key)).toBe(f.fresh);
+    });
   });
 });
