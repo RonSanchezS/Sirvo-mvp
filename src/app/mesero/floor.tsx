@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  Armchair, ArrowRightLeft, Ban, BellRing, Check, CheckCheck, CircleCheck, CirclePlus, Clock, CookingPot, DoorOpen, History, Hourglass, type LucideIcon,
+  Armchair, ArrowRightLeft, Ban, BellRing, Check, CheckCheck, CircleCheck, CircleX, Flame, CirclePlus, Clock, CookingPot, DoorOpen, History, Hourglass, type LucideIcon,
   NotebookPen, ReceiptText, Timer, TriangleAlert, Undo2, Users, Utensils, UtensilsCrossed, Wallet,
 } from "lucide-react";
 import { AnimatePresence } from "motion/react";
@@ -463,16 +463,24 @@ function useDishPhotos(dishIds: string[]) {
   return photos;
 }
 
-/** Secciones del detalle de mesa (Stitch a9efe0d4…), con los estados de ítem de cada una. */
+/**
+ * Secciones del detalle de mesa (Stitch a9efe0d4…), una por estado y en el orden en que el mesero actúa:
+ * primero lo que hay que llevar, luego lo que está en cocina, lo entregado y lo que salió de la cuenta.
+ */
 const SECTIONS: { title: string; icon: LucideIcon; states: ItemState[]; tone: string }[] = [
-  { title: "En cocina", icon: CookingPot, states: ["nuevo", "preparando"], tone: "bg-gold/30 text-ink" },
   { title: "Listo para entregar", icon: BellRing, states: ["listo"], tone: "bg-success text-white" },
-  { title: "Entregados", icon: CircleCheck, states: ["entregado"], tone: "bg-border text-ink" },
-  { title: "Anulados", icon: Ban, states: ["anulado", "rechazado"], tone: "bg-border text-ink" },
+  { title: "Preparando", icon: Flame, states: ["preparando"], tone: "bg-gold/40 text-ink" },
+  { title: "En cola de cocina", icon: CookingPot, states: ["nuevo"], tone: "bg-gold/20 text-ink" },
+  { title: "Entregados", icon: CircleCheck, states: ["entregado"], tone: "bg-success/8 text-success" },
+  { title: "Anulados", icon: Ban, states: ["anulado"], tone: "bg-brand/15 text-brand-strong" },
+  { title: "Rechazados por alérgeno", icon: CircleX, states: ["rechazado"], tone: "bg-brand/15 text-brand-strong" },
 ];
+
 const BADGE: Partial<Record<ItemState, string>> = {
   preparando: "border-transparent bg-gold/30", listo: "border-transparent bg-success text-white", entregado: "border-transparent bg-success/8 text-success",
+  anulado: "border-transparent bg-brand-strong text-white", rechazado: "border-transparent bg-brand-strong text-white",
 };
+const isOut = (state: ItemState) => state === "anulado" || state === "rechazado";
 
 /** Entrega en bloque (deliver_items): una sola llamada; los que ya no estén listos se omiten. */
 function DeliverAll({ count, busy, onClick }: { count: number; busy: boolean; onClick: () => void }) {
@@ -557,8 +565,10 @@ function TableDetail({ row, now, waiter, localId, roles, version, busy, failure,
       : i.state === "entregado" ? i.delivered_at && hhmm(i.delivered_at) : "";
     return (
       <m.li key={i.id} layout="position" layoutId={`item-${i.id}`} transition={{ layout: SPRING.layout }}
-        className={`relative flex min-w-0 flex-col gap-3 rounded-2xl border p-3.5 ${i.state === "listo" ? "border-success bg-surface" : "border-border bg-surface"}`}>
-        <Flash trigger={i.state} />
+        className={`relative flex min-w-0 flex-col gap-3 rounded-2xl border p-3.5 ${
+          i.state === "listo" ? "border-success bg-surface" : isOut(i.state) ? "border-l-4 border-brand-strong bg-brand/5" : "border-border bg-surface"}`}>
+        {/* Destello al llegar o al verlo por primera vez, y en cada cambio de estado. */}
+        <Flash trigger={i.state} seenKey={`item-${i.id}`} className={isOut(i.state) ? "bg-brand/20" : i.state === "listo" ? "bg-success/15" : undefined} />
         <div className="flex min-w-0 items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="mb-1 flex flex-wrap items-center gap-1.5 text-[11px] leading-[14px] font-bold text-ink-muted">
@@ -566,7 +576,12 @@ function TableDetail({ row, now, waiter, localId, roles, version, busy, failure,
               {at}
             </div>
             <p className="text-base leading-snug font-semibold break-words text-ink">{i.dish_name}</p>
-            <p className="mt-0.5 text-[13px] leading-[18px] text-ink-muted">{i.portion_name}{i.void_reason ? ` · ${i.void_reason}` : ""}</p>
+            <p className="mt-0.5 text-[13px] leading-[18px] text-ink-muted">{i.portion_name}</p>
+            {isOut(i.state) && i.void_reason && (
+              <p className="mt-1.5 flex items-start gap-1 text-[13px] leading-[18px] font-bold text-brand-strong">
+                <TriangleAlert aria-hidden="true" className="mt-px size-3.5 shrink-0" /><span className="min-w-0 break-words">Motivo: {i.void_reason}</span>
+              </p>
+            )}
             <ItemMods item={i} />
             <p className={`mt-2 text-[15px] leading-[18px] font-bold ${i.state === "anulado" || i.state === "rechazado" ? "text-ink-muted line-through" : "text-ink"}`}>
               {formatBs(i.unit_price_cents * i.qty)}
@@ -629,7 +644,7 @@ function TableDetail({ row, now, waiter, localId, roles, version, busy, failure,
         {pending.map(({ order, items: list }) => (
           <m.section key={order.id} layout="position" transition={{ layout: SPRING.layout }} aria-label="Pedido por confirmar"
             className="relative flex min-w-0 flex-col gap-3 rounded-2xl border border-gold bg-gold/10 p-3">
-            <Flash trigger={order.status} />
+            <Flash trigger={order.status} seenKey={`order-${order.id}`} />
             <SectionTitle icon={Hourglass} title={<>Por confirmar · {hhmm(order.created_at)}</>} count={list.length} tone="bg-gold/40 text-ink" />
             <ul className="flex flex-col gap-2">{list.map(itemCard)}</ul>
             {operator && (
