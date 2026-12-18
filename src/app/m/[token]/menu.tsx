@@ -604,7 +604,7 @@ export function Detail({ dish, sessionId, allergens, remaining, canOrder, imageU
           {conflicts.length > 0 && (
             <p role="alert" className="mt-3 flex items-start gap-2 rounded-card border border-brand-strong bg-brand/5 p-3 text-sm font-semibold text-ink">
               <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-brand-strong" />
-              Este plato contiene {conflicts.join(", ")}. Consulta con el mesero antes de pedirlo.
+              Este plato contiene {conflicts.join(", ")}, que marcaste como alergia. Cocina lo verá en tu pedido.
             </p>
           )}
           <label className="mt-4 flex flex-col gap-2">
