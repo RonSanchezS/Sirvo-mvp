@@ -505,6 +505,7 @@ function TableDetail({ row, now, waiter, localId, roles, version, busy, failure,
   const pending = groups.filter((g) => g.order.status === "pending_confirmation");
   const sent = groups.filter((g) => g.order.status !== "pending_confirmation").flatMap((g) => g.items);
   const StatusIcon = ICONS[row.status];
+  const inKitchen = items.filter((i) => i.state === "nuevo" || i.state === "preparando" || i.state === "listo").length;
 
   async function voidItem() {
     if (!voiding || !reason.trim()) return;
@@ -709,6 +710,12 @@ function TableDetail({ row, now, waiter, localId, roles, version, busy, failure,
             La sesión se cierra. El motivo es obligatorio y queda en la auditoría.
           </DialogDescription>
           {balance > 0 && <p className="text-base font-semibold text-brand-strong">Saldo pendiente: {formatBs(balance)}</p>}
+          {inKitchen > 0 && (
+            <p className="flex items-start gap-2 text-base font-semibold text-brand-strong">
+              <TriangleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+              Se {inKitchen === 1 ? "anulará 1 plato que sigue" : `anularán ${inKitchen} platos que siguen`} en cocina.
+            </p>
+          )}
           <label className="flex flex-col gap-2 text-base font-semibold text-ink">
             Motivo
             <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={200} required className={REASON} />
