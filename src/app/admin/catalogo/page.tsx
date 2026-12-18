@@ -7,7 +7,7 @@ import { requireRoles } from "@/lib/auth/staff";
 import { formatBs } from "@/lib/money";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
-import { AdminShell } from "../shell";
+import { AdminShell, AdminLoading } from "../shell";
 import { card, columns, file, inp, kicker, pill, pillOn, pillWarn, summaryRow } from "../styles";
 import { DishList } from "./dish-list";
 import { CatalogForm } from "./form";
@@ -208,13 +208,15 @@ async function Catalogo() {
           {categories.length === 0 ? <p className="mt-2 text-sm text-ink-muted">Crea primero una categoría.</p> :
             <CatalogForm intent="dish_create" submit="Crear plato" primary className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-3">
               <CategorySelect cats={categories} />
-              <input name="name" required maxLength={80} aria-label="Nombre del plato" placeholder="Nombre del plato" className={inp} />
-              <input name="description" aria-label="Descripción" placeholder="Descripción" className={inp} />
-              <input name="daily_quota" type="number" min={1} aria-label="Cupo diario" placeholder="Cupo diario (vacío = sin cupo)" className={inp} />
+              {/* Etiquetas visibles: el placeholder desaparece al escribir y con él la pista. */}
+              <Field label="Nombre del plato"><input name="name" required maxLength={80} aria-label="Nombre del plato" className={inp} /></Field>
+              <Field label="Descripción (opcional)"><input name="description" aria-label="Descripción" className={inp} /></Field>
+              <Field label="Cupo diario (opcional, vacío = sin límite)"><input name="daily_quota" type="number" min={1} aria-label="Cupo diario" className={inp} /></Field>
               <p className={`mt-1 ${kicker}`}>Porciones y precios</p>
+              <p className="-mt-2 text-[13px] text-ink-muted">Con un solo precio, deja el nombre vacío: el plato tendrá porción única. Con varias, nombra cada una.</p>
               {Array.from({ length: MAX_PORTIONS }, (_, i) => <div key={i} className="flex gap-2">
-                <input name={`portion_name_${i}`} aria-label={`Porción ${i + 1}`} placeholder={i === 0 ? "Porción (vacío = Única)" : "Otra porción"} className={`${inp} min-w-0 flex-1`} />
-                <input name={`portion_price_${i}`} inputMode="decimal" aria-label={`Precio de la porción ${i + 1} en Bs`} placeholder="Precio Bs" className={`${inp} w-28`} />
+                <input name={`portion_name_${i}`} aria-label={`Porción ${i + 1}`} placeholder={i === 0 ? "Ej.: Entera" : "Ej.: Media"} className={`${inp} min-w-0 flex-1`} />
+                <input name={`portion_price_${i}`} inputMode="decimal" aria-label={`Precio de la porción ${i + 1} en Bs`} placeholder="0,00" className={`${inp} w-28`} />
               </div>)}
               <input type="file" name="image" accept="image/png,image/jpeg,image/webp" aria-label="Imagen del plato" className={file} />
             </CatalogForm>}
@@ -226,6 +228,6 @@ async function Catalogo() {
 
 export default function CatalogoPage() {
   return <AdminShell active="/admin/catalogo">
-    <Suspense><Catalogo /></Suspense>
+    <Suspense fallback={<AdminLoading />}><Catalogo /></Suspense>
   </AdminShell>;
 }

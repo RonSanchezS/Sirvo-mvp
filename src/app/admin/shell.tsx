@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 
 import { SignOutButton } from "@/components/sign-out-button";
+import { SkeletonList } from "@/components/ui/skeleton";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 import { AdminNav } from "./nav";
@@ -16,6 +17,11 @@ async function LocalName() {
   const { data: local } = await client.from("locals").select("name").eq("id", own.id).maybeSingle();
   return local && <span className="flex min-w-0 items-center gap-2 rounded-lg bg-bg px-3 py-2 text-[13px] font-semibold text-ink lg:bg-surface lg:px-4">
     <Store aria-hidden="true" className="size-5 shrink-0 text-brand-strong" /><span className="truncate">{local.name}</span></span>;
+}
+
+/** Mientras carga una página del panel: forma del contenido en vez de un área en blanco. */
+export function AdminLoading() {
+  return <div className="mt-6"><SkeletonList label="Cargando…" rows={3} itemClassName="h-24" /></div>;
 }
 
 /** Marco del panel del local (Stitch 547aaab0…): barra lateral en escritorio, fila de accesos en el celular. */

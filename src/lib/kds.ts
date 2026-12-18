@@ -44,7 +44,8 @@ export function formatElapsed(since: string, now: number): string {
 
 /** Texto del ítem en Listos; el vencido cambia el texto además del color (RN-03). */
 export function waitingLabel(item: Pick<KdsItem, "ready_at" | "ready_overdue">, now: number): string {
-  if (item.ready_overdue) return "Esperando retiro · vencido";
+  // Vencido conserva el tiempo: no es lo mismo 1 que 15 minutos de retraso.
+  if (item.ready_overdue) return `Esperando retiro · vencido ${formatElapsed(item.ready_at ?? new Date(now).toISOString(), now)}`;
   return `Esperando retiro ${formatElapsed(item.ready_at ?? new Date(now).toISOString(), now)}`;
 }
 

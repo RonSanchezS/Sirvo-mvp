@@ -23,7 +23,7 @@ export function AvailabilityToggle({ id, name, available }: { id: string; name: 
         <span className={`inline-flex items-center gap-1 text-[13px] font-bold ${available ? "text-ink" : "text-brand-strong"}`}>
           <Icon aria-hidden className={`size-4 ${available ? "text-success" : ""}`} />{availabilityLabel(available)}
         </span>
-        <span aria-hidden className={`inline-flex h-7 w-12 items-center rounded-full p-0.5 ${available ? "justify-end bg-brand" : "justify-start bg-border"}`}>
+        <span aria-hidden className={`inline-flex h-7 w-12 items-center rounded-full p-0.5 ${available ? "justify-end bg-success" : "justify-start bg-border"}`}>
           <span className="size-6 rounded-full bg-surface" />
         </span>
       </span>
