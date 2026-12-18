@@ -31,7 +31,7 @@ async function Mesas() {
         <ul className="mt-3 grid gap-1">{(zones ?? []).map((z) => <ZoneRow key={z.id} zone={z} />)}</ul>
       </section>
       <section className={`${card} p-4`}>
-        <h2 className="text-lg font-semibold text-ink">Crear mesas por rango</h2>
+        <h2 className="text-lg font-semibold text-ink">Crear mesas en bloque para zona</h2>
         <BulkForm zones={zones ?? []} />
       </section>
     </div>
