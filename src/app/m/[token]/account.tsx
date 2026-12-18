@@ -1,6 +1,6 @@
 "use client";
 
-import { Banknote, ReceiptText, Share2 } from "lucide-react";
+import { Banknote, BellRing, ReceiptText, Share2 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { Screen } from "@/components/motion/screen";
@@ -26,6 +26,12 @@ export function AccountView({ sessionId, localName, tableNumber, onClose }: {
   const [consent, setConsent] = useState(false); // RN-02: nace desmarcada
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [billAsked, setBillAsked] = useState<boolean | null>(null); // null mientras avisa
+
+  // Abrir la cuenta es "Pedir la cuenta": avisa al mesero. call_waiter es idempotente, así que reabrirla no repite el aviso.
+  useEffect(() => {
+    void callRpc("call_waiter", { p_session: sessionId, p_kind: "cuenta" }).then((res) => setBillAsked(res.ok));
+  }, [sessionId]);
 
   useEffect(() => {
     void callRpc<Account>("get_account", { p_session: sessionId }).then((res) => {
@@ -60,6 +66,12 @@ export function AccountView({ sessionId, localName, tableNumber, onClose }: {
     <Screen label="Tu cuenta" layer="z-30">
       <ScreenHeader title="Tu cuenta" tableNumber={tableNumber} onBack={onClose} backLabel="Cerrar" />
       <div className="mx-auto flex max-w-md flex-col gap-3 px-4 pt-4 pb-8">
+        {billAsked !== null && (
+          <p role={billAsked ? "status" : "alert"} className={`${CARD} flex items-center gap-2 p-3 text-sm font-semibold text-ink`}>
+            <BellRing aria-hidden="true" className={`size-5 shrink-0 ${billAsked ? "text-success" : "text-brand-strong"}`} />
+            {billAsked ? "Avisamos al mesero que pides la cuenta." : "No pudimos avisar al mesero. Usa \"Llamar al mesero\"."}
+          </p>
+        )}
         {error && <p role="alert" className={`${CARD} p-3 font-semibold text-ink`}>No pudimos cargar la cuenta. Intenta de nuevo.</p>}
         {!account && !error && <SkeletonList label="Cargando…" rows={2} itemClassName="h-[220px]" />}
         {account && (

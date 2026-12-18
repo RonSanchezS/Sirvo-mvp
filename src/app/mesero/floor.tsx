@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
+import { useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
 import { CARD, ScreenHeader } from "@/app/m/[token]/ui";
@@ -82,7 +83,7 @@ function useFloor(localId: string) {
       const [t, s, calls, pending, items] = await Promise.all([
         c.from("tables").select("id, number").eq("local_id", localId).eq("active", true).order("number"),
         c.from("table_sessions").select("id, table_id, assigned_staff_id, opened_at").eq("local_id", localId).eq("status", "open"),
-        c.from("waiter_calls").select("id, session_id, created_at").eq("local_id", localId).is("resolved_at", null).order("created_at"),
+        c.from("waiter_calls").select("id, session_id, created_at, kind").eq("local_id", localId).is("resolved_at", null).order("created_at"),
         c.from("orders").select("id, session_id").eq("local_id", localId).eq("status", "pending_confirmation"),
         c.from("order_items").select(`id, session_id, dish_id, dish_name, portion_name, ready_at, ready_overdue, ${MODS}`).eq("local_id", localId).eq("state", "listo").order("ready_at"),
       ]);
@@ -151,6 +152,23 @@ export function Floor({ localId, staffId, roles, staffNames }: {
   const free = rows.filter((x) => !x.session).length;
   const photos = useDishPhotos(myReady.map((i) => i.dish_id));
   const selected = rows.find((r) => r.id === openId) ?? null;
+  const router = useRouter();
+  const target = useSearchParams().get("sesion");
+
+  // Un aviso (push o toast) lleva a /mesero?sesion=<id>: se abre esa mesa (al renderizar, una vez por URL) y se limpia la URL.
+  const [handled, setHandled] = useState<string | null>(null);
+  if (target !== handled && (!target || loaded)) {
+    setHandled(target);
+    if (target) {
+      const session = data.sessions.find((s) => s.id === target);
+      setTab("mesas");
+      setOpenId(session?.table_id ?? null);
+      setFailure(session ? null : "Esa mesa ya se cerró.");
+    }
+  }
+  useEffect(() => {
+    if (target && handled === target) router.replace("/mesero", { scroll: false });
+  }, [target, handled, router]);
 
   async function run(name: string, args: Record<string, unknown>) {
     if (busy) return false; // doble toque
@@ -210,12 +228,12 @@ export function Floor({ localId, staffId, roles, staffNames }: {
                   transition={{ layout: SPRING.layout }} className={`${CARD} flex min-w-0 items-center justify-between gap-2 p-2`}>
                   <span className="flex min-w-0 items-center gap-2">
                     <span aria-hidden="true" className="relative flex size-10 shrink-0 items-center justify-center rounded-full bg-brand/15 text-brand-strong">
-                      <BellRing className="size-5" />
+                      {c.kind === "cuenta" ? <ReceiptText className="size-5" /> : <BellRing className="size-5" />}
                       <span className="absolute -top-0.5 -right-0.5 size-3 rounded-full bg-brand-strong ring-2 ring-surface" />
                     </span>
                     <span className="min-w-0">
                       <span className="block truncate text-[13px] leading-[18px] text-ink-muted">
-                        <strong className="font-bold text-brand-strong">Mesa {tableOf(c.session_id)}</strong> te llama
+                        <strong className="font-bold text-brand-strong">Mesa {tableOf(c.session_id)}</strong> {c.kind === "cuenta" ? "pide la cuenta" : "te llama"}
                       </span>
                       <span className="block truncate text-[11px] leading-[14px] font-bold text-ink-muted">Hace {elapsed(c.created_at, now)}</span>
                     </span>
@@ -584,7 +602,9 @@ function TableDetail({ row, now, waiter, localId, roles, version, busy, failure,
         {operator && calls.map((c) => (
           <button key={c.id} type="button" disabled={busy} className={SECONDARY}
             onClick={() => void onRun("resolve_call", { p_call: c.id })}>
-            <BellRing aria-hidden="true" className="size-5 text-brand-strong" />Atendido
+            {c.kind === "cuenta"
+              ? <><ReceiptText aria-hidden="true" className="size-5 text-brand-strong" />Pide la cuenta · Atendido</>
+              : <><BellRing aria-hidden="true" className="size-5 text-brand-strong" />Te llama · Atendido</>}
           </button>
         ))}
 

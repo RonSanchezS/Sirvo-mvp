@@ -15,7 +15,8 @@ export type FloorSession = { id: string; table_id: string; assigned_staff_id: st
 export type FloorData = {
   tables: FloorTable[];
   sessions: FloorSession[];
-  calls: { id: string; session_id: string; created_at: string }[];
+  /** kind: "atencion" (Llamar al mesero) o "cuenta" (Pedir la cuenta). */
+  calls: { id: string; session_id: string; created_at: string; kind?: "atencion" | "cuenta" }[];
   pending: { id: string; session_id: string }[];
   balances: { session_id: string; balance_cents: number; total_cents?: number }[];
 };

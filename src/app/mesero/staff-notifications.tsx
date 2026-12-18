@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { toast } from "sonner";
 
@@ -26,19 +27,23 @@ function playChime() {
 
 /** Con la app abierta, los avisos llegan por el canal privado staff:<id> (D18), aunque el push falle. */
 export function StaffNotifications({ staffId }: { staffId: string }) {
+  const router = useRouter();
   useEffect(() => {
     const client = createBrowserSupabaseClient();
     const channel = client.channel(`staff:${staffId}`, { config: { private: true } });
     void client.realtime.setAuth().then(() => {
       channel
-        .on("broadcast", { event: "notification" }, ({ payload }: { payload: { title?: string; body?: string } }) => {
-          toast(payload.title ?? "Nuevo aviso", { description: payload.body });
+        .on("broadcast", { event: "notification" }, ({ payload }: { payload: { title?: string; body?: string; url?: string } }) => {
+          const url = payload.url;
+          // "Ver" lleva al origen del aviso (solo rutas internas, como sw.js).
+          const action = url?.startsWith("/") && !url.startsWith("//") ? { label: "Ver", onClick: () => router.push(url) } : undefined;
+          toast(payload.title ?? "Nuevo aviso", { description: payload.body, action });
           playChime();
         })
         .subscribe();
     });
     return () => void client.removeChannel(channel);
-  }, [staffId]);
+  }, [staffId, router]);
 
   return <Toaster position="top-center" />;
 }
