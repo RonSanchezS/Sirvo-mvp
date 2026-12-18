@@ -37,19 +37,31 @@ export function parseName(input: unknown, label = "nombre"): Result<string> {
   return v && v.length <= 80 ? { ok: true, value: v } : { ok: false, error: `Escribe un ${label} (máximo 80 caracteres).` };
 }
 
-/** Hasta MAX_PORTIONS filas portion_name_i / portion_price_i. Fila vacía se ignora; sin nombre pasa a "Única". */
+/**
+ * Hasta MAX_PORTIONS filas portion_name_i / portion_price_i. Fila vacía se ignora.
+ * Con una sola fila, sin nombre pasa a "Única" (D8). Con varias, cada una necesita nombre y precio, sin repetir nombres.
+ */
 export function parsePortions(form: { get(name: string): unknown }): Result<{ name: string; price_cents: number }[]> {
-  const out: { name: string; price_cents: number }[] = [];
+  const rows: { n: number; name: string; price: string }[] = [];
   for (let i = 0; i < MAX_PORTIONS; i++) {
     const name = String(form.get(`portion_name_${i}`) ?? "").trim();
     const price = String(form.get(`portion_price_${i}`) ?? "").trim();
-    if (!name && !price) continue;
+    if (name || price) rows.push({ n: i + 1, name, price });
+  }
+  if (!rows.length) return { ok: false, error: "Falta un dato: agrega al menos una porción con su precio." };
+  const out: { name: string; price_cents: number }[] = [];
+  for (const { n, name, price } of rows) {
+    if (!price) return { ok: false, error: `Falta un dato: escribe el precio de la porción ${name || n}.` };
+    if (!name && rows.length > 1)
+      return { ok: false, error: `Falta un dato: escribe el nombre de la porción ${n}. Si el plato tiene varias porciones, cada una lleva nombre.` };
     const cents = parsePriceCents(price);
     if (!cents.ok) return cents;
     if (name.length > 80) return { ok: false, error: "El nombre de la porción admite máximo 80 caracteres." };
     out.push({ name: name || "Única", price_cents: cents.value });
   }
-  return out.length ? { ok: true, value: out } : { ok: false, error: "Agrega al menos una porción con su precio." };
+  const names = out.map((p) => p.name.toLocaleLowerCase("es"));
+  if (new Set(names).size !== names.length) return { ok: false, error: "Dos porciones no pueden llamarse igual." };
+  return { ok: true, value: out };
 }
 
 export function validateDishImage(file: { size: number; type: string }): string | null {

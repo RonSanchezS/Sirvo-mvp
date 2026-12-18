@@ -1,5 +1,5 @@
 begin;
-select plan(31);
+select plan(33);
 
 insert into auth.users (id, aud, role, email, is_anonymous) values
   ('30000000-0000-0000-0000-000000000001', 'authenticated', 'authenticated', 'dueno30@example.invalid', false),
@@ -31,6 +31,12 @@ set local request.jwt.claims = '{"sub":"30000000-0000-0000-0000-000000000001","r
 select lives_ok($$select public.dish_create('30000000-0000-0000-0000-0000000000b1', '30000000-0000-0000-0000-0000000000d1',
   'Pique', 'Con papas', 20, '[{"name":"Entera","price_cents":2500},{"name":"Media","price_cents":1500}]'::jsonb)$$,
   'manager creates a dish with two portions');
+select throws_ok($$select public.dish_create('30000000-0000-0000-0000-0000000000b1', '30000000-0000-0000-0000-0000000000d1',
+  'Doble unica', null, null, '[{"name":"Única","price_cents":100},{"name":"única ","price_cents":200}]'::jsonb)$$,
+  '23505', null, 'two portions with the same name are rejected');
+select throws_ok($$insert into public.dish_portions(local_id, dish_id, name, price_cents, position)
+  select local_id, id, 'Media', 900, 9 from public.dishes where name = 'Pique'$$,
+  '23505', null, 'adding a portion with an existing name is rejected');
 select throws_ok($$select public.dish_create('30000000-0000-0000-0000-0000000000b1', '30000000-0000-0000-0000-0000000000d1',
   'Sin porciones', null, null, '[]'::jsonb)$$, 'P0001', 'invalid_state', 'a dish without portions is rejected');
 select throws_ok($$select public.dish_create('30000000-0000-0000-0000-0000000000b1', '30000000-0000-0000-0000-0000000000d1',
