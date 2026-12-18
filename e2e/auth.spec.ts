@@ -94,19 +94,18 @@ test("CA-02/CA-04: PIN por cambiar va primero al cambio y valida el PIN nuevo", 
   await loginByPin(page, "mesero2");
   await expect(page).toHaveURL(/\/ingresar\/cambiar-pin$/);
 
-  const call = (currentPin: string, newPin: string) =>
-    page.request.post("/api/auth/pin/cambiar", { data: { currentPin, newPin } });
-  const current = who("mesero2").pin;
-  for (const weak of ["1111", "1234"]) expect((await call(current, weak)).status()).toBe(422);
-  expect((await call("9031", "2580")).status()).toBe(401);
+  const call = (newPin: string, confirmPin = newPin) =>
+    page.request.post("/api/auth/pin/cambiar", { data: { newPin, confirmPin } });
+  for (const weak of ["1111", "1234"]) expect((await call(weak)).status()).toBe(422);
+  expect((await call("593714", "593715")).status()).toBe(422);
 
   const row = await staffRow(who("mesero2").phone);
   const flag = async () =>
     (await admin.from("staff").select("pin_must_change").eq("id", row.id).single()).data!.pin_must_change;
   expect(await flag()).toBe(true);
 
-  await page.getByLabel("PIN actual").fill(current);
-  await page.getByLabel("PIN nuevo").fill("593714");
+  await page.getByLabel(/^PIN nuevo/).fill("593714");
+  await page.getByLabel("Repite el PIN nuevo").fill("593714");
   await page.getByRole("button", { name: "Guardar PIN" }).click();
   await expect(page).toHaveURL(/\/mesero$/);
   expect(await flag()).toBe(false);

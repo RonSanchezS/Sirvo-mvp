@@ -19,6 +19,12 @@ export default function CambiarPinPage() {
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    const newPin = form.get("newPin");
+    const confirmPin = form.get("confirmPin");
+    if (newPin !== confirmPin) {
+      setError(getErrorMessage("pin_mismatch"));
+      return;
+    }
     setPending(true);
     setError(null);
 
@@ -26,7 +32,7 @@ export default function CambiarPinPage() {
       const response = await fetch("/api/auth/pin/cambiar", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ currentPin: form.get("currentPin"), newPin: form.get("newPin") }),
+        body: JSON.stringify({ newPin, confirmPin }),
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) {
@@ -59,10 +65,6 @@ export default function CambiarPinPage() {
       <form onSubmit={onSubmit} className="flex flex-1 flex-col">
         <div className="flex flex-col gap-4">
           <div className="grid gap-2 rounded-xl border border-border bg-surface p-4">
-            <Label htmlFor="currentPin" className={label}>PIN actual</Label>
-            <Input id="currentPin" name="currentPin" type="password" required inputMode="numeric" pattern="\d{4,6}" maxLength={6} autoComplete="current-password" placeholder="••••" className={field} />
-          </div>
-          <div className="grid gap-2 rounded-xl border border-border bg-surface p-4">
             <div className="flex items-center justify-between gap-2">
               <Label htmlFor="newPin" className={label}>PIN nuevo <span className="text-[11px] font-bold text-brand-strong">(4 a 6 dígitos)</span></Label>
               <button type="button" aria-label={showPin ? "Ocultar PIN" : "Ver PIN"} onClick={() => setShowPin((v) => !v)}
@@ -71,6 +73,8 @@ export default function CambiarPinPage() {
               </button>
             </div>
             <Input id="newPin" name="newPin" type={showPin ? "text" : "password"} required inputMode="numeric" pattern="\d{4,6}" maxLength={6} autoComplete="new-password" placeholder="••••" className={field} />
+            <Label htmlFor="confirmPin" className={`${label} mt-2`}>Repite el PIN nuevo</Label>
+            <Input id="confirmPin" name="confirmPin" type={showPin ? "text" : "password"} required inputMode="numeric" pattern="\d{4,6}" maxLength={6} autoComplete="new-password" placeholder="••••" className={field} />
           </div>
           <ul className="grid gap-2.5 rounded-xl border border-border bg-surface p-4 text-[13px] text-ink">
             <li className="flex items-center gap-2"><CircleCheck aria-hidden="true" className="size-[18px] shrink-0 text-success" />De 4 a 6 dígitos numéricos</li>

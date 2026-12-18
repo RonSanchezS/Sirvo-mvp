@@ -14,6 +14,7 @@ const errors = {
   refund_not_allowed: "No se puede realizar esta devolución.",
   pin_invalid: "El PIN no es válido.",
   pin_weak: "Elige un PIN más seguro.",
+  pin_mismatch: "Los dos PIN no coinciden. Escríbelo igual en ambos campos.",
   locked: "El acceso está bloqueado. Contacta a la persona encargada.",
   terms_required: "Acepta los términos para continuar.",
   invalid_range: "Revisa las fechas: el inicio no puede ser posterior al fin y el rango es de hasta 92 días.",
