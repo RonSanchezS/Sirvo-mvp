@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  Armchair, ArrowRightLeft, Ban, BellRing, Check, CircleCheck, CirclePlus, Clock, CookingPot, DoorOpen, History, Hourglass, type LucideIcon,
+  Armchair, ArrowRightLeft, Ban, BellRing, Check, CheckCheck, CircleCheck, CirclePlus, Clock, CookingPot, DoorOpen, History, Hourglass, type LucideIcon,
   NotebookPen, ReceiptText, Timer, TriangleAlert, Undo2, Users, Utensils, UtensilsCrossed, Wallet,
 } from "lucide-react";
 import { AnimatePresence } from "motion/react";
@@ -275,6 +275,9 @@ export function Floor({ localId, staffId, roles, staffNames }: {
                 </div>
                 <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-full bg-gold/40 text-[15px] font-bold text-ink">{myReady.length}</span>
               </div>
+              {operator && myReady.length > 1 && (
+                <DeliverAll count={myReady.length} busy={busy} onClick={() => void run("deliver_items", { p_items: myReady.map((i) => i.id) })} />
+              )}
               <ul className="flex flex-col gap-3">
                 <AnimatePresence initial={false}>
                 {myReady.map((i) => (
@@ -471,6 +474,15 @@ const BADGE: Partial<Record<ItemState, string>> = {
   preparando: "border-transparent bg-gold/30", listo: "border-transparent bg-success text-white", entregado: "border-transparent bg-success/8 text-success",
 };
 
+/** Entrega en bloque (deliver_items): una sola llamada; los que ya no estén listos se omiten. */
+function DeliverAll({ count, busy, onClick }: { count: number; busy: boolean; onClick: () => void }) {
+  return (
+    <button type="button" disabled={busy} onClick={onClick} className={`${SUCCESS} w-full text-[15px]`}>
+      <CheckCheck aria-hidden="true" className="size-5" />Marcar todos entregados ({count})
+    </button>
+  );
+}
+
 function SectionTitle({ icon: Icon, title, count, tone }: { icon: LucideIcon; title: ReactNode; count: number; tone: string }) {
   return (
     <div className="flex items-center justify-between gap-2 px-1">
@@ -633,6 +645,9 @@ function TableDetail({ row, now, waiter, localId, roles, version, busy, failure,
           return list.length > 0 && (
             <m.section key={title} layout="position" transition={{ layout: SPRING.layout }} aria-label={title} className="flex min-w-0 flex-col gap-2">
               <SectionTitle icon={icon} title={title} count={list.length} tone={tone} />
+              {operator && states.includes("listo") && list.length > 1 && (
+                <DeliverAll count={list.length} busy={busy} onClick={() => void onRun("deliver_items", { p_items: list.map((i) => i.id) })} />
+              )}
               <ul className="flex flex-col gap-2">{list.map(itemCard)}</ul>
             </m.section>
           );
