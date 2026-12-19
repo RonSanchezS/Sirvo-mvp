@@ -39,7 +39,12 @@ export async function POST(request: Request) {
       email: staffEmail(staff.id),
       password: derivePassword(staff.id, currentPin),
     });
-    if (currentError) return NextResponse.json({ code: "pin_invalid" }, { status: 401 });
+    if (currentError) {
+      // Igual que el ingreso: un celular desbloqueado no sirve para probar PIN sin límite.
+      if (currentError.code !== "invalid_credentials") return NextResponse.json({ code: "unknown" }, { status: 503 });
+      await admin.rpc("staff_pin_failed", { p_staff_id: staff.id });
+      return NextResponse.json({ code: "pin_invalid" }, { status: 401 });
+    }
   }
 
   const { error: updateError } = await admin.auth.admin.updateUserById(userId, {

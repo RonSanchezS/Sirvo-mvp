@@ -30,8 +30,8 @@ const toInput = (cents: number) => (cents / 100).toFixed(2).replace(".", ",");
 
 /** D19: la clave se crea una vez por intención y se reusa en los reintentos (1, 2 y 4 s) y al volver a tocar el botón,
  * hasta el ok o un error de negocio. Un doble toque o un reintento nunca crea un segundo pago. */
-async function sendOnce(scope: string, send: (key: string) => ReturnType<typeof callRpc>): Promise<string | null> {
-  const key = getOrderKey(sessionStorage, scope);
+async function sendOnce(scope: string, intent: string, send: (key: string) => ReturnType<typeof callRpc>): Promise<string | null> {
+  const key = getOrderKey(sessionStorage, scope, intent);
   let res = await send(key);
   for (let wait = 1000; !res.ok && res.retryable && wait <= 4000; wait *= 2) {
     await new Promise((r) => setTimeout(r, wait));
@@ -70,6 +70,12 @@ export function PaymentDialog({ open, onOpenChange, sessionId, tableNumber, bala
   const [picked, setPicked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Cada apertura empieza de cero: un monto de la vez anterior no coincide con el saldo de ahora.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) { setAmount(""); setReference(""); setPicked([]); setMode(null); setMethod("efectivo"); setParts(2); setError(""); }
+  }
   const billable = items.filter((i) => i.state !== "anulado" && i.state !== "rechazado");
   const split = balance > 0 ? splitEqual(balance, parts) : [];
 
@@ -91,7 +97,7 @@ export function PaymentDialog({ open, onOpenChange, sessionId, tableNumber, bala
     if (!cents.ok || cents.value <= 0) return setError(AMOUNT_MSG);
     setBusy(true);
     setError("");
-    const failure = await sendOnce(`pago-${sessionId}`, (key) => callRpc("register_payment", {
+    const failure = await sendOnce(`pago-${sessionId}`, `${method}:${cents.value}:${reference.trim()}`, (key) => callRpc("register_payment", {
       p_session: sessionId, p_method: method, p_amount_cents: cents.value, p_reference: reference.trim() || null, p_idempotency_key: key,
     }));
     setBusy(false);
@@ -199,7 +205,7 @@ export function RefundDialog({ open, onOpenChange, sessionId, tableNumber, balan
     if (!cents.ok || cents.value <= 0) return setError(AMOUNT_MSG);
     setBusy(true);
     setError("");
-    const failure = await sendOnce(`devolucion-${sessionId}`, (key) => callRpc("register_refund", {
+    const failure = await sendOnce(`devolucion-${sessionId}`, `${itemId}:${method}:${cents.value}`, (key) => callRpc("register_refund", {
       p_session: sessionId, p_item_id: itemId, p_method: method, p_amount: cents.value, p_reason: reason.trim(), p_key: key,
     }));
     setBusy(false);

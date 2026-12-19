@@ -3,7 +3,7 @@
 import { Ban, Banknote, CircleCheck, Clock, Minus, Plus, ReceiptText, Trash2, Utensils } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Pop } from "@/components/motion/pop";
 import { Screen } from "@/components/motion/screen";
@@ -39,9 +39,15 @@ export function Cart({ items, sessionId, tableNumber, names, detail, imageUrl, o
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState("");
 
-  // shortcut: el reloj es el del dispositivo; el servidor decide el vencimiento real, un reloj desfasado solo adelanta o retrasa el aviso.
+  // Las reservas vencen con la hora del servidor. Muchos celulares tienen la hora mal: sin corregirla, uno adelantado
+  // vería todo vencido y no podría enviar nunca. La cabecera Date de la propia app da la hora real (al segundo).
+  const skew = useRef(0);
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
+    fetch("/sw.js", { method: "HEAD", cache: "no-store" }).then((r) => {
+      const server = Date.parse(r.headers.get("date") ?? "");
+      if (server) { skew.current = server - Date.now(); setNow(server); }
+    }, () => {});
+    const timer = setInterval(() => setNow(Date.now() + skew.current), 1000);
     return () => clearInterval(timer);
   }, []);
 
@@ -61,7 +67,7 @@ export function Cart({ items, sessionId, tableNumber, names, detail, imageUrl, o
     setSending(true);
     setError("");
     setSent("");
-    const key = getOrderKey(sessionStorage, sessionId);
+    const key = getOrderKey(sessionStorage, sessionId, items.map((i) => `${i.id}:${i.qty}`).join(","));
     const send = () => callRpc<SubmitResult>("submit_order", { p_session: sessionId, p_idempotency_key: key });
     let res = await send();
     for (let wait = 1000; !res.ok && res.retryable && wait <= 4000; wait *= 2) {
@@ -97,7 +103,7 @@ export function Cart({ items, sessionId, tableNumber, names, detail, imageUrl, o
             </Button>
           ) : (
             <Button className="h-[52px] w-full gap-2 rounded-xl text-lg font-semibold"
-              disabled={busy || !items.length || expired || items.some((i) => soldOut.has(i.id))} onClick={() => void submit()}>
+              disabled={busy || !items.length || items.some((i) => soldOut.has(i.id))} onClick={() => void submit()}>
               <Utensils aria-hidden="true" className="size-[22px]" />
               {sending ? "Enviando…" : error === RETRY_MSG ? "Reintentar" : "Enviar pedido"}
             </Button>

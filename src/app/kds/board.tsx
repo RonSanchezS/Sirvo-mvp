@@ -34,18 +34,25 @@ export function useKdsItems(localId: string) {
 
   // Reintenta solo mientras haya error y al volver la red/pestaña.
   useEffect(() => watchResync(error, () => void refetch()), [error, refetch]);
+  // Respaldo del plan (§riesgos): un aviso perdido no deja un pedido fuera de una pantalla que nadie toca (modo TV).
+  useEffect(() => {
+    const timer = setInterval(() => void refetch(), 30_000);
+    return () => clearInterval(timer);
+  }, [refetch]);
 
   useEffect(() => {
     const client = createBrowserSupabaseClient();
     const channel = client.channel(`local:${localId}:kds`, { config: { private: true } });
+    let burst: ReturnType<typeof setTimeout> | undefined;
     const listen = () => {
       void refetch(); // también al montar si el canal tarda o falla
-      channel.on("broadcast", { event: "change" }, () => void refetch())
+      // Un pedido de 20 unidades son 20 avisos: se agrupan en una sola lectura.
+      channel.on("broadcast", { event: "change" }, () => { clearTimeout(burst); burst = setTimeout(() => void refetch(), 300); })
         // SUBSCRIBED llega al montar y en cada reconexión: recupera los avisos perdidos.
         .subscribe((status) => { setChannelStatus(status); if (status === "SUBSCRIBED") void refetch(); });
     };
     client.realtime.setAuth().then(listen, listen);
-    return () => void client.removeChannel(channel);
+    return () => { clearTimeout(burst); void client.removeChannel(channel); };
   }, [localId, refetch]);
 
   return { items, error, channelStatus, refetch };
@@ -99,11 +106,11 @@ export function KdsBoard({ localId, tv = false }: { localId: string; tv?: boolea
   async function run(itemId: string, rpc: string, args: Record<string, unknown>): Promise<boolean> {
     setBusy(itemId);
     setFailure(null);
-    const r = await callRpc(rpc, { p_item: itemId, ...args });
+    const r = await callRpc<{ changed?: boolean }>(rpc, { p_item: itemId, ...args });
     setBusy(null);
     if (!r.ok) setFailure(getErrorMessage(r.code));
     void refetch();
-    return r.ok;
+    return r.ok && r.data?.changed !== false;
   }
 
   async function move(item: KdsItem, to: KdsState, title: string) {

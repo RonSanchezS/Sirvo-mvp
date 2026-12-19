@@ -44,5 +44,9 @@ describe("submit order", () => {
     expect(getOrderKey(s, "s2")).not.toBe(a);
     clearOrderKey(s, "s1");
     expect(getOrderKey(s, "s1")).not.toBe(a);
+    // Otra intención (otros platos u otro monto) nunca reusa la clave de un envío anterior sin respuesta.
+    const b = getOrderKey(s, "s3", "plato-a:1");
+    expect(getOrderKey(s, "s3", "plato-a:1")).toBe(b);
+    expect(getOrderKey(s, "s3", "plato-a:2")).not.toBe(b);
   });
 });

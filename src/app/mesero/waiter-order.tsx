@@ -54,7 +54,7 @@ export function WaiterOrder({ localId, sessionId, tableNumber, onClose, onSent }
     setBusy(true);
     setError("");
     const scope = `mesero-${sessionId}`;
-    const key = getOrderKey(sessionStorage, scope);
+    const key = getOrderKey(sessionStorage, scope, JSON.stringify(picked));
     // label y unit_price_cents se ignoran en el servidor: el precio se vuelve a calcular con el catálogo.
     const send = () => callRpc("staff_submit_order", { p_session: sessionId, p_items: picked, p_idempotency_key: key });
     let res = await send();

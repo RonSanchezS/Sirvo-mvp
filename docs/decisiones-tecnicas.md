@@ -128,3 +128,15 @@ Medición con `scripts/medir-js.mjs` sobre `/m/abcdefghijklmnopqrstuv` (`npm run
 - **Comensal:** los errores de pedido no mencionan suscripción ni inicio de sesión (`dinerErrorMessage`). Escape cierra la pantalla de arriba. Si una alergia marcada coincide con un alérgeno del plato se avisa en el detalle sin bloquear ni pedir que consulte: la alergia ya llega a cocina con el pedido. "Única" no se muestra en estado, cuenta ni WhatsApp, y la cuenta agrupa las unidades.
 - **KDS:** los pedidos nuevos llevan "Nuevo" y borde dorado el primer minuto (con la hora del pedido; sin sonido). "Deshacer" va debajo de las columnas para no tapar botones. Lo vencido muestra cuánto tiempo lleva.
 - **Pendiente, fuera de esta revisión:** reactivar personal desactivado (hoy no hay vuelta atrás), rechazar un pedido QR completo en un paso (necesita un RPC nuevo) y que el gesto "atrás" de Android cierre las pantallas apiladas del mesero.
+
+## Revisión de uso real, fuera del camino feliz (diciembre 2026)
+
+- **Claves de idempotencia por intención:** `getOrderKey(storage, scope, intent)` guarda la clave junto a lo que se envía (platos y cantidades, monto y método). Si cambia, es otra intención y lleva otra clave. Antes, tras un envío que llegó al servidor sin respuesta, el siguiente cobro o pedido (con otro monto u otros platos) recibía el resultado del anterior y la app decía "registrado" sin registrar nada.
+- **Hora del celular:** el carrito corrige el desfase con la cabecera `Date` de la app y el envío ya no se bloquea por el reloj local: el servidor decide si la reserva venció (`cart_expired`).
+- **Platos que dejan de poder pedirse:** `submit_order` rechaza con `cart_expired` si algún plato del carrito está agotado, oculto o en una categoría oculta, aunque su reserva siga vigente, y `refresh_cart` los marca en `sold_out` para quitarlos.
+- **Pedido y cierre simultáneos:** `submit_order` y `staff_submit_order` toman la sesión `for share`; un cobro o una liberación (que la toman `for update`) esperan a que el pedido entre y no cierran la mesa con platos en camino.
+- **Traslado:** avisa al KDS (muestra el número nuevo). Si un comensal trasladado recarga con el QR de su mesa vieja, `join_table` lo devuelve a su sesión en vez de abrir otra en la mesa vacía (solo cuando la auditoría registra ese traslado).
+- **KDS:** muestra lo de una mesa abierta aunque haya cambiado el día operativo; además vuelve a leer cada 30 s (plan §riesgos) y agrupa en una lectura los avisos que llegan juntos. "Deshacer" solo aparece si este equipo cambió el estado.
+- **Desactivar personal:** sus mesas abiertas pasan a quien corresponda según la asignación del local, su turno se cierra y sus suscripciones push se borran.
+- **Cambiar PIN:** un PIN actual incorrecto cuenta como intento fallido, igual que en el ingreso.
+- **Imágenes:** `serverActions.bodySizeLimit` de 3 MB para las fotos de 2 MB que el panel admite.
