@@ -12,6 +12,7 @@ const errors = {
   amount_exceeds_balance: "El monto supera el saldo disponible.",
   duplicate_reference: "Ya se usó esta referencia de pago.",
   refund_not_allowed: "No se puede realizar esta devolución.",
+  item_already_paid: "Ese plato ya está pagado. Actualiza la lista.",
   pin_invalid: "El PIN no es válido.",
   pin_weak: "Elige un PIN más seguro.",
   pin_mismatch: "Los dos PIN no coinciden. Escríbelo igual en ambos campos.",

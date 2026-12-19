@@ -549,6 +549,7 @@ function TableDetail({ row, now, waiter, localId, roles, version, busy, failure,
 }) {
   const [orders, setOrders] = useState<StatusOrder[]>([]);
   const [items, setItems] = useState<DetailItem[]>([]);
+  const [paid, setPaid] = useState<string[]>([]); // platos ya cobrados "Por ítems"
   const [voiding, setVoiding] = useState<BillItem | null>(null);
   const [reason, setReason] = useState("");
   const [ordering, setOrdering] = useState(false);
@@ -584,12 +585,14 @@ function TableDetail({ row, now, waiter, localId, roles, version, busy, failure,
       c.from("orders").select("id, status, created_at").eq("session_id", sessionId).order("created_at"),
       c.from("order_items").select(`id, order_id, dish_name, portion_name, state, void_reason, created_at, preparing_at, ready_at, delivered_at, unit_price_cents, qty, ${MODS}`)
         .eq("session_id", sessionId).order("created_at"),
-    ]).then(([o, i]) => {
-      if (o.error || i.error) return setLoadFailed(true); // conserva lo último que se vio
+      c.from("payment_items").select("order_item_id").eq("session_id", sessionId),
+    ]).then(([o, i, p]) => {
+      if (o.error || i.error || p.error) return setLoadFailed(true); // conserva lo último que se vio
       setLoadFailed(false);
       setDetailLoaded(true);
       setOrders((o.data ?? []) as StatusOrder[]);
       setItems((i.data ?? []) as DetailItem[]);
+      setPaid((p.data ?? []).map((r) => r.order_item_id));
     }, () => setLoadFailed(true));
   }, [sessionId, version, local]);
 
@@ -841,7 +844,7 @@ function TableDetail({ row, now, waiter, localId, roles, version, busy, failure,
       {sessionId && (
         <>
           <PaymentDialog open={paying} onOpenChange={setPaying} sessionId={sessionId} tableNumber={row.number} balance={balance}
-            items={billable} onDone={(msg) => { setPaying(false); setNotice(msg); refresh(); }} />
+            items={billable} paid={paid} onDone={(msg) => { setPaying(false); setNotice(msg); refresh(); }} />
           <RefundDialog open={refunding} onOpenChange={setRefunding} sessionId={sessionId} tableNumber={row.number} balance={balance}
             items={billable} onDone={(msg) => { setRefunding(false); setNotice(msg); refresh(); }} />
         </>
