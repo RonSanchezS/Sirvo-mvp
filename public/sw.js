@@ -2,9 +2,9 @@
 // Service worker mínimo: solo notificaciones push. No cachea ni intercepta fetch (RN-03).
 const DEFAULT_URL = "/mesero";
 
-// Solo rutas internas: evita que una notificación abra un sitio externo.
+// Solo rutas internas: evita que una notificación abra un sitio externo (el navegador lee "/\x" como "//x").
 function safeUrl(url) {
-  return typeof url === "string" && url.startsWith("/") && !url.startsWith("//") ? url : DEFAULT_URL;
+  return typeof url === "string" && url.startsWith("/") && !url.startsWith("//") && !url.includes("\\") ? url : DEFAULT_URL;
 }
 
 function readPayload(event) {

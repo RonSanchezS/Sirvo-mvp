@@ -1,8 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 
+import { requireRoles } from "@/lib/auth/staff";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { createStaff, deactivateStaff, resetStaffPin, type StaffDeps } from "@/lib/staff-management";
@@ -12,8 +12,8 @@ export type StaffState = { error: string | null; pin?: string; name?: string; do
 // RPC con la sesión del manager (RLS y auditoría); Auth con la clave de servicio.
 async function context() {
   const client = await createServerSupabaseClient();
-  const { data } = await client.auth.getClaims();
-  if (!data?.claims.sub) redirect("/admin/ingresar");
+  // Además de RLS: clave temporal cambiada y términos aceptados, igual que las páginas.
+  await requireRoles(["dueno", "encargado"], "/admin/ingresar");
   const deps: StaffDeps = {
     rpc: (name, args) => client.rpc(name, args) as never,
     auth: createAdminSupabaseClient().auth.admin as never,
