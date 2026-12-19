@@ -140,3 +140,4 @@ Medición con `scripts/medir-js.mjs` sobre `/m/abcdefghijklmnopqrstuv` (`npm run
 - **Desactivar personal:** sus mesas abiertas pasan a quien corresponda según la asignación del local, su turno se cierra y sus suscripciones push se borran.
 - **Cambiar PIN:** un PIN actual incorrecto cuenta como intento fallido, igual que en el ingreso.
 - **Imágenes:** `serverActions.bodySizeLimit` de 3 MB para las fotos de 2 MB que el panel admite.
+- **Mesa cerrada con el comensal en el menú:** cuando D13 cierra la mesa (saldo 0 y nada en curso), el menú lo detecta con el aviso de la sesión y muestra "Mesa N cerrada" con "¿Vas a seguir pidiendo?". "Sí, seguir pidiendo" vuelve a llamar a `join_table`, que abre una sesión nueva en la misma mesa (su primer pedido QR vuelve a esperar confirmación); "No, ya me voy" muestra un agradecimiento. Confirmado con producto (19/12/2026).

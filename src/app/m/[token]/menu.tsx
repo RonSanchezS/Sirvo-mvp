@@ -26,6 +26,7 @@ import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
 import { CallWaiter } from "./call-waiter";
 import { Cart, type CartLine } from "./cart";
 import { MenuSkeleton } from "./skeletons";
+import { TableClosed } from "./table-closed";
 import { TableStatus } from "./table-status";
 import { ErrorScreen, SECTION_TITLE } from "./ui";
 
@@ -63,8 +64,10 @@ const soldOut = (a: Availability | undefined) => !!a && !a.available;
 /** C17: la foto funde al cargar; si falla queda el fondo del contenedor, como antes. */
 const markLoaded = (e: SyntheticEvent<HTMLImageElement>) => { e.currentTarget.dataset.loaded = "true"; };
 
-export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onAccount }: {
+export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onAccount, onRejoin }: {
   localId: string; sessionId: string; canOrder: boolean; localName: string; tableNumber: number; onAccount: () => void;
+  /** La mesa se cerró y el comensal sigue pidiendo: abre la mesa otra vez. */
+  onRejoin: () => Promise<void>;
 }) {
   const [data, setData] = useState<MenuData | null>(null);
   const [error, setError] = useState(false);
@@ -97,6 +100,13 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
   const [showCart, setShowCart] = useState(false);
   const [showStatus, setShowStatus] = useState(false);
   const [sessionPulse, setSessionPulse] = useState(0); // sube con cada aviso o reconexión del canal de la sesión
+  const [closed, setClosed] = useState(false);
+
+  // D13 cierra la mesa sola (saldo 0 y nada en curso). Sin esto el comensal seguiría en el menú y al pedir vería un error.
+  useEffect(() => {
+    void createBrowserSupabaseClient().from("table_sessions").select("status").eq("id", sessionId).maybeSingle()
+      .then(({ data: s }) => { if (s?.status === "closed") setClosed(true); });
+  }, [sessionId, sessionPulse]);
 
   const refreshAvailability = useCallback(async () => {
     const res = await callRpc<Availability[]>("menu_availability", { p_local: localId });
@@ -360,6 +370,9 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
             onAdd={(msg) => { setOpen(null); setNotice(msg); void refreshCart(); }}
           />
         )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {closed && <TableClosed key="closed" localName={localName} tableNumber={tableNumber} onContinue={onRejoin} />}
       </AnimatePresence>
       <AnimatePresence>
         {showStatus && (
