@@ -104,6 +104,10 @@ test("CA-02/CA-04: PIN por cambiar va primero al cambio y valida el PIN nuevo", 
     (await admin.from("staff").select("pin_must_change").eq("id", row.id).single()).data!.pin_must_change;
   expect(await flag()).toBe(true);
 
+  // Saltarse el cambio escribiendo la URL no sirve: el servidor vuelve a mandar al cambio de PIN.
+  await page.goto("/mesero");
+  await expect(page).toHaveURL(/\/ingresar\/cambiar-pin$/);
+
   await page.getByLabel(/^PIN nuevo/).fill("593714");
   await page.getByLabel("Repite el PIN nuevo").fill("593714");
   await page.getByRole("button", { name: "Guardar PIN" }).click();
