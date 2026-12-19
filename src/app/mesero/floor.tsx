@@ -558,6 +558,9 @@ function TableDetail({ row, now, waiter, localId, roles, version, busy, failure,
   const [refunding, setRefunding] = useState(false);
   const [notice, setNotice] = useState("");
   const noticeRef = useRef<HTMLParagraphElement>(null);
+  // Como el saldo: lo "por confirmar" todavía no se cobra.
+  const pendingOrders = new Set(orders.filter((o) => o.status === "pending_confirmation").map((o) => o.id));
+  const billable = items.filter((i) => !pendingOrders.has(i.order_id));
   // El aviso (pago, devolución, pedido enviado) se pinta arriba; se lleva a la vista porque el botón que lo causó está abajo.
   useEffect(() => { if (notice) noticeRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [notice]);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -838,9 +841,9 @@ function TableDetail({ row, now, waiter, localId, roles, version, busy, failure,
       {sessionId && (
         <>
           <PaymentDialog open={paying} onOpenChange={setPaying} sessionId={sessionId} tableNumber={row.number} balance={balance}
-            items={items} onDone={(msg) => { setPaying(false); setNotice(msg); refresh(); }} />
+            items={billable} onDone={(msg) => { setPaying(false); setNotice(msg); refresh(); }} />
           <RefundDialog open={refunding} onOpenChange={setRefunding} sessionId={sessionId} tableNumber={row.number} balance={balance}
-            items={items} onDone={(msg) => { setRefunding(false); setNotice(msg); refresh(); }} />
+            items={billable} onDone={(msg) => { setRefunding(false); setNotice(msg); refresh(); }} />
         </>
       )}
 

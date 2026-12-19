@@ -142,8 +142,8 @@ select is((select string_agg(previous_state, ',' order by id) from public.order_
 select is((select j ->> 'changed' from r5), 'false', 'rejecting twice is a no-op');
 select is((select count(*)::int from public.notifications where staff_id = '9c000000-0000-0000-0000-000000000c04' and kind = 'alergeno_rechazado' and title = 'Mesa 5: Lomo rechazado'), 2,
   'CA-03: each rejection notifies the assigned waiter once');
--- i1 y i5 (1000 c/u) e i4 entregado (1000) siguen sumando; i2 e i3 rechazados no.
-select is(private.session_balance('9c000000-0000-0000-0000-000000000f01'), 3000::bigint, 'QA-03: rejected items do not count toward the total');
+-- i1 e i4 entregado (1000 c/u) siguen sumando; i2 e i3 rechazados no; i5 es de un pedido sin confirmar (todavía no se cobra).
+select is(private.session_balance('9c000000-0000-0000-0000-000000000f01'), 2000::bigint, 'QA-03: rejected and unconfirmed items do not count toward the total');
 select is((select count(*)::int from public.audit_log where action = 'reject_item_allergen' and entity_id = '9c000000-0000-0000-0000-000000001102'), 1, 'the rejection is audited once');
 
 -- RN-04: rechazar el unico item cierra la mesa sin saldo.

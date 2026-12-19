@@ -115,7 +115,7 @@ export function TableStatus({ sessionId, tableNumber, pulse, onClose, onAccount 
             )}
             {current.progress && <Progress key={`p-${current.order.id}`} order={current.order} progress={current.progress} />}
             <OrderDetail key={`d-${current.order.id}`} name={current.name} items={current.items} count={current.progress?.total ?? 0}
-              tableTotal={liveTotalCents(groups.flatMap((g) => g.items))} showOrderTotal={groups.length > 1} />
+              tableTotal={liveTotalCents(groups.filter((g) => g.order.status !== "pending_confirmation").flatMap((g) => g.items))} showOrderTotal={groups.length > 1} />
           </>
         )}
 
