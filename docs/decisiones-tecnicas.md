@@ -117,3 +117,9 @@ Medición con `scripts/medir-js.mjs` sobre `/m/abcdefghijklmnopqrstuv` (`npm run
 - **Push:** si el navegador ya tiene una suscripción con otra clave VAPID (por ejemplo, creada antes de instalar la PWA), se da de baja y se crea de nuevo. Con el permiso ya dado, al abrir la app se vuelve a guardar la suscripción a nombre de quien está logueado.
 - **Íconos:** se usa la marca oficial de Sirvo, el plato con vapor de la landing (`sirvo-seven.vercel.app/icon.svg`), en sus colores `#D45023` y `#480E32`. `src/app/icon.svg` es la marca sola y transparente, y de ella sale `favicon.ico`. `public/icons/sirvo.svg` es la marca sobre el crema de la app `#FFF8F0` dentro del 60 % central, y de ella salen los íconos de la PWA (any y maskable) y el de iOS, que no admiten transparencia. Se regeneran con `node scripts/generate-pwa-icons.mjs` (Chromium de Playwright; `PLAYWRIGHT_CHROMIUM` apunta a otro ejecutable si hace falta).
 - **Detalle de mesa (mesero):** un grupo por estado, en el orden en que se actúa: Listo para entregar, Preparando, En cola de cocina, Entregados, Anulados y Rechazados por alérgeno. Anulados y rechazados llevan borde, insignia rellena y "Motivo" (icono y texto). `Flash` con `seenKey` destella al montar lo que se ve por primera vez en la pestaña.
+
+## Headers de seguridad (revisión de diciembre 2026)
+
+`next.config.ts` envía en todas las rutas `Content-Security-Policy: frame-ancestors 'none'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff` y `Referrer-Policy: strict-origin-when-cross-origin`. Ninguna superficie se muestra dentro de un iframe, y sin esto otro sitio podía enmarcar `/admin` o `/sirvo` y hacer clic por el usuario (desactivar personal, rotar el QR de una mesa, registrar un cobro).
+
+- La CSP no restringe todavía `script-src` ni `img-src`: con `cacheComponents` hace falta un nonce por solicitud y probarla contra Supabase (REST, Realtime y Storage) y el push. Queda pendiente.
