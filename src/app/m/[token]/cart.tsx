@@ -177,7 +177,7 @@ export function Cart({ items, sessionId, tableNumber, names, detail, imageUrl, o
                       className="flex size-11 items-center justify-center rounded-md bg-surface text-ink disabled:opacity-40">
                       <Minus aria-hidden="true" className="size-[18px]" />
                     </button>
-                    <span className="px-2 text-[13px] font-semibold text-ink"><span className="sr-only">Cantidad: </span><Pop value={i.qty}>{i.qty}</Pop></span>
+                    <span role="status" aria-atomic="true" className="px-2 text-[13px] font-semibold text-ink"><span className="sr-only">Cantidad: </span><Pop value={i.qty}>{i.qty}</Pop></span>
                     <button type="button" aria-label="Más" disabled={locked || i.qty >= 20}
                       onClick={() => void run("update_cart_item", { p_item: i.id, p_qty: i.qty + 1 })}
                       className="flex size-11 items-center justify-center rounded-md bg-surface text-ink disabled:opacity-40">
