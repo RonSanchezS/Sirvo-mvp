@@ -164,11 +164,17 @@ export function Floor({ localId, staffId, roles, staffNames }: {
   const [openedWith, setOpenedWith] = useState<string | null>(null);
   const openTable = (id: string | null) => { setOpenedWith(null); setFailure(null); setOpenId(id); };
   const selSession = selected?.session?.id ?? null;
-  if (selected && selSession && selSession !== openedWith) setOpenedWith(selSession);
-  if (selected && !selSession && openedWith) {
-    setOpenedWith(null);
-    setOpenId(null);
-    setFloorNotice(`Mesa ${selected.number} cerrada.`);
+  if (selected && selSession && !openedWith) setOpenedWith(selSession);
+  if (selected && openedWith && selSession !== openedWith) {
+    // D12: la sesión y su destino deben venir de la misma lectura del salón.
+    const destination = rows.find((r) => r.session?.id === openedWith);
+    if (destination) {
+      setOpenId(destination.id);
+    } else {
+      setOpenedWith(null);
+      setOpenId(null);
+      setFloorNotice(`Mesa ${selected.number} cerrada.`);
+    }
   }
   // Llamados y pedidos por confirmar de mis mesas: se ven desde cualquier pestaña.
   const mesasBadge = data.calls.filter((c) => mine.has(c.session_id)).length + data.pending.filter((o) => mine.has(o.session_id)).length;
@@ -367,7 +373,7 @@ export function Floor({ localId, staffId, roles, staffNames }: {
             free={rows.filter((r) => !r.session)}
             balance={data.balances.find((b) => b.session_id === selected.session?.id)?.balance_cents ?? 0}
             total={data.balances.find((b) => b.session_id === selected.session?.id)?.total_cents ?? 0}
-            onRun={run} onRefetch={() => void refetch()} onMoved={setOpenId} onClearFailure={() => setFailure(null)} onClose={() => openTable(null)} />
+            onRun={run} onRefetch={() => void refetch()} onClearFailure={() => setFailure(null)} onClose={() => openTable(null)} />
         )}
       </AnimatePresence>
     </section>
@@ -540,10 +546,10 @@ function SectionTitle({ icon: Icon, title, count, tone }: { icon: LucideIcon; ti
   );
 }
 
-function TableDetail({ row, now, waiter, localId, roles, version, busy, failure, calls, free, balance, total, onRun, onRefetch, onMoved, onClearFailure, onClose }: {
+function TableDetail({ row, now, waiter, localId, roles, version, busy, failure, calls, free, balance, total, onRun, onRefetch, onClearFailure, onClose }: {
   row: FloorRow; now: number; waiter?: string; localId: string; roles: string[]; version: number; busy: boolean; failure: string | null;
   calls: FloorData["calls"]; free: FloorRow[]; balance: number; total: number;
-  onRun: (name: string, args: Record<string, unknown>) => Promise<boolean>; onRefetch: () => void; onMoved: (tableId: string) => void;
+  onRun: (name: string, args: Record<string, unknown>) => Promise<boolean>; onRefetch: () => void;
   /** Un diálogo nuevo no arrastra el error de la acción anterior. */
   onClearFailure: () => void; onClose: () => void;
 }) {
@@ -609,7 +615,7 @@ function TableDetail({ row, now, waiter, localId, roles, version, busy, failure,
 
   // D12: la sesión cambia de mesa y el detalle la sigue a su nueva mesa.
   async function move(tableId: string) {
-    if (await act("transfer_session", { p_session: sessionId, p_dest_table: tableId })) { setMoving(false); onMoved(tableId); }
+    if (await act("transfer_session", { p_session: sessionId, p_dest_table: tableId })) setMoving(false);
   }
 
   async function release() {

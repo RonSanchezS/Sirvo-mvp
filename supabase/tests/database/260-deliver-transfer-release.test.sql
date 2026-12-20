@@ -106,7 +106,9 @@ reset role;
 select is((select string_agg(table_id::text, ',' order by id) from public.table_sessions where id in
   ('a6000000-0000-0000-0000-000000000f01', 'a6000000-0000-0000-0000-000000000f03')),
   'a6000000-0000-0000-0000-000000000e01,a6000000-0000-0000-0000-000000000e03', 'CA-02: a failed transfer changes nothing');
-select is((select count(*)::int from public.audit_log where action = 'transfer_session'), 0, 'a failed transfer is not audited');
+select is((select count(*)::int from public.audit_log where action = 'transfer_session'
+  and local_id in ('a6000000-0000-0000-0000-000000000b01', 'a6000000-0000-0000-0000-000000000b02')),
+  0, 'a failed transfer is not audited');
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"a6000000-0000-0000-0000-000000000001","role":"authenticated"}';
