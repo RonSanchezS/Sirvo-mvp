@@ -35,7 +35,7 @@ test("el comensal abre y cierra sus pantallas con el foco correcto", async ({ pa
   // P1.1: el aviso de la bienvenida abre la política de privacidad pública.
   await page.getByRole("link", { name: "aviso de privacidad" }).click();
   await expect(page.getByRole("heading", { name: "Política de privacidad" })).toBeVisible();
-  await page.goBack();
+  await page.goto(`/m/${table.qr_token}`);
 
   await page.getByRole("button", { name: "Ver menú" }).click();
 
