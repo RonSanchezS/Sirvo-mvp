@@ -29,13 +29,13 @@
    - una rama por ticket, creada desde `main` actualizado: `git switch main && git pull && git switch -c <rama del ticket>`;
    - Conventional Commits en español con el ID: `feat(P1.1): página pública de privacidad`;
    - abre el PR contra `main` con un resumen y la salida de las pruebas. Si `gh` no está instalado, pide a la persona que lo abra desde GitHub.
-7. **Un ticket está terminado cuando:**
+7. **No se ejecuta nada en local.** El equipo no usa Docker: no corras `supabase start`, `npm run db:reset`, `npm run test:db` ni `npm run e2e`, y no intentes levantar Docker. Las pruebas pgTAP y E2E corren en el CI de GitHub cuando se abre el PR, y la prueba manual se hace en staging (Vercel Preview + Supabase development) con Claude in Chrome. Como no puedes correr los E2E, saca cada selector y cada texto del código fuente, nunca de memoria.
+8. **Un ticket está terminado cuando:**
    - se cumple su "Hecho cuando";
-   - pasan `npm run lint`, `npm run typecheck` y `npm run test`;
-   - si tocaste la base de datos, pasa `npm run test:db` (con `npm run supabase:start` y `npm run db:reset` antes);
-   - si tocaste pantallas, pasa `npm run e2e` (necesita Supabase local levantado).
-   Si alguna falla, dilo con la salida del error. No digas "listo" sin haberlas corrido.
-8. **Textos:** español con tuteo, nunca voseo. Dinero con `formatBs` (`Bs 25,50`). Los estados se muestran siempre con icono y texto, nunca solo con color.
+   - pasan `npm run lint`, `npm run typecheck` y `npm run test` en tu máquina;
+   - el CI del PR está en verde (pgTAP y E2E incluidos).
+   Si algo falla, dilo con la salida del error. No digas "listo" sin haber corrido lo que te toca.
+9. **Textos:** español con tuteo, nunca voseo. Dinero con `formatBs` (`Bs 25,50`). Los estados se muestran siempre con icono y texto, nunca solo con color.
 
 ---
 
@@ -44,10 +44,10 @@
 | Pieza | Estado |
 |---|---|
 | Fases F1 a F6 (comensal, mesero, KDS, paneles, cobro, reporte, suscripción) | ✅ En código, con pgTAP, Vitest y E2E |
-| Pase visual a Stitch y animaciones | ✅ En la rama `feature/ui-fidelidad-stitch`: 23 commits por delante de `main`, **sin merge** |
+| Pase visual a Stitch y animaciones | ✅ En `main` (PR #57 a #61, con correcciones de uso real) |
 | Accesibilidad con axe (SCRUM-41), runbook completo (SCRUM-43), Sentry (SCRUM-40) y carga con k6 (SCRUM-42) | ⚠️ Escritos en una **pila de ramas sin merge**: `SCRUM-41 → SCRUM-43 → SCRUM-40 → SCRUM-42`. Salen de un `main` de hace 31 commits y van a tener conflictos con el pase visual |
 | Página `/privacidad` | ❌ No existe. La bienvenida del comensal la enlaza ([page.tsx:89](../src/app/m/[token]/page.tsx)) |
-| Página raíz `/` | ❌ Sigue mostrando el texto de prueba "Fundación lista" con un formulario de ejemplo |
+| Página raíz `/` | ✅ Redirige a `/ingresar` (actualizado el 2026-12-20, después del merge de los PR #57 a #61) |
 | E2E de aprobación, NFC, alérgeno con aviso al mesero y reintento sin conexión (sección 7 del plan original) | ❌ No existen |
 | Textos legales | ❌ Borradores marcados "Pendiente de revisión legal" |
 | Migraciones en development y production | ❓ El último registro (2026-12-02) dice 13 aplicadas; hoy hay 41 |
@@ -62,14 +62,14 @@ Marca ✅ en la columna "Estado" cuando el PR del ticket esté en `main` (o, en 
 | ID | Ticket | Quién | Depende de | Estado |
 |---|---|---|---|---|
 | **P0 · Integración** |||||
-| P0.1 | Merge del pase visual a `main` | Agente + Persona | — | |
+| P0.1 | Merge del pase visual a `main` | Agente + Persona | — | ✅ (PR #57–#61) |
 | P0.2 | Integrar accesibilidad (SCRUM-41) | Agente | P0.1 | |
 | P0.3 | Integrar runbook (SCRUM-43) | Agente | P0.2 | |
 | P0.4 | Integrar Sentry (SCRUM-40) | Agente | P0.3 | |
 | P0.5 | Integrar carga con k6 (SCRUM-42) | Agente | P0.4 | |
 | **P1 · Huecos de código** |||||
 | P1.1 | Página pública `/privacidad` | Agente | P0.2 | |
-| P1.2 | Página raíz `/` | Agente | P0.1, decisión D-2 | |
+| P1.2 | Página raíz `/` | Agente | P0.1, decisión D-2 | ✅ redirige a `/ingresar` (c74c53d) hasta que exista la landing |
 | P1.3 | Aplicar la decisión sobre el peso de Motion | Agente | P0.1, decisión D-1 | |
 | P1.4 | E2E de modo aprobación | Agente | P0.1 | |
 | P1.5 | E2E de mesa abierta por NFC | Agente | P0.1 | |
