@@ -4,6 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 
 import { derivePassword } from "../src/lib/pin.ts";
+import { TERMS_VERSION } from "../src/lib/terms.ts";
 
 const fixture = JSON.parse(readFileSync("scripts/seed-users.fixture.json", "utf8"));
 const who = (key: string) => fixture.staff.find((s: { key: string }) => s.key === key);
@@ -104,6 +105,10 @@ test("CA-02/CA-04: PIN por cambiar va primero al cambio y valida el PIN nuevo", 
     (await admin.from("staff").select("pin_must_change").eq("id", row.id).single()).data!.pin_must_change;
   expect(await flag()).toBe(true);
 
+  // Saltarse el cambio escribiendo la URL no sirve: el servidor vuelve a mandar al cambio de PIN.
+  await page.goto("/mesero");
+  await expect(page).toHaveURL(/\/ingresar\/cambiar-pin$/);
+
   await page.getByLabel(/^PIN nuevo/).fill("593714");
   await page.getByLabel("Repite el PIN nuevo").fill("593714");
   await page.getByRole("button", { name: "Guardar PIN" }).click();
@@ -146,11 +151,22 @@ test("CA-05: el dueño entra con correo y clave; el PIN no sirve en su lugar", a
   });
   expect(asPin.status()).toBe(401);
 
+  // El dueño demo puede haber aceptado los términos en una ejecución anterior.
+  const owner = await staffRow(fixture.owner.phone);
+  const { data: accepted, error } = await admin.from("terms_acceptances").select("id")
+    .eq("user_id", owner.auth_user_id).eq("version", TERMS_VERSION).maybeSingle();
+  expect(error).toBeNull();
+
   await page.goto("/admin/ingresar");
   await page.getByLabel("Correo").fill(fixture.owner.email);
   await page.getByLabel("Contraseña").fill(fixture.owner.password);
   await page.getByRole("button", { name: "Ingresar" }).click();
+  if (!accepted) {
+    await expect(page).toHaveURL(/\/admin\/terminos$/);
+    await page.getByRole("button", { name: "Acepto" }).click();
+  }
   await expect(page).toHaveURL(/\/admin$/);
+  await expect(page.getByRole("heading", { name: "Panel" })).toBeVisible();
 });
 
 test("un comensal anónimo no entra a las superficies del personal", async ({ page }) => {

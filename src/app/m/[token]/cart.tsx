@@ -1,9 +1,9 @@
 "use client";
 
-import { Ban, Banknote, CircleCheck, Clock, Minus, Plus, Trash2, Utensils } from "lucide-react";
+import { Ban, Banknote, CircleCheck, Clock, Minus, Plus, ReceiptText, Trash2, Utensils } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Pop } from "@/components/motion/pop";
 import { Screen } from "@/components/motion/screen";
@@ -12,7 +12,7 @@ import {
   type CartItem, cartTotalCents, clearOrderKey, formatCountdown, getOrderKey, isExpired, msUntilExpiry, type RefreshResult,
   submitMessage, type SubmitResult,
 } from "@/lib/cart";
-import { getErrorMessage } from "@/lib/errors";
+import { dinerErrorMessage } from "@/lib/join";
 import { formatBs } from "@/lib/money";
 import { CONFIRM, FADE, LIST_ITEM, SPRING } from "@/lib/motion";
 import { callRpc } from "@/lib/rpc";
@@ -26,19 +26,28 @@ export type CartLine = CartItem & {
 };
 
 /** Carrito del comensal: cantidades, quitar, total congelado y aviso de vencimiento (RN-03, CA-03). */
-export function Cart({ items, sessionId, tableNumber, names, detail, imageUrl, onChange, onClose }: {
+export function Cart({ items, sessionId, tableNumber, names, detail, imageUrl, onChange, onClose, onStatus }: {
   items: CartLine[]; sessionId: string; tableNumber: number; names: Map<string, string>;
   detail: (item: CartLine) => string; imageUrl: (dishId: string) => string | null; onChange: () => Promise<void> | void; onClose: () => void;
+  /** Tras enviar, el siguiente paso es seguir el pedido. */
+  onStatus: () => void;
 }) {
   const [now, setNow] = useState(() => Date.now());
   const [soldOut, setSoldOut] = useState<Set<string>>(new Set());
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [sending, setSending] = useState(false);
   const [sent, setSent] = useState("");
 
-  // shortcut: el reloj es el del dispositivo; el servidor decide el vencimiento real, un reloj desfasado solo adelanta o retrasa el aviso.
+  // Las reservas vencen con la hora del servidor. Muchos celulares tienen la hora mal: sin corregirla, uno adelantado
+  // vería todo vencido y no podría enviar nunca. La cabecera Date de la propia app da la hora real (al segundo).
+  const skew = useRef(0);
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
+    fetch("/sw.js", { method: "HEAD", cache: "no-store" }).then((r) => {
+      const server = Date.parse(r.headers.get("date") ?? "");
+      if (server) { skew.current = server - Date.now(); setNow(server); }
+    }, () => {});
+    const timer = setInterval(() => setNow(Date.now() + skew.current), 1000);
     return () => clearInterval(timer);
   }, []);
 
@@ -46,7 +55,7 @@ export function Cart({ items, sessionId, tableNumber, names, detail, imageUrl, o
     setBusy(true);
     setError("");
     const res = await callRpc<RefreshResult>(name, args);
-    if (!res.ok) setError(getErrorMessage(res.code));
+    if (!res.ok) setError(dinerErrorMessage(res.code));
     else if (name === "refresh_cart") setSoldOut(new Set(res.data?.sold_out ?? []));
     await onChange();
     setBusy(false);
@@ -55,9 +64,10 @@ export function Cart({ items, sessionId, tableNumber, names, detail, imageUrl, o
   // D19: tres reintentos (1, 2 y 4 s) solo ante errores de red o 5xx, siempre con la misma clave. Si fallan, el botón sirve de "Reintentar".
   async function submit() {
     setBusy(true);
+    setSending(true);
     setError("");
     setSent("");
-    const key = getOrderKey(sessionStorage, sessionId);
+    const key = getOrderKey(sessionStorage, sessionId, items.map((i) => `${i.id}:${i.qty}`).join(","));
     const send = () => callRpc<SubmitResult>("submit_order", { p_session: sessionId, p_idempotency_key: key });
     let res = await send();
     for (let wait = 1000; !res.ok && res.retryable && wait <= 4000; wait *= 2) {
@@ -68,7 +78,7 @@ export function Cart({ items, sessionId, tableNumber, names, detail, imageUrl, o
       clearOrderKey(sessionStorage, sessionId);
       setSent(submitMessage(res.data.status));
     } else if (!res.ok) {
-      setError(res.retryable ? RETRY_MSG : getErrorMessage(res.code));
+      setError(res.retryable ? RETRY_MSG : dinerErrorMessage(res.code));
       if (res.code === "cart_expired") {
         const r = await callRpc<RefreshResult>("refresh_cart", { p_session: sessionId });
         if (r.ok) setSoldOut(new Set(r.data?.sold_out ?? []));
@@ -76,6 +86,7 @@ export function Cart({ items, sessionId, tableNumber, names, detail, imageUrl, o
     }
     await onChange();
     setBusy(false);
+    setSending(false);
   }
 
   const expired = items.some((i) => isExpired(i, now));
@@ -83,14 +94,20 @@ export function Cart({ items, sessionId, tableNumber, names, detail, imageUrl, o
 
   // Stitch "Revisar Pedido – Mesa 5" con F0.2: un solo total, sin propina ni tarjeta.
   return (
-    <Screen label="Carrito" footer={
+    <Screen label="Carrito" onClose={onClose} footer={
       <div className="border-t border-border bg-surface px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <div className="mx-auto max-w-md">
-          <Button className="h-[52px] w-full gap-2 rounded-xl text-lg font-semibold"
-            disabled={busy || !items.length || expired || items.some((i) => soldOut.has(i.id))} onClick={() => void submit()}>
-            <Utensils aria-hidden="true" className="size-[22px]" />
-            {error === RETRY_MSG ? "Reintentar" : "Enviar pedido"}
-          </Button>
+          {sent && !items.length ? (
+            <Button className="h-[52px] w-full gap-2 rounded-xl text-lg font-semibold" onClick={onStatus}>
+              <ReceiptText aria-hidden="true" className="size-[22px]" />Ver estado del pedido
+            </Button>
+          ) : (
+            <Button className="h-[52px] w-full gap-2 rounded-xl text-lg font-semibold"
+              disabled={busy || !items.length || items.some((i) => soldOut.has(i.id))} onClick={() => void submit()}>
+              <Utensils aria-hidden="true" className="size-[22px]" />
+              {sending ? "Enviando…" : error === RETRY_MSG ? "Reintentar" : "Enviar pedido"}
+            </Button>
+          )}
         </div>
       </div>
     }>
@@ -103,7 +120,7 @@ export function Cart({ items, sessionId, tableNumber, names, detail, imageUrl, o
           </button>
           {!expired && left !== null && (
             <p role="timer" aria-live="off" className="inline-flex items-center gap-1 text-[13px] text-ink-muted">
-              <Clock aria-hidden="true" className="size-4" />Reserva vigente: {formatCountdown(left)}
+              <Clock aria-hidden="true" className="size-4" />Guardamos tus platos por {formatCountdown(left)}
             </p>
           )}
         </div>
@@ -115,11 +132,11 @@ export function Cart({ items, sessionId, tableNumber, names, detail, imageUrl, o
             </m.span>{sent}
           </m.p>
         )}
-        {!items.length && !sent && <p className="py-8 text-center text-ink-muted">Tu carrito está vacío.</p>}
+        {!items.length && !sent && <p className="py-8 text-center text-ink-muted">Tu pedido está vacío.</p>}
         {expired && (
           <div role="alert" className={`${CARD} flex flex-col gap-3 p-4`}>
             <p className="flex items-center gap-2 font-semibold text-ink">
-              <Clock aria-hidden="true" className="size-5 shrink-0 text-brand-strong" />Tu reserva venció. Confirma la disponibilidad
+              <Clock aria-hidden="true" className="size-5 shrink-0 text-brand-strong" />Pasó el tiempo de reserva. Confirma que tus platos siguen disponibles.
             </p>
             <Button className="h-12 rounded-xl text-[15px] font-bold" disabled={busy} onClick={() => void run("refresh_cart", { p_session: sessionId })}>
               Confirmar disponibilidad
@@ -160,7 +177,7 @@ export function Cart({ items, sessionId, tableNumber, names, detail, imageUrl, o
                       className="flex size-11 items-center justify-center rounded-md bg-surface text-ink disabled:opacity-40">
                       <Minus aria-hidden="true" className="size-[18px]" />
                     </button>
-                    <span aria-label="Cantidad" className="px-2 text-[13px] font-semibold text-ink"><Pop value={i.qty}>{i.qty}</Pop></span>
+                    <span role="status" aria-atomic="true" className="px-2 text-[13px] font-semibold text-ink"><span className="sr-only">Cantidad: </span><Pop value={i.qty}>{i.qty}</Pop></span>
                     <button type="button" aria-label="Más" disabled={locked || i.qty >= 20}
                       onClick={() => void run("update_cart_item", { p_item: i.id, p_qty: i.qty + 1 })}
                       className="flex size-11 items-center justify-center rounded-md bg-surface text-ink disabled:opacity-40">

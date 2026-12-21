@@ -3,6 +3,8 @@
 import { CircleCheck, CircleOff, Lock } from "lucide-react";
 import { useActionState } from "react";
 
+import { useActionForm } from "@/lib/use-action-form";
+
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -25,9 +27,10 @@ function TempPin({ pin, name }: { pin: string; name?: string }) {
 }
 
 export function CreateStaffForm({ isOwner }: { isOwner: boolean }) {
-  const [state, action, pending] = useActionState<StaffState, FormData>(createStaffAction, { error: null });
+  // Si el alta falla (p. ej. celular repetido), el nombre y los roles elegidos se conservan.
+  const { state, pending, form } = useActionForm<StaffState>(createStaffAction, { error: null });
   if (state.done && state.pin) return <TempPin pin={state.pin} name={state.name} />;
-  return <form action={action} className="mt-3 grid gap-4">
+  return <form {...form} className="mt-3 grid gap-4">
     <div className="grid gap-2"><Label htmlFor="name" className={label}>Nombre</Label>
       <Input id="name" name="name" required maxLength={120} className={inp} /></div>
     <div className="grid gap-2"><Label htmlFor="phone" className={label}>Celular</Label>
@@ -44,7 +47,8 @@ export function CreateStaffForm({ isOwner }: { isOwner: boolean }) {
 type Row = { id: string; name: string; phone: string; active: boolean; locked: boolean; roles: string[] };
 
 export function StaffRow({ s, manageable }: { s: Row; manageable: boolean }) {
-  const [reset, resetAction, resetting] = useActionState<StaffState, FormData>(resetPinAction, { error: null });
+  const { state: reset, pending: resetting, form: resetForm } = useActionForm<StaffState>(resetPinAction, { error: null },
+    `¿Restablecer el PIN de ${s.name}? Su PIN actual dejará de funcionar hasta que use el temporal.`);
   const [off, offAction, deactivating] = useActionState<StaffState, FormData>(deactivateAction, { error: null });
   const status = !s.active ? "Inactivo" : s.locked ? "Bloqueado" : "Activo";
   const Status = !s.active ? CircleOff : s.locked ? Lock : CircleCheck;
@@ -58,7 +62,7 @@ export function StaffRow({ s, manageable }: { s: Row; manageable: boolean }) {
       <span className={s.active && !s.locked ? pillOn : pillOff}><Status aria-hidden className="size-3.5" /><span data-testid="status">{status}</span></span>
     </div>
     {manageable && s.active && <div className="mt-3 flex flex-wrap gap-2 sm:ml-15">
-      <form action={resetAction}><input type="hidden" name="id" value={s.id} />
+      <form {...resetForm}><input type="hidden" name="id" value={s.id} />
         <Button type="submit" variant="outline" disabled={resetting} className={btn}>Restablecer PIN</Button></form>
       <form action={offAction} onSubmit={(e) => { if (!confirm(`¿Desactivar a ${s.name}?`)) e.preventDefault(); }}>
         <input type="hidden" name="id" value={s.id} />

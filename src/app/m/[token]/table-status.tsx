@@ -8,6 +8,7 @@ import { Screen } from "@/components/motion/screen";
 import { ITEM_STATES } from "@/components/state-badge";
 import { Button } from "@/components/ui/button";
 import { SkeletonList } from "@/components/ui/skeleton";
+import { portionText } from "@/lib/account";
 import { formatBs } from "@/lib/money";
 import {
   groupByOrder, groupLines, itemStatusLabel, liveTotalCents, orderProgress, PROGRESS_STEPS, type ProgressItem, type StatusItem,
@@ -83,7 +84,7 @@ export function TableStatus({ sessionId, tableNumber, pulse, onClose, onAccount 
   const current = groups.find((g) => g.order.id === picked) ?? groups.find((g) => g.progress && g.progress.step < 3) ?? groups.at(-1);
   // Stitch "Estado del Pedido – Mesa 5". Sin "tiempo estimado" ni promoción: no existen esos datos.
   return (
-    <Screen label="Estado del pedido">
+    <Screen label="Estado del pedido" onClose={onClose}>
       <ScreenHeader title="Estado del pedido" tableNumber={tableNumber} onBack={onClose} />
       <div className="mx-auto flex max-w-md flex-col gap-4 px-4 pt-4 pb-8">
         {closed && (
@@ -114,7 +115,7 @@ export function TableStatus({ sessionId, tableNumber, pulse, onClose, onAccount 
             )}
             {current.progress && <Progress key={`p-${current.order.id}`} order={current.order} progress={current.progress} />}
             <OrderDetail key={`d-${current.order.id}`} name={current.name} items={current.items} count={current.progress?.total ?? 0}
-              tableTotal={liveTotalCents(groups.flatMap((g) => g.items))} showOrderTotal={groups.length > 1} />
+              tableTotal={liveTotalCents(groups.filter((g) => g.order.status !== "pending_confirmation").flatMap((g) => g.items))} showOrderTotal={groups.length > 1} />
           </>
         )}
 
@@ -128,7 +129,7 @@ export function TableStatus({ sessionId, tableNumber, pulse, onClose, onAccount 
           </span>
         </div>
 
-        <div className="flex flex-col gap-2 pt-1">
+        {!closed && <div className="flex flex-col gap-2 pt-1">
           <Button className="h-[52px] w-full gap-2 rounded-xl text-[15px] font-bold" onClick={onClose}>
             <CirclePlus aria-hidden="true" className="size-5" />Agregar más platos
           </Button>
@@ -136,8 +137,8 @@ export function TableStatus({ sessionId, tableNumber, pulse, onClose, onAccount 
             className="h-[52px] w-full gap-2 rounded-xl border-2 border-brand-strong bg-transparent text-[15px] font-bold text-brand-strong hover:bg-brand/10 hover:text-brand-strong">
             <ReceiptText aria-hidden="true" className="size-5" />Pedir la cuenta
           </Button>
-          <CallWaiter sessionId={sessionId} className="w-full text-sm text-ink-muted hover:text-ink" />
-        </div>
+          <CallWaiter sessionId={sessionId} pulse={pulse} className="w-full text-sm text-ink-muted hover:text-ink" />
+        </div>}
       </div>
     </Screen>
   );
@@ -254,7 +255,7 @@ function OrderDetail({ name, items, count, tableTotal, showOrderTotal }: {
               <span className="flex h-7 min-w-7 shrink-0 items-center justify-center rounded-md bg-border/60 px-1 text-[13px] font-semibold text-ink">{qty}×</span>
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className={`text-[15px] font-semibold ${off ? "text-ink-muted line-through" : "text-ink"}`}>{i.dish_name}</span>
-                <span className="text-[13px] text-ink-muted">{i.portion_name}</span>
+                {portionText(i.portion_name) && <span className="text-[13px] text-ink-muted">{i.portion_name}</span>}
                 <span className={`flex items-center gap-1 text-[13px] font-semibold ${STATE_TEXT[i.state] ?? "text-ink-muted"}`}>
                   <Icon aria-hidden="true" className="size-3.5 shrink-0" />{itemStatusLabel(i)}
                 </span>

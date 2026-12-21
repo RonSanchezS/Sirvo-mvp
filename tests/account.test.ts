@@ -21,6 +21,12 @@ describe("account share", () => {
     expect(t.toLowerCase()).not.toContain("propina");
   });
 
+  it("groups repeated units and hides the single portion name", () => {
+    const t = buildShareText("Café Sirvo", 7, { ...acc, items: [acc.items[1], { ...acc.items[1], id: "3" }] });
+    expect(t).toContain("- 2 × Ñandú «especial» 100%: Bs 20,00");
+    expect(t).not.toContain("Única");
+  });
+
   it("builds a numberless wa.me URL that round-trips special characters", () => {
     const t = buildShareText("Café Sirvo", 7, acc);
     const url = whatsappUrl(t);

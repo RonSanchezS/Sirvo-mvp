@@ -5,7 +5,7 @@ import { connection } from "next/server";
 import { requireRoles } from "@/lib/auth/staff";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
-import { AdminShell } from "../shell";
+import { AdminShell, AdminLoading } from "../shell";
 import { SettingsForm } from "./form";
 
 async function Settings({ saved }: { saved: boolean }) {
@@ -34,6 +34,6 @@ async function Page({ searchParams }: { searchParams: Promise<{ guardado?: strin
 
 export default function SettingsPage(props: { searchParams: Promise<{ guardado?: string }> }) {
   return <AdminShell active="/admin/ajustes" title="Ajustes del local" description="Define cómo se toman los pedidos, tu horario y el QR de cobro.">
-    <Suspense><Page {...props} /></Suspense>
+    <Suspense fallback={<AdminLoading />}><Page {...props} /></Suspense>
   </AdminShell>;
 }

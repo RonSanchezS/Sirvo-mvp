@@ -4,14 +4,14 @@ import { connection } from "next/server";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableBody, TableCaption, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireRoles } from "@/lib/auth/staff";
 import { getErrorMessage } from "@/lib/errors";
 import { formatBs } from "@/lib/money";
 import { businessDay, isValidRange, type Report } from "@/lib/report";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
-import { AdminShell } from "../shell";
+import { AdminShell, AdminLoading } from "../shell";
 import { btn, card, cardBar, inp, label } from "../styles";
 
 const cells = "tabular-nums [&_td]:h-12 [&_td]:px-2 [&_th]:px-2 [&_th]:text-[11px] [&_th]:font-bold [&_th]:tracking-wider [&_th]:text-ink-muted [&_th]:uppercase sm:[&_td]:px-4 sm:[&_th]:px-4";
@@ -66,6 +66,12 @@ async function Reporte({ desde, hasta }: Params) {
             <TableCell>{dmy(d.day)}</TableCell><TableCell className="text-right">{d.orders}</TableCell>
             <TableCell className="text-right">{d.items}</TableCell><TableCell className="text-right font-bold">{formatBs(d.total_cents)}</TableCell>
           </TableRow>)}</TableBody>
+          {report.days.length > 1 && <TableFooter><TableRow>
+            <TableHead scope="row">Total del rango</TableHead>
+            <TableCell className="text-right font-bold">{report.days.reduce((n, d) => n + d.orders, 0)}</TableCell>
+            <TableCell className="text-right font-bold">{report.days.reduce((n, d) => n + d.items, 0)}</TableCell>
+            <TableCell className="text-right font-bold">{formatBs(report.days.reduce((n, d) => n + d.total_cents, 0))}</TableCell>
+          </TableRow></TableFooter>}
         </Table>
       </section>
       <section aria-labelledby="top" className={`${card} overflow-hidden`}>
@@ -91,6 +97,6 @@ async function Page({ searchParams }: { searchParams: Promise<Params> }) {
 
 export default function ReportePage(props: { searchParams: Promise<Params> }) {
   return <AdminShell active="/admin/reporte" title="Reporte" description="Ventas por día operativo y platos más vendidos.">
-    <Suspense><Page {...props} /></Suspense>
+    <Suspense fallback={<AdminLoading />}><Page {...props} /></Suspense>
   </AdminShell>;
 }

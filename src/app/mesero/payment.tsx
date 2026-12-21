@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Minus, Plus } from "lucide-react";
+import { Check, CircleCheck, Minus, Plus } from "lucide-react";
 import { useState } from "react";
 
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -30,8 +30,8 @@ const toInput = (cents: number) => (cents / 100).toFixed(2).replace(".", ",");
 
 /** D19: la clave se crea una vez por intención y se reusa en los reintentos (1, 2 y 4 s) y al volver a tocar el botón,
  * hasta el ok o un error de negocio. Un doble toque o un reintento nunca crea un segundo pago. */
-async function sendOnce(scope: string, send: (key: string) => ReturnType<typeof callRpc>): Promise<string | null> {
-  const key = getOrderKey(sessionStorage, scope);
+async function sendOnce(scope: string, intent: string, send: (key: string) => ReturnType<typeof callRpc>): Promise<string | null> {
+  const key = getOrderKey(sessionStorage, scope, intent);
   let res = await send(key);
   for (let wait = 1000; !res.ok && res.retryable && wait <= 4000; wait *= 2) {
     await new Promise((r) => setTimeout(r, wait));
@@ -58,18 +58,26 @@ function MethodPicker({ value, onChange }: { value: Method; onChange: (m: Method
 }
 
 /** F5.5: cobro parcial o total en efectivo o QR. Los atajos solo rellenan el monto; el servidor valida el saldo. */
-export function PaymentDialog({ open, onOpenChange, sessionId, tableNumber, balance, items, onDone }: {
+export function PaymentDialog({ open, onOpenChange, sessionId, tableNumber, balance, items, paid, onDone }: {
   open: boolean; onOpenChange: (o: boolean) => void; sessionId: string; tableNumber: number; balance: number;
   items: BillItem[]; onDone: (msg: string) => void;
+  /** Platos ya cobrados "Por ítems": se ven tachados y no se pueden volver a elegir. */
+  paid: string[];
 }) {
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState<Method>("efectivo");
   const [reference, setReference] = useState("");
   const [parts, setParts] = useState(2);
-  const [mode, setMode] = useState<"partes" | "items" | null>(null); // atajo elegido; null = monto a mano
+  const [mode, setMode] = useState<"todo" | "partes" | "items" | null>(null); // atajo elegido; null = monto a mano
   const [picked, setPicked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Cada apertura empieza de cero: un monto de la vez anterior no coincide con el saldo de ahora.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) { setAmount(""); setReference(""); setPicked([]); setMode(null); setMethod("efectivo"); setParts(2); setError(""); }
+  }
   const billable = items.filter((i) => i.state !== "anulado" && i.state !== "rechazado");
   const split = balance > 0 ? splitEqual(balance, parts) : [];
 
@@ -91,13 +99,21 @@ export function PaymentDialog({ open, onOpenChange, sessionId, tableNumber, bala
     if (!cents.ok || cents.value <= 0) return setError(AMOUNT_MSG);
     setBusy(true);
     setError("");
-    const failure = await sendOnce(`pago-${sessionId}`, (key) => callRpc("register_payment", {
-      p_session: sessionId, p_method: method, p_amount_cents: cents.value, p_reference: reference.trim() || null, p_idempotency_key: key,
-    }));
+    // Por ítems se envían los platos y el servidor calcula el monto; así quedan marcados como pagados.
+    const byItems = mode === "items" && picked.length > 0;
+    const intent = byItems ? `${method}:${picked.join(",")}:${reference.trim()}` : `${method}:${cents.value}:${reference.trim()}`;
+    const failure = await sendOnce(`pago-${sessionId}`, intent, (key) => byItems
+      ? callRpc("register_item_payment", {
+        p_session: sessionId, p_method: method, p_items: picked, p_reference: reference.trim() || null, p_idempotency_key: key,
+      })
+      : callRpc("register_payment", {
+        p_session: sessionId, p_method: method, p_amount_cents: cents.value, p_reference: reference.trim() || null, p_idempotency_key: key,
+      }));
     setBusy(false);
     if (failure) return setError(failure);
     // El método vuelve a Efectivo: el siguiente pago no hereda el QR del anterior sin que el mesero lo vea.
-    setAmount(""); setReference(""); setPicked([]); setMode(null); setMethod("efectivo"); setParts(2);
+    // Tras pagar una parte, el resto se reparte entre los que faltan (4 partes → quedan 3).
+    setAmount(""); setReference(""); setPicked([]); setMode(null); setMethod("efectivo"); setParts(mode === "partes" ? Math.max(1, parts - 1) : 2);
     onDone(`Pago registrado: ${formatBs(cents.value)}.`);
   }
 
@@ -111,6 +127,11 @@ export function PaymentDialog({ open, onOpenChange, sessionId, tableNumber, bala
 
         <div className="flex flex-col gap-2">
           <span className="text-base font-semibold text-ink">Atajos</span>
+          <button type="button" disabled={balance <= 0} aria-pressed={mode === "todo"}
+            onClick={() => { setMode("todo"); setPicked([]); setAmount(toInput(balance)); }}
+            className={`${SECONDARY} ${mode === "todo" ? PICKED : ""}`}>
+            {mode === "todo" && <Check aria-hidden="true" className="size-5 shrink-0" />}Todo el saldo · {formatBs(Math.max(balance, 0))}
+          </button>
           <div className="flex items-center gap-2">
             <button type="button" aria-label="Menos partes" disabled={parts <= 1} onClick={() => changeParts(parts - 1)}
               className={`${SECONDARY} w-12 shrink-0 px-0`}>
@@ -134,22 +155,28 @@ export function PaymentDialog({ open, onOpenChange, sessionId, tableNumber, bala
           </button>
           {mode === "items" && (
             <ul aria-label="Ítems a cobrar" className={`flex flex-col gap-1 ${FADE_IN}`}>
-              {billable.map((i) => (
-                <li key={i.id}>
-                  <label className="flex min-h-12 items-center gap-3 text-base text-ink">
-                    <input type="checkbox" checked={picked.includes(i.id)} onChange={() => toggle(i.id)} className="size-5 shrink-0 accent-brand-strong" />
-                    <span className="min-w-0 flex-1 truncate">{i.dish_name} · {i.portion_name}</span>
-                    <span className="shrink-0">{formatBs(i.unit_price_cents * i.qty)}</span>
-                  </label>
-                </li>
-              ))}
+              {billable.map((i) => {
+                const done = paid.includes(i.id);
+                return (
+                  <li key={i.id}>
+                    <label className={`flex min-h-12 items-center gap-3 text-base ${done ? "text-ink-muted" : "text-ink"}`}>
+                      <input type="checkbox" checked={done || picked.includes(i.id)} disabled={done} onChange={() => toggle(i.id)}
+                        className="size-5 shrink-0 accent-brand-strong disabled:opacity-50" />
+                      <span className={`min-w-0 flex-1 truncate ${done ? "line-through" : ""}`}>{i.dish_name} · {i.portion_name}</span>
+                      {done
+                        ? <span className="flex shrink-0 items-center gap-1 rounded-full bg-success/15 px-2 py-0.5 text-sm font-semibold text-success"><CircleCheck aria-hidden="true" className="size-4" />Pagado</span>
+                        : <span className="shrink-0">{formatBs(i.unit_price_cents * i.qty)}</span>}
+                    </label>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>
 
         <label className="flex flex-col gap-2 text-base font-semibold text-ink">
           Monto (Bs)
-          <input value={amount} onChange={(e) => { setAmount(e.target.value); if (mode === "partes") setMode(null); }} inputMode="decimal" autoComplete="off" placeholder="0,00" className={FIELD} />
+          <input value={amount} onChange={(e) => { setAmount(e.target.value); if (mode) { setMode(null); setPicked([]); } }} inputMode="decimal" autoComplete="off" placeholder="0,00" className={FIELD} />
         </label>
         <MethodPicker value={method} onChange={setMethod} />
         <label className="flex flex-col gap-2 text-base font-semibold text-ink">
@@ -193,7 +220,7 @@ export function RefundDialog({ open, onOpenChange, sessionId, tableNumber, balan
     if (!cents.ok || cents.value <= 0) return setError(AMOUNT_MSG);
     setBusy(true);
     setError("");
-    const failure = await sendOnce(`devolucion-${sessionId}`, (key) => callRpc("register_refund", {
+    const failure = await sendOnce(`devolucion-${sessionId}`, `${itemId}:${method}:${cents.value}`, (key) => callRpc("register_refund", {
       p_session: sessionId, p_item_id: itemId, p_method: method, p_amount: cents.value, p_reason: reason.trim(), p_key: key,
     }));
     setBusy(false);

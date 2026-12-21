@@ -6,7 +6,7 @@ const empty = { calls: [], pending: [], balances: [] };
 const s = (id: string, table_id: string, assigned_staff_id: string | null = null) => ({ id, table_id, assigned_staff_id });
 
 describe("tableStatus", () => {
-  it("QA-01: muestra los cinco estados, con el más urgente primero", () => {
+  it("QA-01: muestra los seis estados, con el más urgente primero", () => {
     expect(tableStatus(null, empty)).toBe("libre");
     expect(tableStatus(s("a", "t"), empty)).toBe("abierta");
     expect(tableStatus(s("a", "t"), { ...empty, balances: [{ session_id: "a", balance_cents: 0 }] })).toBe("abierta");
@@ -17,7 +17,10 @@ describe("tableStatus", () => {
     expect(tableStatus(s("a", "t"), {
       calls: [{ id: "c", session_id: "a", created_at: "" }], pending: [{ id: "o", session_id: "a" }], balances: [],
     })).toBe("llamando");
-    expect(Object.values(TABLE_STATUSES)).toEqual(["Llamando", "Por confirmar", "Con saldo", "Abierta", "Libre"]);
+    const bill = { id: "b", session_id: "a", created_at: "", kind: "cuenta" as const };
+    expect(tableStatus(s("a", "t"), { calls: [bill], pending: [{ id: "o", session_id: "a" }], balances: [] })).toBe("pide_cuenta");
+    expect(tableStatus(s("a", "t"), { calls: [bill, { ...bill, id: "c", kind: "atencion" }], pending: [], balances: [] })).toBe("llamando");
+    expect(Object.values(TABLE_STATUSES)).toEqual(["Llamando", "Pide la cuenta", "Por confirmar", "Con saldo", "Abierta", "Libre"]);
   });
 });
 

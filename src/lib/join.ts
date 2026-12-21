@@ -12,6 +12,13 @@ export type JoinResult = {
 
 export const NOT_ORDERING_NOTICE = "El local no está recibiendo pedidos";
 
+/** Errores de pedido para el comensal: sin jerga de suscripción ni de inicio de sesión (no tiene cuenta). */
+export function dinerErrorMessage(code: RpcErrorCode): string {
+  if (code === "subscription_paused" || code === "read_only") return `${NOT_ORDERING_NOTICE}.`;
+  if (code === "not_authenticated" || code === "forbidden") return "Se perdió la conexión con tu mesa. Recarga la página para seguir pidiendo.";
+  return getErrorMessage(code);
+}
+
 // `not_found` es un token inexistente, inactivo o rotado.
 export function joinErrorMessage(code: RpcErrorCode): string {
   return code === "not_found" ? "QR no válido" : getErrorMessage(code);

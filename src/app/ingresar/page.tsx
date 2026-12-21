@@ -40,11 +40,13 @@ export default function IngresarPage() {
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) {
-        setError(getErrorMessage(result.code ?? "unknown"));
+        // El servidor no dice qué dato falló (no revela si el celular existe): se nombran los tres.
+        setError(result.code === "pin_invalid" ? "Código del local, celular o PIN incorrectos." : getErrorMessage(result.code ?? "unknown"));
         return;
       }
       localStorage.setItem(LOCAL_CODE_KEY, code);
-      router.push(result.mustChangePin ? "/ingresar/cambiar-pin" : destinationFor(result.roles));
+      // replace: el gesto de volver no regresa al ingreso con la sesión ya abierta.
+      router.replace(result.mustChangePin ? "/ingresar/cambiar-pin" : destinationFor(result.roles));
     } catch {
       setError(getErrorMessage("network"));
     } finally {
@@ -64,6 +66,13 @@ export default function IngresarPage() {
       {localCode !== null && (
         <form onSubmit={onSubmit} className="mt-8 flex flex-1 flex-col">
           <div className="my-auto grid gap-5 rounded-2xl border border-border bg-surface p-5">
+            {localCode !== "" && (
+              <p className="flex items-center justify-between gap-2 text-[13px] text-ink-muted">
+                <span>Local <span className="font-bold tracking-widest text-ink">{localCode}</span></span>
+                <button type="button" onClick={() => { localStorage.removeItem(LOCAL_CODE_KEY); setLocalCode(""); }}
+                  className="-mr-2 min-h-11 px-2 font-semibold text-brand-strong underline underline-offset-4">Cambiar</button>
+              </p>
+            )}
             {localCode === "" && (
               <div className="grid gap-2">
                 <Label htmlFor="localCode" className="text-[13px] font-semibold text-ink-muted">Código del local</Label>
@@ -97,7 +106,7 @@ export default function IngresarPage() {
             {error && <p role="alert" className="text-sm font-semibold text-brand-strong">{error}</p>}
           </div>
           <div className="flex flex-col gap-3.5 pt-8">
-            <Button type="submit" disabled={pending} className="h-13 w-full rounded-2xl text-[15px] font-semibold">Ingresar</Button>
+            <Button type="submit" disabled={pending} className="h-13 w-full rounded-2xl text-[15px] font-semibold">{pending ? "Ingresando…" : "Ingresar"}</Button>
             <p className="text-center text-[13px] text-ink-muted">¿Eres nuevo u olvidaste tu PIN? Pídeselo al encargado del local.</p>
             <Link href="/admin/ingresar" className="text-center text-[13px] font-semibold text-brand-strong underline underline-offset-4">Soy el dueño</Link>
           </div>

@@ -78,7 +78,7 @@ test("el mesero cobra en dos partes, la mesa se cierra sola y aparece en su hist
 
   // SCRUM-34 CA-03: turno sin cierres -> estado vacío.
   await page.getByRole("tab", { name: "Historial" }).click();
-  await expect(page.getByRole("tabpanel")).toHaveText("Todavía no cerraste mesas en este turno.");
+  await expect(page.getByRole("tabpanel")).toHaveText("Todavía no cerraste mesas.");
   await page.getByRole("tab", { name: "Mesas" }).click();
 
   await page.getByTestId("mesa-1").click();
@@ -109,8 +109,9 @@ test("el mesero cobra en dos partes, la mesa se cierra sola y aparece en su hist
   await expect(pay.getByRole("alert")).toHaveText("El monto supera el saldo disponible.");
   await pay.getByLabel("Monto (Bs)").fill("17,50");
   await pay.getByRole("button", { name: "Registrar pago" }).click();
-  await expect(page.getByRole("button", { name: "Abrir mesa" })).toBeVisible();
-  await page.getByRole("button", { name: "Volver a mesas" }).click();
+  // Con la sesión cerrada el detalle vuelve solo al salón: no queda un "Abrir mesa" a un toque.
+  await expect(page.getByRole("status").filter({ hasText: "Mesa 1 cerrada." })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Mesa 1" })).toHaveCount(0);
   await expect(page.getByTestId("mesa-1")).toContainText("Libre");
   expect(must(await admin.from("table_sessions").select("status").eq("id", s1).single()).status).toBe("closed");
   expect((await payments()).map((p) => `${p.method}:${p.amount_cents}`)).toEqual(["qr:1750", "efectivo:1750"]);

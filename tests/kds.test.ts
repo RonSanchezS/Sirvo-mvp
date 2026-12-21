@@ -33,7 +33,7 @@ describe("kds", () => {
   it("labels waiting items and overdue ones with text", () => {
     const now = Date.parse("2026-12-05T12:02:09Z");
     expect(waitingLabel({ ready_at: "2026-12-05T12:00:00Z", ready_overdue: false }, now)).toBe("Esperando retiro 02:09");
-    expect(waitingLabel({ ready_at: "2026-12-05T12:00:00Z", ready_overdue: true }, now)).toBe("Esperando retiro · vencido");
+    expect(waitingLabel({ ready_at: "2026-12-05T12:00:00Z", ready_overdue: true }, now)).toBe("Esperando retiro · vencido 02:09");
   });
 
   it("builds the allergy stripe from allergens and note", () => {

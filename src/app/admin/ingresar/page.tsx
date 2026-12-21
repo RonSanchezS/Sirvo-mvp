@@ -1,22 +1,24 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 import { AuthPage, authButton, authField } from "../auth-card";
+import { useActionForm } from "@/lib/use-action-form";
+
 import { label } from "../styles";
 import { type LoginState, loginOwner } from "./actions";
 
 export default function AdminIngresarPage() {
-  const [state, action, pending] = useActionState<LoginState, FormData>(loginOwner, { error: null });
+  // Con contraseña errada se conserva el correo escrito.
+  const { state, pending, form } = useActionForm<LoginState>(loginOwner, { error: null });
 
   return (
     <AuthPage title="Ingresar a Sirvo" description="Acceso para el dueño del local">
-      <form action={action} className="mt-8 flex flex-1 flex-col">
+      <form {...form} className="mt-8 flex flex-1 flex-col">
         <div className="grid gap-5 rounded-2xl border border-border bg-surface p-5">
           <div className="grid gap-2">
             <Label htmlFor="email" className={label}>Correo</Label>
@@ -29,7 +31,7 @@ export default function AdminIngresarPage() {
           {state.error && <p role="alert" className="text-sm font-semibold text-brand-strong">{state.error}</p>}
         </div>
         <div className="mt-auto flex flex-col gap-3.5 pt-8">
-          <Button type="submit" disabled={pending} className={authButton}>Ingresar</Button>
+          <Button type="submit" disabled={pending} className={authButton}>{pending ? "Ingresando…" : "Ingresar"}</Button>
           <Link href="/ingresar" className="flex min-h-12 items-center justify-center text-[13px] font-semibold text-brand-strong underline underline-offset-4">Soy del personal</Link>
         </div>
       </form>

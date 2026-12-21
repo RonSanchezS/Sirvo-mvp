@@ -33,8 +33,8 @@ test("el comensal abre y cierra sus pantallas con el foco correcto", async ({ pa
   await page.goto(`/m/${table.qr_token}`);
   await page.getByRole("button", { name: "Ver menú" }).click();
 
-  // Hoja del plato: foco, cierre con botón y cierre arrastrando el asa.
-  const addSopa = page.getByRole("button", { name: "Agregar Sopa" });
+  // Tocar el plato abre su hoja: foco, cierre con botón y cierre arrastrando el asa.
+  const addSopa = page.getByRole("button", { name: "Sopa", exact: true });
   await addSopa.click();
   const sheet = page.getByRole("dialog", { name: "Sopa" });
   await expect(sheet).toBeFocused();
@@ -50,9 +50,20 @@ test("el comensal abre y cierra sus pantallas con el foco correcto", async ({ pa
   await page.mouse.up();
   await expect(sheet).toHaveCount(0);
 
-  // Un plato al carrito.
-  await page.getByRole("button", { name: "Agregar Sopa" }).click();
-  await page.getByRole("dialog", { name: "Sopa" }).getByRole("button", { name: /Agregar al pedido/ }).click();
+  // El "+" de un plato con una sola porción abre un contador en la tarjeta: "Cancelar" lo cierra sin agregar.
+  const plus = page.getByRole("button", { name: "Agregar Sopa" });
+  await plus.click();
+  await expect(page.getByRole("dialog", { name: "Sopa" })).toHaveCount(0);
+  const quick = page.getByRole("group", { name: "Cantidad de Sopa" });
+  await quick.getByRole("button", { name: "Cancelar" }).click();
+  await expect(quick).toHaveCount(0);
+  await expect(plus).toBeFocused();
+
+  // Un plato al carrito con el contador.
+  await plus.click();
+  await expect(quick.getByRole("button", { name: "Agregar · Bs 15,00" })).toBeFocused();
+  await quick.getByRole("button", { name: "Agregar · Bs 15,00" }).click();
+  await expect(quick).toHaveCount(0);
 
   // Carrito
   const bar = page.getByRole("button", { name: /Ver pedido \(1\)/ });
@@ -60,7 +71,7 @@ test("el comensal abre y cierra sus pantallas con el foco correcto", async ({ pa
   const cart = page.getByRole("dialog", { name: "Carrito" });
   await expect(cart).toBeFocused();
   await cart.getByRole("button", { name: "Más", exact: true }).click();
-  await expect(cart.getByLabel("Cantidad")).toHaveText("2");
+  await expect(cart.getByRole("status").filter({ hasText: "Cantidad" })).toHaveText("Cantidad: 2");
   await expect(cart.getByText("Bs 30,00").first()).toBeVisible();
   await cart.getByRole("button", { name: "Volver al menú" }).click();
   await expect(cart).toHaveCount(0);
@@ -76,8 +87,10 @@ test("el comensal abre y cierra sus pantallas con el foco correcto", async ({ pa
   await ask.click();
   const account = page.getByRole("dialog", { name: "Tu cuenta" });
   await expect(account).toBeFocused();
-  await account.getByRole("button", { name: "Cerrar" }).click();
+  // Escape cierra solo la pantalla de arriba.
+  await page.keyboard.press("Escape");
   await expect(account).toHaveCount(0);
+  await expect(status).toBeVisible();
   await expect(ask).toBeFocused();
   await status.getByRole("button", { name: "Volver al menú" }).click();
   await expect(status).toHaveCount(0);

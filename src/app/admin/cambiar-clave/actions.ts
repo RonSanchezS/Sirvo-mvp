@@ -9,9 +9,9 @@ import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 export type PasswordState = { error: string | null; done?: boolean };
 export async function changePassword(_previous: PasswordState, data: FormData): Promise<PasswordState> {
-  const parsed = z.object({ password: z.string().min(12).max(128), confirm: z.string() })
-    .refine((v) => v.password === v.confirm).safeParse(Object.fromEntries(data));
-  if (!parsed.success) return { error: "Usa al menos 12 caracteres y confirma la contraseña." };
+  const parsed = z.object({ password: z.string().min(12).max(128), confirm: z.string() }).safeParse(Object.fromEntries(data));
+  if (!parsed.success) return { error: "Usa entre 12 y 128 caracteres." };
+  if (parsed.data.password !== parsed.data.confirm) return { error: "Las contraseñas no coinciden. Escríbela igual en ambos campos." };
   const client = await createServerSupabaseClient();
   const { data: claims, error: claimsError } = await client.auth.getClaims();
   const id = claims?.claims.sub;

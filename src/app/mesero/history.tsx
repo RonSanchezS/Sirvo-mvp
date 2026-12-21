@@ -36,7 +36,7 @@ export function ShiftHistory({ version }: { version: number }) {
     return (
       <div className={`${CARD} flex flex-col items-center gap-3 px-4 py-8 text-center`}>
         <span aria-hidden="true" className="flex size-16 items-center justify-center rounded-full bg-bg text-ink-muted"><History className="size-8" /></span>
-        <p className="text-sm text-ink-muted">Todavía no cerraste mesas en este turno.</p>
+        <p className="text-sm text-ink-muted">Todavía no cerraste mesas.</p>
       </div>
     );
   }
@@ -73,7 +73,7 @@ export function ShiftHistory({ version }: { version: number }) {
               <dt>QR</dt><dd className="text-right">{formatBs(r.qr_cents)}</dd>
             </dl>
             <p className="flex items-center justify-between gap-2 text-ink">
-              <span className="text-[13px] text-ink-muted">Total</span>
+              <span className="text-[13px] text-ink-muted">Consumo</span>
               <span className="text-[15px] font-bold">{formatBs(r.total_cents)}</span>
             </p>
           </li>

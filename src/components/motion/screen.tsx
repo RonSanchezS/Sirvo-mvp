@@ -4,7 +4,7 @@ import { cn } from "cn";
 import { useDragControls, useIsPresent, useReducedMotion } from "motion/react";
 import * as m from "motion/react-m";
 import {
-  createContext, type PointerEvent, type ReactNode, type RefObject, useContext, useEffect, useRef,
+  createContext, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject, useContext, useEffect, useRef,
 } from "react";
 
 import { FADE, SCREEN, SHEET, shouldDismissSheet, SPRING } from "@/lib/motion";
@@ -39,11 +39,20 @@ export type ScreenProps = {
   tone?: "bg-bg" | "bg-surface";
   /** Barra inferior. Se pinta como hija flex (nunca `fixed`) para que el transform no la desplace. */
   footer?: ReactNode;
+  /** Escape cierra la pantalla, como su botón de volver. */
+  onClose?: () => void;
   children: ReactNode;
 };
 
+/** Escape cierra solo el diálogo de más arriba: el evento no sigue a los de abajo. */
+const escapeTo = (close?: () => void) => (e: KeyboardEvent<HTMLElement>) => {
+  if (e.key !== "Escape" || !close) return;
+  e.stopPropagation();
+  close();
+};
+
 /** Pantalla apilada (carrito, estado, cuenta, detalle de mesa, agregar pedido). Usar dentro de <AnimatePresence>. */
-export function Screen({ label, layer = "z-20", tone = "bg-bg", footer, children }: ScreenProps) {
+export function Screen({ label, layer = "z-20", tone = "bg-bg", footer, onClose, children }: ScreenProps) {
   const ref = useRef<HTMLDivElement>(null);
   const present = useIsPresent();
   const reduce = useReducedMotion();
@@ -51,7 +60,7 @@ export function Screen({ label, layer = "z-20", tone = "bg-bg", footer, children
 
   return (
     <m.div
-      ref={ref} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1}
+      ref={ref} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} onKeyDown={escapeTo(onClose)}
       inert={!present} aria-hidden={present ? undefined : true}
       variants={reduce ? FADE : SCREEN} initial="initial" animate="animate" exit="exit"
       className={cn("fixed inset-0 flex flex-col outline-none", layer, tone, !present && "pointer-events-none")}
@@ -93,7 +102,7 @@ export function Sheet({ label, onDismiss, footer, children }: SheetProps) {
   return (
     <SheetDragContext.Provider value={(event) => controls.start(event)}>
       <m.div
-        ref={ref} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1}
+        ref={ref} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} onKeyDown={escapeTo(onDismiss)}
         inert={!present} aria-hidden={present ? undefined : true}
         variants={reduce ? FADE : SHEET} initial="initial" animate="animate" exit="exit"
         drag={present ? "y" : false} dragListener={false} dragControls={controls}
