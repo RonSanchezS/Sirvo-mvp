@@ -63,19 +63,19 @@ Marca ✅ en la columna "Estado" cuando el PR del ticket esté en `main` (o, en 
 |---|---|---|---|---|
 | **P0 · Integración** |||||
 | P0.1 | Merge del pase visual a `main` | Agente + Persona | — | ✅ (PR #57–#61) |
-| P0.2 | Integrar accesibilidad (SCRUM-41) | Agente | P0.1 | |
-| P0.3 | Integrar runbook (SCRUM-43) | Agente | P0.2 | |
-| P0.4 | Integrar Sentry (SCRUM-40) | Agente | P0.3 | |
-| P0.5 | Integrar carga con k6 (SCRUM-42) | Agente | P0.4 | |
+| P0.2 | Integrar accesibilidad (SCRUM-41) | Agente | P0.1 | 🟡 en `integra/produccion`, falta CI |
+| P0.3 | Integrar runbook (SCRUM-43) | Agente | P0.2 | 🟡 en `integra/produccion`, falta CI |
+| P0.4 | Integrar Sentry (SCRUM-40) | Agente | P0.3 | 🟡 en `integra/produccion`, falta CI |
+| P0.5 | Integrar carga con k6 (SCRUM-42) | Agente | P0.4 | 🟡 en `integra/produccion`, falta CI |
 | **P1 · Huecos de código** |||||
-| P1.1 | Página pública `/privacidad` | Agente | P0.2 | |
+| P1.1 | Página pública `/privacidad` | Agente | P0.2 | 🟡 en `integra/produccion`, falta CI |
 | P1.2 | Página raíz `/` | Agente | P0.1, decisión D-2 | ✅ redirige a `/ingresar` (c74c53d) hasta que exista la landing |
 | P1.3 | Aplicar la decisión sobre el peso de Motion | Agente | P0.1, decisión D-1 | |
-| P1.4 | E2E de modo aprobación | Agente | P0.1 | |
-| P1.5 | E2E de mesa abierta por NFC | Agente | P0.1 | |
-| P1.6 | E2E de alérgeno con aviso al mesero | Agente | P0.1 | |
-| P1.7 | E2E de reintento sin conexión | Agente | P0.1 | |
-| P1.8 | Quitar el pendiente de `/privacidad` del runbook | Agente | P0.3, P1.1 | |
+| P1.4 | E2E de modo aprobación | Agente | P0.1 | 🟡 en `integra/produccion`, falta CI |
+| P1.5 | E2E de mesa abierta por NFC | Agente | P0.1 | 🟡 en `integra/produccion`, falta CI |
+| P1.6 | E2E de alérgeno con aviso al mesero | Agente | P0.1 | 🟡 en `integra/produccion`, falta CI |
+| P1.7 | E2E de reintento sin conexión | Agente | P0.1 | 🟡 en `integra/produccion`, falta CI |
+| P1.8 | Quitar el pendiente de `/privacidad` del runbook | Agente | P0.3, P1.1 | 🟡 en `integra/produccion`, falta CI |
 | **P2 · Entornos** |||||
 | P2.1 | Migraciones al día en development | Persona | P0.5 | |
 | P2.2 | Variables, Vault y servicios en development (Preview) | Persona | P2.1, D-3 | |

@@ -702,7 +702,6 @@ La primera consulta de 6.4. Esperado: 0 filas en las últimas 24 h.
 - No hay flujo en la app para restablecer la contraseña del **dueño** (si pierde la temporal o la olvida). Hoy
   requiere al equipo técnico (Admin API de Supabase).
 - No hay reseteo masivo de PIN: tras rotar el pepper, cada local resetea a su personal a mano.
-- El enlace "aviso de privacidad" de la bienvenida del comensal apunta a `/privacidad`, que no existe.
 
 ---
 
