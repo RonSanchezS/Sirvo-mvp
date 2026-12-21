@@ -40,3 +40,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# prueba de carga F7.2: credenciales del local desechable
+/scripts/load/fixture.json
+/scripts/load/results/
