@@ -1,7 +1,7 @@
 # Runbook de Sirvo
 
 Guía para operar el piloto sin depender de quien escribió el código: alta asistida de un local,
-secretos, rotación del pepper de PIN, backups y restauración, incidentes y controles diarios.
+secretos, rotación del pepper de PIN, backups y restauración, incidentes, controles diarios y errores en Sentry.
 
 No registres aquí valores de secretos ni capturas que los muestren. Donde veas `<...>`, reemplaza por el
 valor real **solo** en la pantalla o consola donde lo ejecutas.
@@ -53,11 +53,15 @@ Responsables: Vercel = Gary Sanchez; Supabase (development y production) = Chris
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Toda la app | Pública | Supabase → Project Settings → API Keys (`sb_publishable_...`) | La app no carga datos |
 | `SUPABASE_SECRET_KEY` | Servidor: login de PIN, alta de clientes y personal, `/sirvo`, push | **Secreta** | Supabase → API Keys (`sb_secret_...`) | Fallan login de personal, alta y `/sirvo` |
 | `STAFF_PIN_PEPPER` | `src/lib/pin.ts` (login, cambio y reseteo de PIN), `scripts/seed-users.ts` | **Secreta** | Generada: `openssl rand -base64 48` | "Falta configurar STAFF_PIN_PEPPER." Si cambia, ningún PIN sirve (sección 4) |
-| `INTERNAL_WEBHOOK_SECRET` | `/api/internal/push` | **Secreta** | Generada: `openssl rand -hex 32`; igual al secreto de Vault `internal_webhook_secret` | Push responde 401 |
+| `INTERNAL_WEBHOOK_SECRET` | `/api/internal/push`, `/api/internal/sentry-test` | **Secreta** | Generada: `openssl rand -hex 32`; igual al secreto de Vault `internal_webhook_secret` | Push responde 401 |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Celular del mesero y servidor de push | Pública | `npx web-push generate-vapid-keys` | Push responde 503 |
 | `VAPID_PRIVATE_KEY` | Servidor de push | **Secreta** | Mismo par VAPID | Push responde 503 |
 | `VAPID_SUBJECT` | Servidor de push | Pública | `mailto:` con correo real de Sirvo | Push responde 503 |
 | `NEXT_PUBLIC_APP_URL` | `/admin/mesas` y `/admin/mesas/imprimir` (URL de los QR y NFC) | Pública | Dominio público de la app, p. ej. `https://<dominio>` | "Falta configurar NEXT_PUBLIC_APP_URL." Si cambia, **todos los QR y NFC impresos dejan de servir** |
+| `NEXT_PUBLIC_SENTRY_DSN` | Toda la app (envío de errores a Sentry) | Pública (el DSN solo permite enviar eventos) | Sentry → proyecto → Settings → Client Keys (DSN) | Sentry apagado: la app funciona igual y no se reportan errores (sección 10) |
+| `NEXT_PUBLIC_SENTRY_ENVIRONMENT` | Toda la app (opcional) | Pública | `development` en Preview, `production` en Production | Usa el entorno de Vercel (`preview`/`production`) |
+| `SENTRY_AUTH_TOKEN` | Solo el build de Vercel (subida de source maps) | **Secreta** | Sentry → Settings → Auth Tokens (Organization token) | Las trazas de error se ven minificadas; el build no falla |
+| `SENTRY_ORG` / `SENTRY_PROJECT` | Solo el build de Vercel | Pública | Slugs de la organización y del proyecto en Sentry | Igual que `SENTRY_AUTH_TOKEN` |
 
 Solo de desarrollo y pruebas (no se cargan en Vercel): `CI` (Playwright), `NODE_ENV` (lo fija Next.js).
 
@@ -699,3 +703,52 @@ La primera consulta de 6.4. Esperado: 0 filas en las últimas 24 h.
   requiere al equipo técnico (Admin API de Supabase).
 - No hay reseteo masivo de PIN: tras rotar el pepper, cada local resetea a su personal a mano.
 - El enlace "aviso de privacidad" de la bienvenida del comensal apunta a `/privacidad`, que no existe.
+
+---
+
+## 10. Errores en Sentry (SCRUM-40 / F7.1)
+
+Sentry recibe los errores de la app (navegador y servidor) **sin datos personales**: `sendDefaultPii: false`,
+sin usuario, sin IP, sin cookies, sin cabeceras, sin query strings ni cuerpos; correos, teléfonos, PIN,
+nombres, referencias de pago y tokens de QR (`/m/<token>` → `/m/[token]`) se reemplazan antes de enviar
+(`src/lib/sentry.ts`). No hay Session Replay ni trazas de rendimiento (`tracesSampleRate: 0`). Sin
+`NEXT_PUBLIC_SENTRY_DSN` Sentry queda apagado y la app funciona igual.
+
+### 10.1 Configuración (una vez, a mano)
+
+1. En <https://sentry.io> crea (o usa) la organización de Sirvo y un proyecto **Next.js** por entorno, o uno
+   solo y separa por `environment` (supuesto: uno solo, `sirvo`).
+2. En el proyecto: *Settings → Security & Privacy* → activa **Data Scrubber** y **Use Default Scrubbers**,
+   y en *Prevent Storing of IP Addresses* márcalo. Es una segunda barrera además de la limpieza de la app.
+3. Copia el DSN (*Settings → Client Keys*) y crea un token de organización con permiso de subir source maps
+   (*Settings → Auth Tokens*).
+4. En Vercel → *Settings → Environment Variables* (Preview y Production): `NEXT_PUBLIC_SENTRY_DSN`,
+   `NEXT_PUBLIC_SENTRY_ENVIRONMENT` (`development` / `production`), `SENTRY_AUTH_TOKEN` (marcada *Sensitive*),
+   `SENTRY_ORG`, `SENTRY_PROJECT`. Ver tabla de la sección 1.
+5. Redespliega (*Deployments → … → Redeploy*): las variables `NEXT_PUBLIC_*` se fijan en el build.
+
+### 10.2 Prueba con error forzado (QA-01, QA-02)
+
+Primero en development. Reemplaza `<URL>` y `<INTERNAL_WEBHOOK_SECRET>` solo en tu consola:
+
+```bash
+curl -s -X POST "<URL>/api/internal/sentry-test" -H "x-internal-secret: <INTERNAL_WEBHOOK_SECRET>"
+```
+
+- Respuesta esperada: `{"eventId":"<id>","delivered":true}`. `401` = secreto distinto; `503` = falta el DSN
+  en ese despliegue; `delivered:false` = Sentry no respondió (la app no falla por eso, CA-03).
+- En Sentry → *Issues*, busca `sirvo_test:scrum-40` o pega el `eventId` en la búsqueda. Debe aparecer
+  "Error de prueba SCRUM-40" con el entorno correcto.
+- Inspección de privacidad: el mensaje lleva datos personales **sintéticos** a propósito; en el evento deben
+  verse como `[email]`, `[number]` y `/m/[token]`. En *JSON* del evento no debe haber `user`, `ip_address`,
+  `cookies`, `headers` ni `query_string`. Si aparece algo de eso, borra el evento y desactiva el DSN.
+- Resuelve el issue en Sentry después de la prueba.
+- QA-03 (Sentry caído): repite con un DSN inválido en Preview; la respuesta debe llegar con `delivered:false`
+  y el resto de la app debe seguir funcionando.
+
+### 10.3 Acceso
+
+- Solo el equipo de Sirvo con rol *Member* o superior en la organización de Sentry (supuesto: Gary Sanchez y
+  Christopher Morón). Nadie del restaurante tiene acceso.
+- Al dar de baja a alguien, quítalo de la organización y rota `SENTRY_AUTH_TOKEN` si lo creó esa persona.
+- Los errores no traen datos personales, pero sí rutas y mensajes internos: no compartas capturas fuera del equipo.
