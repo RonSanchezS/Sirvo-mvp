@@ -254,7 +254,8 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
             <Utensils aria-hidden="true" className="size-6" />{EMPTY_CATEGORY}
           </p>
         ) : (
-          <m.ul key={tab} layout="position" transition={{ layout: SPRING.layout }} role="tabpanel" id="panel-dishes" aria-labelledby={`tab-${tab}`} className="flex flex-col gap-3">
+          <div role="tabpanel" id="panel-dishes" aria-labelledby={`tab-${tab}`}>
+          <m.ul key={tab} layout="position" transition={{ layout: SPRING.layout }} className="flex flex-col gap-3">
             {dishes.flatMap((d, i) => {
               const a = avail.get(d.id);
               const out = soldOut(a);
@@ -335,6 +336,7 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
               ];
             })}
           </m.ul>
+          </div>
         )}
       </div>
 
@@ -512,7 +514,7 @@ export function Detail({ dish, sessionId, allergens, remaining, canOrder, imageU
           )}
           {dish.description && <p className="mt-1 text-sm leading-relaxed text-ink-muted">{dish.description}</p>}
           {own.size > 0 && (
-            <div className="mt-3 flex flex-wrap items-center gap-1" aria-label="Alérgenos del plato">
+            <div role="group" className="mt-3 flex flex-wrap items-center gap-1" aria-label="Alérgenos del plato">
               <span className="text-[11px] font-bold tracking-wide text-ink-muted">Contiene:</span>
               {allergens.filter((a) => own.has(a.code)).map((a) => (
                 <span key={a.code} className="rounded-md border border-border bg-bg px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-ink">{a.name}</span>
