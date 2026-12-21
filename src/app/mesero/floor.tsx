@@ -255,7 +255,6 @@ export function Floor({ localId, staffId, roles, staffNames }: {
                 <m.li key={c.id} layout="position" variants={LIST_ITEM} initial="initial" animate="animate" exit="exit"
                   transition={{ layout: SPRING.layout }} className={`${CARD} flex min-w-0 items-center justify-between gap-2 p-2`}>
                   <button type="button" onClick={() => openTable(rows.find((r) => r.session?.id === c.session_id)?.id ?? null)}
-                    aria-label={`Abrir mesa ${tableOf(c.session_id)}: ${c.kind === "cuenta" ? "pide la cuenta" : "te llama"}`}
                     className="flex min-h-12 min-w-0 flex-1 items-center gap-2 rounded-lg text-left">
                     <span aria-hidden="true" className="relative flex size-10 shrink-0 items-center justify-center rounded-full bg-brand/15 text-brand-strong">
                       {c.kind === "cuenta" ? <ReceiptText className="size-5" /> : <BellRing className="size-5" />}
@@ -383,7 +382,7 @@ export function Floor({ localId, staffId, roles, staffNames }: {
 /** Cuántas mesas hay en cada estado (Stitch: tira de leyenda sobre la grilla). */
 function StatusLegend({ rows }: { rows: FloorRow[] }) {
   return (
-    <ul aria-label="Mesas por estado" className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none]">
+    <ul aria-label="Mesas por estado" tabIndex={0} className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none]">
       {(["libre", "abierta", "por_confirmar", "llamando", "pide_cuenta", "con_saldo"] as const).map((status) => {
         const Icon = ICONS[status];
         return (

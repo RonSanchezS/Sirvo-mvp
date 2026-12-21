@@ -115,9 +115,9 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
 
   // RLS limita cart_items al dispositivo del comensal.
   const refreshCart = useCallback(async () => {
-    const { data: rows } = await createBrowserSupabaseClient().from("cart_items")
+    const { data: rows, error } = await createBrowserSupabaseClient().from("cart_items")
       .select("id, dish_id, portion_id, qty, unit_price_cents, reserved_until, removed_ingredient_ids, extra_ids, notes, allergens, allergy_note").eq("session_id", sessionId).order("created_at");
-    setCart((rows ?? []) as CartLine[]);
+    if (!error) setCart((rows ?? []) as CartLine[]);
     await refreshAvailability();
   }, [sessionId, refreshAvailability]);
 

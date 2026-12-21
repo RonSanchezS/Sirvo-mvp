@@ -229,7 +229,7 @@ test("comensal: bienvenida, menú, detalle, carrito, pedido de la mesa y cuenta"
   await page.getByRole("button", { name: "Agregar Sopa" }).click();
   const detail = page.getByRole("dialog", { name: "Sopa" });
   await expect(detail.getByRole("heading", { name: "Sopa" })).toBeVisible();
-  await expect(detail.getByRole("button", { name: "Volver al menú" })).toBeFocused();
+  await expect(detail).toBeFocused();
   await audit(page, "/m/[token] detalle de plato");
   await detail.getByText("Entera", { exact: true }).click();
   await reflow(page, "/m/[token] detalle de plato", [detail.getByRole("button", { name: /Agregar al pedido/ })]);
@@ -276,7 +276,7 @@ test("mesero: pestañas, detalle de mesa, cobro, ajustes, instalación y cambio 
   await page.getByRole("tab", { name: "Mesas" }).click();
   await page.getByTestId("mesa-1").click();
   const detail = page.getByRole("dialog", { name: "Mesa 1" });
-  const cobrar = detail.getByRole("button", { name: "Cobrar", exact: true });
+  const cobrar = detail.getByRole("button", { name: /^Cobrar/ });
   await expect(cobrar).toBeVisible();
   await audit(page, "/mesero detalle de mesa");
   await reflow(page, "/mesero detalle de mesa", [cobrar, detail.getByRole("button", { name: "Agregar pedido" })]);
@@ -336,7 +336,7 @@ test("panel del dueño: todas las rutas de /admin", async ({ page, browser }) =>
   await expect(page).toHaveURL(/\/admin$/);
   await expect(page.getByRole("heading", { name: "Panel", level: 1 })).toBeVisible();
   await audit(page, "/admin");
-  await reflow(page, "/admin", [page.getByRole("link", { name: "Catálogo" }), page.getByRole("link", { name: "Reporte" })]);
+  await reflow(page, "/admin", [page.getByRole("link", { name: "Catálogo", exact: true }), page.getByRole("link", { name: "Reporte", exact: true })]);
 
   for (const [path, heading] of [
     ["/admin/ajustes", "Ajustes del local"],

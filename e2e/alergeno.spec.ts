@@ -71,7 +71,13 @@ test("rechazar un plato por alérgeno avisa al mesero y no suma a la cuenta", as
     portion_name: "Entera", removed_ingredients: [], extras: [], unit_price_cents: 3500,
     allergens: name === "Silpancho" ? ["mani"] : [], state: "nuevo",
   }))).select("id"));
-  const balance = async () => must(await admin.from("session_balance_v").select("total_cents").eq("session_id", session.id).single()).total_cents;
+  // La vista exige un usuario autorizado incluso cuando se usa la clave de servicio.
+  const waiterClient = createClient(url, secret, { auth: { persistSession: false } });
+  const { error: signInError } = await waiterClient.auth.signInWithPassword({
+    email: staffEmail(meseroId), password: derivePassword(meseroId, meseroPin),
+  });
+  expect(signInError).toBeNull();
+  const balance = async () => must(await waiterClient.from("session_balance_v").select("total_cents").eq("session_id", session.id).single()).total_cents;
   expect(await balance()).toBe(7000);
 
   // Cocina: rechaza el plato con alergia.
