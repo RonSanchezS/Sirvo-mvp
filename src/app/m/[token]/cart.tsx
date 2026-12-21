@@ -84,7 +84,7 @@ export function Cart({ items, sessionId, tableNumber, names, detail, imageUrl, o
         if (r.ok) setSoldOut(new Set(r.data?.sold_out ?? []));
       }
     }
-    await onChange();
+    if (res.ok || !res.retryable) await onChange();
     setBusy(false);
     setSending(false);
   }

@@ -245,7 +245,7 @@ test("comensal: bienvenida, menú, detalle, carrito, pedido de la mesa y cuenta"
   await expect(cart).toHaveCount(0);
 
   await page.getByRole("button", { name: "Pedido de la mesa" }).click();
-  const status = page.getByRole("dialog", { name: "Pedido de la mesa" });
+  const status = page.getByRole("dialog", { name: "Estado del pedido" });
   await expect(status.getByRole("button", { name: "Pedir la cuenta" })).toBeVisible();
   await audit(page, "/m/[token] pedido de la mesa");
   await reflow(page, "/m/[token] pedido de la mesa", [status.getByRole("button", { name: "Pedir la cuenta" })]);

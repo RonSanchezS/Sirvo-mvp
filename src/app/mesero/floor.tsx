@@ -506,7 +506,7 @@ const SECTIONS: { title: string; icon: LucideIcon; states: ItemState[]; tone: st
   { title: "Listo para entregar", icon: BellRing, states: ["listo"], tone: "bg-success text-white" },
   { title: "Preparando", icon: Flame, states: ["preparando"], tone: "bg-gold/40 text-ink" },
   { title: "En cola de cocina", icon: CookingPot, states: ["nuevo"], tone: "bg-gold/20 text-ink" },
-  { title: "Entregados", icon: CircleCheck, states: ["entregado"], tone: "bg-success/8 text-success" },
+  { title: "Entregados", icon: CircleCheck, states: ["entregado"], tone: "bg-success/8 text-ink" },
   { title: "Anulados", icon: Ban, states: ["anulado"], tone: "bg-brand/15 text-brand-strong" },
   { title: "Rechazados por alérgeno", icon: CircleX, states: ["rechazado"], tone: "bg-brand/15 text-brand-strong" },
 ];
