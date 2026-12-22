@@ -1,8 +1,9 @@
 "use client";
 
-import { AlarmClock, Ban, CircleCheck, Clock, CookingPot, Flame, Plus, Timer, TriangleAlert, Undo2, WifiOff } from "lucide-react";
+import { AlarmClock, Ban, BellRing, CircleCheck, Clock, CookingPot, Flame, MessageSquare, Plus, Timer, TriangleAlert, Undo2, WifiOff } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { SignOutButton } from "@/components/sign-out-button";
 import { OfflineBanner } from "@/components/offline-banner";
 import { ITEM_STATES } from "@/components/state-badge";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -33,18 +34,25 @@ export function useKdsItems(localId: string) {
 
   // Reintenta solo mientras haya error y al volver la red/pestaña.
   useEffect(() => watchResync(error, () => void refetch()), [error, refetch]);
+  // Respaldo del plan (§riesgos): un aviso perdido no deja un pedido fuera de una pantalla que nadie toca (modo TV).
+  useEffect(() => {
+    const timer = setInterval(() => void refetch(), 30_000);
+    return () => clearInterval(timer);
+  }, [refetch]);
 
   useEffect(() => {
     const client = createBrowserSupabaseClient();
     const channel = client.channel(`local:${localId}:kds`, { config: { private: true } });
+    let burst: ReturnType<typeof setTimeout> | undefined;
     const listen = () => {
       void refetch(); // también al montar si el canal tarda o falla
-      channel.on("broadcast", { event: "change" }, () => void refetch())
+      // Un pedido de 20 unidades son 20 avisos: se agrupan en una sola lectura.
+      channel.on("broadcast", { event: "change" }, () => { clearTimeout(burst); burst = setTimeout(() => void refetch(), 300); })
         // SUBSCRIBED llega al montar y en cada reconexión: recupera los avisos perdidos.
         .subscribe((status) => { setChannelStatus(status); if (status === "SUBSCRIBED") void refetch(); });
     };
     client.realtime.setAuth().then(listen, listen);
-    return () => void client.removeChannel(channel);
+    return () => { clearTimeout(burst); void client.removeChannel(channel); };
   }, [localId, refetch]);
 
   return { items, error, channelStatus, refetch };
@@ -82,6 +90,13 @@ export function KdsBoard({ localId, tv = false }: { localId: string; tv?: boolea
   const cancelRef = useRef<HTMLButtonElement>(null);
   const columns = groupKdsColumns(items);
 
+  // Un error de acción (p. ej. otro equipo ya movió el ítem) se lee y se va; el de conexión queda hasta reconectar.
+  useEffect(() => {
+    if (!failure) return;
+    const timer = setTimeout(() => setFailure(null), 6000);
+    return () => clearTimeout(timer);
+  }, [failure]);
+
   useEffect(() => {
     if (!undo) return;
     const timer = setTimeout(() => setUndo(null), Math.max(0, UNDO_MS - (Date.now() - undo.at)));
@@ -91,11 +106,11 @@ export function KdsBoard({ localId, tv = false }: { localId: string; tv?: boolea
   async function run(itemId: string, rpc: string, args: Record<string, unknown>): Promise<boolean> {
     setBusy(itemId);
     setFailure(null);
-    const r = await callRpc(rpc, { p_item: itemId, ...args });
+    const r = await callRpc<{ changed?: boolean }>(rpc, { p_item: itemId, ...args });
     setBusy(null);
     if (!r.ok) setFailure(getErrorMessage(r.code));
     void refetch();
-    return r.ok;
+    return r.ok && r.data?.changed !== false;
   }
 
   async function move(item: KdsItem, to: KdsState, title: string) {
@@ -133,21 +148,27 @@ export function KdsBoard({ localId, tv = false }: { localId: string; tv?: boolea
           <span className="flex size-12 items-center justify-center rounded-lg bg-brand-strong text-surface tv:size-16">
             <CookingPot aria-hidden="true" className="size-7 tv:size-9" />
           </span>
-          <span className="text-[22px] leading-none font-black tracking-tight text-ink tv:text-4xl">Sirvo</span>
+          <h1 className="text-[22px] leading-none font-black tracking-tight text-ink tv:text-4xl">Sirvo</h1>
           <span className="rounded-lg border border-border bg-bg px-2.5 py-1 text-sm font-extrabold tracking-wider text-ink uppercase tv:text-3xl">Cocina</span>
         </div>
-        {now > 0 && (
-          <span className="flex items-center gap-1.5 rounded-lg border border-border bg-bg px-3 py-1 text-[26px] font-black text-ink tabular-nums tv:text-5xl">
-            <Clock aria-hidden="true" className="size-5 text-ink-muted tv:size-10" />
-            {new Date(now).toLocaleTimeString("es-BO", { hour12: false })}
-          </span>
-        )}
+        <div className="flex items-center gap-2">
+          {now > 0 && (
+            <span className="flex items-center gap-1.5 rounded-lg border border-border bg-bg px-3 py-1 text-[26px] font-black text-ink tabular-nums tv:text-5xl">
+              <Clock aria-hidden="true" className="size-5 text-ink-muted tv:size-10" />
+              {new Date(now).toLocaleTimeString("es-BO", { hour12: false })}
+            </span>
+          )}
+          {/* El modo TV no lleva controles (F4.3). */}
+          {!tv && <SignOutButton to="/ingresar" label="Salir" />}
+        </div>
       </header>
 
       {(error || failure) && (
         <p role="alert" className="mx-3 mt-3 flex items-center gap-2 rounded-card border border-brand-strong bg-surface p-3 text-sm font-semibold text-ink tv:text-3xl">
-          <WifiOff aria-hidden="true" className="size-5 shrink-0 text-brand-strong tv:size-8" />
-          {failure ?? "No pudimos actualizar los pedidos. Reintentando al reconectar."}
+          {failure
+            ? <TriangleAlert aria-hidden="true" className="size-5 shrink-0 text-brand-strong tv:size-8" />
+            : <WifiOff aria-hidden="true" className="size-5 shrink-0 text-brand-strong tv:size-8" />}
+          {failure ?? "No pudimos actualizar los pedidos. Reintentando…"}
         </p>
       )}
 
@@ -218,8 +239,9 @@ export function KdsBoard({ localId, tv = false }: { localId: string; tv?: boolea
         </DialogContent>
       </Dialog>
 
+      {/* En el flujo, debajo de las columnas: flotando tapaba los botones "Listo" que se tocan justo entonces. */}
       {undo && (
-        <div role="status" className="fixed bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-4 rounded-card border border-border bg-ink py-2 pr-2 pl-4 text-surface">
+        <div role="status" className="mx-3 mb-3 flex shrink-0 items-center justify-between gap-4 self-center rounded-card border border-border bg-ink py-2 pr-2 pl-4 text-surface">
           <span className="text-base font-semibold">{undo.text}</span>
           <button type="button" onClick={() => void revert()}
             className="flex min-h-12 items-center gap-2 rounded-lg bg-surface px-4 text-base font-bold text-ink">
@@ -230,6 +252,8 @@ export function KdsBoard({ localId, tv = false }: { localId: string; tv?: boolea
     </div>
   );
 }
+
+const FRESH_MS = 60_000;
 
 const COUNT_TONES: Record<KdsState, string> = {
   nuevo: "bg-brand-strong text-surface", preparando: "bg-gold text-ink", listo: "bg-success text-surface",
@@ -306,9 +330,11 @@ function OrderCard({ card, now, busy, onAction, actionLabel, onReject }: {
   const title = `Mesa ${card.tableNumber} · ${hhmm(card.orderAt)}`;
   const { state } = card.items[0]; // la tarjeta agrupa ítems de una sola columna
   const tone = card.overdue ? "bg-brand-strong text-surface" : state === "nuevo" ? "bg-ink text-surface" : "border-b border-border bg-bg text-ink";
+  // Pedido recién llegado: marca visible el primer minuto para quien no estaba mirando la pantalla.
+  const fresh = state === "nuevo" && now > 0 && now - Date.parse(card.orderAt) < FRESH_MS;
   return (
     <article aria-label={title}
-      className={`shrink-0 overflow-hidden rounded-xl border-2 bg-surface shadow-sm ${card.overdue ? "border-brand-strong" : state === "listo" ? "border-success" : "border-border"}`}>
+      className={`shrink-0 overflow-hidden rounded-xl border-2 bg-surface shadow-sm ${card.overdue ? "border-brand-strong" : fresh ? "border-gold ring-4 ring-gold/40" : state === "listo" ? "border-success" : "border-border"}`}>
       <header className={`flex items-center justify-between gap-2 p-3 ${tone}`}>
         <h3 className="flex items-center gap-2.5 text-lg font-black tracking-tight tabular-nums tv:text-4xl">
           <span className="flex items-center gap-1.5 rounded-lg border border-surface/20 bg-ink px-3 py-1.5 text-[26px] leading-none text-surface tv:text-5xl">
@@ -317,8 +343,12 @@ function OrderCard({ card, now, busy, onAction, actionLabel, onReject }: {
           <span className="sr-only"> · </span>{hhmm(card.orderAt)}
         </h3>
         {card.overdue ? (
-          <span className="inline-flex items-center gap-1 text-sm font-bold uppercase tv:text-3xl">
-            <AlarmClock aria-hidden="true" className="size-4 tv:size-8" />Vencido
+          <span className="inline-flex items-center gap-1 text-sm font-bold uppercase tabular-nums tv:text-3xl">
+            <AlarmClock aria-hidden="true" className="size-4 tv:size-8" />Vencido{now > 0 && ` · ${formatElapsed(card.orderAt, now)}`}
+          </span>
+        ) : fresh ? (
+          <span className="inline-flex items-center gap-1 rounded-md bg-gold px-2.5 py-1 text-base font-black text-ink uppercase tv:text-3xl">
+            <BellRing aria-hidden="true" className="size-4 tv:size-8" />Nuevo
           </span>
         ) : state !== "listo" && now > 0 && (
           <span className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-base font-black tabular-nums tv:text-3xl ${state === "nuevo" ? "border-surface/20" : "border-border bg-surface"}`}>
@@ -367,7 +397,12 @@ function OrderCard({ card, now, busy, onAction, actionLabel, onReject }: {
                   ))}
                 </ul>
               )}
-              {item.notes && <p className="text-sm text-ink-muted tv:text-3xl">Nota: {item.notes}</p>}
+              {/* La nota del comensal se lee a distancia, como los cambios del plato. */}
+              {item.notes && (
+                <p className="flex items-start gap-1.5 text-base font-bold text-ink tv:text-3xl">
+                  <MessageSquare aria-hidden="true" className="mt-0.5 size-4 shrink-0 tv:size-8" />Nota: {item.notes}
+                </p>
+              )}
               {state === "nuevo" && action}
               {/* Solo Listos espera retiro; en TV no hay botón y Nuevos/Preparando no muestran este texto. */}
               {state === "listo" && (

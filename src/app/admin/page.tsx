@@ -6,7 +6,7 @@ import { requireRoles } from "@/lib/auth/staff";
 import { subscriptionNotice, type SubscriptionStatus } from "@/lib/subscription";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
-import { AdminShell } from "./shell";
+import { AdminShell, AdminLoading } from "./shell";
 import { card } from "./styles";
 
 const SECTIONS = [
@@ -46,7 +46,7 @@ async function Panel() {
 export default function AdminPage() {
   return (
     <AdminShell active="/admin" title="Panel" description="Configura tu local y revisa tus ventas.">
-      <Suspense>
+      <Suspense fallback={<AdminLoading />}>
         <Panel />
       </Suspense>
     </AdminShell>

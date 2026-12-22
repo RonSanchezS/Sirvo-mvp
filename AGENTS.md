@@ -32,6 +32,8 @@ Flujo central: comensal escanea QR → ve menú de su mesa → arma pedido → e
 
 El plan detallado del MVP está en [docs/plan-implementacion.md](docs/plan-implementacion.md). Antes de empezar un ticket `F<fase>.<n>`, lee las secciones 0, 2 y 4 del plan y la tarea con ese mismo ID. Si algo no está definido en el plan, pregunta en vez de inventarlo. Las decisiones nuevas van en [docs/decisiones-tecnicas.md](docs/decisiones-tecnicas.md).
 
+Para llegar a producción (integración de ramas pendientes, huecos, entornos, verificación y piloto) sigue [docs/plan-produccion.md](docs/plan-produccion.md): tickets `P<fase>.<n>`, con sus reglas en la sección 0.
+
 ## Diseño (Stitch)
 
 - **App (comensal, mesero, KDS, admin):** https://stitch.withgoogle.com/projects/12154211310383777816 — "Sirvo Restaurant Design System". Guía completa: [docs/design/app-design-system.md](docs/design/app-design-system.md)

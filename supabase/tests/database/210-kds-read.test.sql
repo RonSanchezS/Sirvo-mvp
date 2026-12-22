@@ -30,7 +30,7 @@ insert into public.dishes(id, local_id, category_id, name, available, position, 
 insert into public.orders(id, local_id, session_id, source, status, idempotency_key, sent_at) values
   ('9d000000-0000-0000-0000-000000000d01', '9d000000-0000-0000-0000-000000000b01', '9d000000-0000-0000-0000-000000000f01', 'qr', 'sent', '9d000000-0000-0000-0000-00000000ee01', now()),
   ('9d000000-0000-0000-0000-000000000d02', '9d000000-0000-0000-0000-000000000b01', '9d000000-0000-0000-0000-000000000f01', 'qr', 'pending_confirmation', '9d000000-0000-0000-0000-00000000ee02', null);
--- i1-i3 activos; i4 entregado; i5 rechazado; i6 sin confirmar; i7 del día operativo anterior.
+-- i1-i3 activos; i4 entregado; i5 rechazado; i6 sin confirmar; i7 del día operativo anterior, pero la mesa sigue abierta (330).
 insert into public.order_items(id, local_id, session_id, order_id, dish_id, dish_name, portion_name, removed_ingredients, extras, unit_price_cents, allergens, allergy_note, state, created_at) values
   ('9d000000-0000-0000-0000-000000001101', '9d000000-0000-0000-0000-000000000b01', '9d000000-0000-0000-0000-000000000f01', '9d000000-0000-0000-0000-000000000d01', '9d000000-0000-0000-0000-00000000a001', 'Lomo', 'Unica', '{}'::text[], '[]'::jsonb, 1000, '{mani,gluten}'::text[], 'Celíaco', 'nuevo', now()),
   ('9d000000-0000-0000-0000-000000001102', '9d000000-0000-0000-0000-000000000b01', '9d000000-0000-0000-0000-000000000f01', '9d000000-0000-0000-0000-000000000d01', '9d000000-0000-0000-0000-00000000a001', 'Lomo', 'Unica', '{}'::text[], '[]'::jsonb, 1000, '{}'::text[], null, 'preparando', now()),
@@ -48,7 +48,7 @@ reset role;
 
 -- CA-01 / QA-01
 select is((select string_agg(right(id::text, 4) || ':' || state, ',' order by id) from k),
-  '1101:nuevo,1102:preparando,1103:listo', 'QA-01: only active items of sent orders from the operating day');
+  '1101:nuevo,1102:preparando,1103:listo,1107:nuevo', 'QA-01: only active items of sent orders, earlier days included while the table is open');
 select is((select table_number from k where id = '9d000000-0000-0000-0000-000000001101'), 7, 'CA-01: rows carry the table number');
 select ok((select order_at is not null from k where id = '9d000000-0000-0000-0000-000000001101'), 'CA-01: rows carry the order time');
 select is((select allergens from k where id = '9d000000-0000-0000-0000-000000001101'), array['Gluten', 'Maní'], 'CA-03: allergens come as readable names');

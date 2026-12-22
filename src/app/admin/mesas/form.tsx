@@ -1,11 +1,12 @@
 "use client";
 
 import { ChevronDown, CircleCheck, CircleOff, Nfc, Printer, RotateCw } from "lucide-react";
-import { useActionState } from "react";
+import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useActionForm } from "@/lib/use-action-form";
 
 import { btn, inp, label, pillOff, pillOn, summaryRow } from "../styles";
 import {
@@ -17,10 +18,10 @@ const init: MesasState = { error: null };
 export type Zone = { id: string; name: string };
 const danger = `${btn} text-brand-strong`;
 
-function Msg({ s }: { s: MesasState }) {
+function Msg({ state, done }: { state: MesasState; done: boolean }) {
   return <>
-    {s.error && <p role="alert" className="mt-2 text-sm text-brand-strong">{s.error}</p>}
-    {s.done && <p role="status" className="mt-2 text-sm text-ink-muted">{s.done}</p>}
+    {state.error && <p role="alert" className="mt-2 text-sm text-brand-strong">{state.error}</p>}
+    {done && <p role="status" className="mt-2 text-sm text-ink-muted">{state.done}</p>}
   </>;
 }
 
@@ -32,20 +33,22 @@ function ZoneSelect({ zones, value }: { zones: Zone[]; value?: string | null }) 
 }
 
 export function ZoneForm() {
-  const [s, action, pending] = useActionState(createZoneAction, init);
-  return <form action={action} className="mt-3 grid gap-2">
+  const f = useActionForm(createZoneAction, init);
+  return <form {...f.form} className="mt-3 grid gap-2">
     <Label htmlFor="zone-name" className={label}>Nueva zona</Label>
     <div className="flex gap-2">
       <Input id="zone-name" name="name" required maxLength={80} className={inp} />
-      <Button type="submit" variant="outline" disabled={pending} className={btn}>Crear zona</Button>
+      <Button type="submit" variant="outline" disabled={f.pending} className={btn}>Crear zona</Button>
     </div>
-    <Msg s={s} />
+    <Msg state={f.state} done={f.done} />
   </form>;
 }
 
 export function ZoneRow({ zone }: { zone: Zone }) {
-  const [r, rename, renaming] = useActionState(renameZoneAction, init);
-  const [d, del, deleting] = useActionState(deleteZoneAction, init);
+  const [last, setLast] = useState<"r" | "d">("r"); // se muestra el resultado de la última acción, no el primero que haya
+  const r = useActionForm(renameZoneAction, init, undefined, () => setLast("r"));
+  const d = useActionForm(deleteZoneAction, init, `¿Eliminar la zona ${zone.name}?`, () => setLast("d"));
+  const shown = last === "r" ? r : d;
   return <li data-testid={`zone-${zone.name}`}>
     <details className="group rounded-lg open:bg-bg">
       <summary className={`${summaryRow} min-h-12 rounded-lg px-3 hover:bg-bg`}>
@@ -53,21 +56,21 @@ export function ZoneRow({ zone }: { zone: Zone }) {
         <ChevronDown aria-hidden className="size-4 text-ink-muted transition-transform group-open:rotate-180" />
       </summary>
       <div className="px-3 pb-3">
-        <form action={rename} className="flex gap-2"><input type="hidden" name="id" value={zone.id} />
+        <form {...r.form} className="flex gap-2"><input type="hidden" name="id" value={zone.id} />
           <Input name="name" defaultValue={zone.name} required maxLength={80} aria-label={`Nombre de la zona ${zone.name}`} className={inp} />
-          <Button type="submit" variant="outline" disabled={renaming} className={btn}>Guardar</Button></form>
-        <form action={del} className="mt-2" onSubmit={(e) => { if (!confirm(`¿Eliminar la zona ${zone.name}?`)) e.preventDefault(); }}>
+          <Button type="submit" variant="outline" disabled={r.pending} className={btn}>Guardar</Button></form>
+        <form {...d.form} className="mt-2">
           <input type="hidden" name="id" value={zone.id} />
-          <Button type="submit" variant="outline" disabled={deleting} className={danger}>Eliminar</Button></form>
-        <Msg s={r.error || r.done ? r : d} />
+          <Button type="submit" variant="outline" disabled={d.pending} className={danger}>Eliminar</Button></form>
+        <Msg state={shown.state} done={shown.done} />
       </div>
     </details>
   </li>;
 }
 
 export function BulkForm({ zones }: { zones: Zone[] }) {
-  const [s, action, pending] = useActionState(bulkCreateAction, init);
-  return <form action={action} className="mt-3 grid gap-3">
+  const f = useActionForm(bulkCreateAction, init);
+  return <form {...f.form} className="mt-3 grid gap-3">
     <div className="grid grid-cols-2 gap-2">
       <div className="grid gap-2"><Label htmlFor="from" className={label}>Desde</Label>
         <Input id="from" name="from" type="number" min={1} required className={inp} /></div>
@@ -75,22 +78,23 @@ export function BulkForm({ zones }: { zones: Zone[] }) {
         <Input id="to" name="to" type="number" min={1} required className={inp} /></div>
     </div>
     <ZoneSelect zones={zones} />
-    <Button type="submit" disabled={pending} className={btn}>Crear mesas</Button>
-    <Msg s={s} />
+    <Button type="submit" disabled={f.pending} className={btn}>Crear mesas</Button>
+    <Msg state={f.state} done={f.done} />
   </form>;
 }
 
 export type TableRowData = { id: string; number: number; zoneId: string | null; active: boolean; nfcUrl: string };
 
 export function TableRow({ t, zones }: { t: TableRowData; zones: Zone[] }) {
-  const [u, update, updating] = useActionState(updateTableAction, init);
-  const [d, del, deleting] = useActionState(deleteTableAction, init);
-  const [q, rotateQr, rotatingQr] = useActionState(rotateTokenAction, init);
-  const [n, rotateNfc, rotatingNfc] = useActionState(rotateTokenAction, init);
-  const confirmRotate = (what: string) => (e: React.FormEvent) => {
-    if (!confirm(`Rotar ${what} de la mesa ${t.number}: el código impreso o grabado actual dejará de funcionar. ¿Continuar?`)) e.preventDefault();
-  };
-  const last = [u, d, q, n].find((x) => x.error || x.done) ?? init;
+  const rotateText = (what: string) => `Rotar ${what} de la mesa ${t.number}: el código impreso o grabado actual dejará de funcionar. ¿Continuar?`;
+  const [last, setLast] = useState<"u" | "d" | "q" | "n">("u"); // el mensaje es el de la última acción
+  const u = useActionForm(updateTableAction, init, undefined, () => setLast("u"));
+  const d = useActionForm(deleteTableAction, init, `¿Eliminar la mesa ${t.number}?`, () => setLast("d"));
+  const q = useActionForm(rotateTokenAction, init, rotateText("el QR"), () => setLast("q"));
+  const n = useActionForm(rotateTokenAction, init, rotateText("el NFC"), () => setLast("n"));
+  const shown = { u, d, q, n }[last];
+  const [copied, setCopied] = useState<"ok" | "error" | null>(null);
+  const copyNfc = () => navigator.clipboard.writeText(t.nfcUrl).then(() => setCopied("ok"), () => setCopied("error"));
   const Status = t.active ? CircleCheck : CircleOff;
   return <li className="border-t border-border first:border-t-0" data-testid={`mesa-${t.number}`}>
     <details className="group">
@@ -104,22 +108,26 @@ export function TableRow({ t, zones }: { t: TableRowData; zones: Zone[] }) {
         <ChevronDown aria-hidden className="size-5 shrink-0 text-ink-muted transition-transform group-open:rotate-180" />
       </summary>
       <div className="border-t border-border bg-bg/50 p-4">
-        <form action={update} className="flex max-w-md flex-wrap items-center gap-3"><input type="hidden" name="id" value={t.id} />
+        <form {...u.form} className="flex max-w-md flex-wrap items-center gap-3"><input type="hidden" name="id" value={t.id} />
           <ZoneSelect zones={zones} value={t.zoneId} />
           <label className="flex min-h-12 items-center gap-2 text-sm text-ink"><input type="checkbox" name="active" defaultChecked={t.active} className="size-4 accent-brand" />Activa</label>
-          <Button type="submit" variant="outline" disabled={updating} className={btn}>Guardar</Button></form>
+          <Button type="submit" variant="outline" disabled={u.pending} className={btn}>Guardar</Button></form>
         <div className="mt-3 flex flex-wrap gap-2">
-          <a href={`/admin/mesas/imprimir?mesa=${t.id}`} target="_blank" rel="noreferrer" className={`${btn} inline-flex items-center gap-1.5 border border-border bg-bg text-ink`}><Printer aria-hidden className="size-4" />Imprimir QR</a>
-          <Button type="button" variant="outline" onClick={() => navigator.clipboard.writeText(t.nfcUrl)} className={btn}><Nfc aria-hidden />Copiar URL NFC</Button>
-          <form action={rotateQr} onSubmit={confirmRotate("el QR")}><input type="hidden" name="id" value={t.id} /><input type="hidden" name="kind" value="qr" />
-            <Button type="submit" variant="outline" disabled={rotatingQr} className={btn}><RotateCw aria-hidden />Rotar QR</Button></form>
-          <form action={rotateNfc} onSubmit={confirmRotate("el NFC")}><input type="hidden" name="id" value={t.id} /><input type="hidden" name="kind" value="nfc" />
-            <Button type="submit" variant="outline" disabled={rotatingNfc} className={btn}><RotateCw aria-hidden />Rotar NFC</Button></form>
-          <form action={del} onSubmit={(e) => { if (!confirm(`¿Eliminar la mesa ${t.number}?`)) e.preventDefault(); }}>
+          {/* Una mesa inactiva no aparece en la hoja de impresión: se explica en vez de abrir una página vacía. */}
+          {t.active
+            ? <a href={`/admin/mesas/imprimir?mesa=${t.id}`} target="_blank" rel="noreferrer" className={`${btn} inline-flex items-center gap-1.5 border border-border bg-bg text-ink`}><Printer aria-hidden className="size-4" />Imprimir QR</a>
+            : <p className="flex min-h-12 items-center text-[13px] text-ink-muted">Activa la mesa para imprimir su QR.</p>}
+          <Button type="button" variant="outline" onClick={() => void copyNfc()} className={btn}>{copied === "ok" ? <CircleCheck aria-hidden /> : <Nfc aria-hidden />}{copied === "ok" ? "URL copiada" : "Copiar URL NFC"}</Button>
+          <form {...q.form}><input type="hidden" name="id" value={t.id} /><input type="hidden" name="kind" value="qr" />
+            <Button type="submit" variant="outline" disabled={q.pending} className={btn}><RotateCw aria-hidden />Rotar QR</Button></form>
+          <form {...n.form}><input type="hidden" name="id" value={t.id} /><input type="hidden" name="kind" value="nfc" />
+            <Button type="submit" variant="outline" disabled={n.pending} className={btn}><RotateCw aria-hidden />Rotar NFC</Button></form>
+          <form {...d.form}>
             <input type="hidden" name="id" value={t.id} />
-            <Button type="submit" variant="outline" disabled={deleting} className={danger}>Eliminar</Button></form>
+            <Button type="submit" variant="outline" disabled={d.pending} className={danger}>Eliminar</Button></form>
         </div>
-        <Msg s={last} />
+        {copied === "error" && <p role="alert" className="mt-2 text-sm text-brand-strong">No se pudo copiar. Copia la URL a mano: <span className="break-all select-all">{t.nfcUrl}</span></p>}
+        <Msg state={shown.state} done={shown.done} />
       </div>
     </details>
   </li>;

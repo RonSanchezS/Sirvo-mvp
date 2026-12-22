@@ -7,7 +7,7 @@ import { requireRoles } from "@/lib/auth/staff";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { tableUrl } from "@/lib/tables";
 
-import { AdminShell } from "../shell";
+import { AdminShell, AdminLoading } from "../shell";
 import { btn, card, cardBar, columns, summaryRow } from "../styles";
 import { BulkForm, TableRow, ZoneForm, ZoneRow } from "./form";
 
@@ -66,6 +66,6 @@ async function Mesas() {
 
 export default function MesasPage() {
   return <AdminShell active="/admin/mesas" title="Mesas y zonas" description="Crea tus mesas, ordénalas por zona e imprime sus códigos QR.">
-    <Suspense><Mesas /></Suspense>
+    <Suspense fallback={<AdminLoading />}><Mesas /></Suspense>
   </AdminShell>;
 }

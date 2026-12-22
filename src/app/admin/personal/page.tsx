@@ -5,7 +5,7 @@ import { requireRoles } from "@/lib/auth/staff";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
-import { AdminShell } from "../shell";
+import { AdminShell, AdminLoading } from "../shell";
 import { card, cardBar, columns, kicker } from "../styles";
 import { CreateStaffForm, StaffRow } from "./form";
 
@@ -40,6 +40,6 @@ async function Staff() {
 
 export default function StaffPage() {
   return <AdminShell active="/admin/personal" title="Personal" description="Crea cuentas para tu equipo y administra su acceso.">
-    <Suspense><Staff /></Suspense>
+    <Suspense fallback={<AdminLoading />}><Staff /></Suspense>
   </AdminShell>;
 }

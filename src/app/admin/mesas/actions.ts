@@ -85,5 +85,7 @@ export async function deleteTableAction(_: MesasState, form: FormData): Promise<
 export async function rotateTokenAction(_: MesasState, form: FormData): Promise<MesasState> {
   const { client } = await context();
   const { error } = await client.rpc("table_rotate_token", { p_table: text(form, "id"), p_kind: text(form, "kind") });
+  // La base lo impide con la mesa ocupada: el código impreso dejaría a los clientes sin poder pedir.
+  if (error?.message === "invalid_state") return { error: "La mesa tiene clientes ahora. Rota el código cuando quede libre." };
   return error ? fail(error) : ok("Credencial rotada. La anterior ya no sirve.");
 }

@@ -4,7 +4,7 @@ import { connection } from "next/server";
 import { requireRoles } from "@/lib/auth/staff";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
-import { AdminShell } from "../shell";
+import { AdminShell, AdminLoading } from "../shell";
 import { kicker } from "../styles";
 import { AvailabilityToggle } from "./toggle";
 
@@ -30,6 +30,6 @@ async function Disponibilidad() {
 
 export default function DisponibilidadPage() {
   return <AdminShell active="/admin/disponibilidad" title="Disponibilidad" description="Marca como agotado lo que se acabó; el comensal ya no podrá pedirlo.">
-    <div className="max-w-3xl"><Suspense><Disponibilidad /></Suspense></div>
+    <div className="max-w-3xl"><Suspense fallback={<AdminLoading />}><Disponibilidad /></Suspense></div>
   </AdminShell>;
 }

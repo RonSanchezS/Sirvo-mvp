@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { joinErrorMessage, NOT_ORDERING_NOTICE, type JoinResult } from "@/lib/join";
@@ -25,26 +25,31 @@ export default function MesaPage() {
   const [showMenu, setShowMenu] = useState(false);
   const [showAccount, setShowAccount] = useState(false);
 
-  useEffect(() => {
-    // join_table es idempotente: recargar o repetir la llamada reutiliza la misma sesión.
-    callRpc<JoinResult>("join_table", { p_token: token }).then((res) =>
-      setState(
-        res.ok && res.data
-          ? { kind: "ready", join: res.data }
-          : { kind: "error", message: joinErrorMessage(res.ok ? "unknown" : res.code) },
-      ),
-    );
-  }, [token]);
+  // join_table es idempotente: recargar o repetir la llamada reutiliza la misma sesión; con la mesa cerrada abre otra.
+  const rejoin = useCallback(() => callRpc<JoinResult>("join_table", { p_token: token }).then((res) =>
+    setState(
+      res.ok && res.data
+        ? { kind: "ready", join: res.data }
+        : { kind: "error", message: joinErrorMessage(res.ok ? "unknown" : res.code) },
+    ),
+  ), [token]);
+
+  useEffect(() => { void rejoin(); }, [rejoin]);
 
   if (state.kind === "loading") return <WelcomeSkeleton />;
-  if (state.kind === "error") return <ErrorScreen message={state.message} />;
+  // Un QR no válido no se arregla recargando: se pide otro al personal.
+  if (state.kind === "error") {
+    const badQr = state.message === joinErrorMessage("not_found");
+    return <ErrorScreen message={state.message} retry={!badQr} hint={badQr ? "Pide al mesero el código de tu mesa." : undefined} />;
+  }
 
   const { join } = state;
   return (
     <>
       {showMenu ? (
         <m.div variants={FADE} initial="initial" animate="animate">
-          <Menu
+          {/* Por sesión: al volver a abrir la mesa, el menú empieza de cero con la sesión nueva. */}
+          <Menu key={join.session_id} onRejoin={rejoin}
             localId={join.local_id} sessionId={join.session_id} canOrder={join.can_order}
             localName={join.local_name} tableNumber={join.table_number} onAccount={() => setShowAccount(true)}
           />

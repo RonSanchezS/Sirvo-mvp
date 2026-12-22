@@ -9,6 +9,7 @@ import { type Dish, Detail, loadMenu, type MenuData, type PickedItem } from "@/a
 import { CARD, ScreenHeader } from "@/app/m/[token]/ui";
 import { Screen } from "@/components/motion/screen";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { SkeletonList } from "@/components/ui/skeleton";
 import { clearOrderKey, getOrderKey } from "@/lib/cart";
 import { getErrorMessage } from "@/lib/errors";
@@ -19,6 +20,8 @@ import { formatBs } from "@/lib/money";
 import { LIST_ITEM } from "@/lib/motion";
 import { callRpc } from "@/lib/rpc";
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
+
+import { CANCEL, DANGER, DIALOG } from "./styles";
 
 const RETRY_MSG = "No pudimos enviar el pedido. Toca Reintentar.";
 
@@ -34,6 +37,8 @@ export function WaiterOrder({ localId, sessionId, tableNumber, onClose, onSent }
   const [picked, setPicked] = useState<PickedItem[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [leaving, setLeaving] = useState(false); // volver con platos elegidos pide confirmar
+  const back = () => (picked.length ? setLeaving(true) : onClose());
 
   useEffect(() => {
     void Promise.all([loadMenu(localId), callRpc<Availability[]>("menu_availability", { p_local: localId })])
@@ -49,7 +54,7 @@ export function WaiterOrder({ localId, sessionId, tableNumber, onClose, onSent }
     setBusy(true);
     setError("");
     const scope = `mesero-${sessionId}`;
-    const key = getOrderKey(sessionStorage, scope);
+    const key = getOrderKey(sessionStorage, scope, JSON.stringify(picked));
     // label y unit_price_cents se ignoran en el servidor: el precio se vuelve a calcular con el catálogo.
     const send = () => callRpc("staff_submit_order", { p_session: sessionId, p_items: picked, p_idempotency_key: key });
     let res = await send();
@@ -74,17 +79,18 @@ export function WaiterOrder({ localId, sessionId, tableNumber, onClose, onSent }
 
   return (
     <>
-    <Screen label={`Agregar pedido, mesa ${tableNumber}`} footer={
+    <Screen label={`Agregar pedido, mesa ${tableNumber}`} onClose={back} footer={
       <div className="border-t border-border bg-surface px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <div className="mx-auto max-w-md">
+        <div className="mx-auto flex max-w-md flex-col gap-2">
+          {error && <p role="alert" className="font-semibold text-brand-strong">{error}</p>}
           <Button className="h-[52px] w-full gap-2 rounded-xl text-base font-semibold" disabled={busy || !picked.length} onClick={() => void submit()}>
             <UtensilsCrossed aria-hidden="true" className="size-5" />
-            {error === RETRY_MSG ? "Reintentar" : `Enviar a cocina${picked.length ? ` · ${formatBs(total)}` : ""}`}
+            {busy ? "Enviando…" : error === RETRY_MSG ? "Reintentar" : `Enviar a cocina${picked.length ? ` · ${formatBs(total)}` : ""}`}
           </Button>
         </div>
       </div>
     }>
-      <ScreenHeader title="Agregar pedido" tableNumber={tableNumber} onBack={onClose} backLabel="Volver a la mesa">
+      <ScreenHeader title="Agregar pedido" tableNumber={tableNumber} onBack={back} backLabel="Volver a la mesa">
         {menu && menu.categories.length > 0 && (
           <div role="tablist" aria-label="Categorías" className="mx-auto flex max-w-md gap-2 overflow-x-auto px-4 pb-2">
             {[{ id: ALL_CATEGORIES, name: ALL_CATEGORIES_LABEL }, ...menu.categories].map((c) => (
@@ -131,7 +137,7 @@ export function WaiterOrder({ localId, sessionId, tableNumber, onClose, onSent }
                   <span className="block truncate text-base font-semibold text-ink">{d.name}</span>
                   {out
                     ? <span className="inline-flex items-center gap-1 text-sm font-semibold text-ink-muted"><Ban aria-hidden="true" className="size-4" />Agotado</span>
-                    : from !== null && <span className="block text-sm text-ink-muted">desde {formatBs(from)}</span>}
+                    : from !== null && <span className="block text-sm text-ink-muted">{d.dish_portions.length > 1 && "desde "}{formatBs(from)}</span>}
                 </span>
                 <button type="button" disabled={out} aria-label={`Agregar ${d.name}`} onClick={() => setOpen(d)}
                   className="flex size-12 shrink-0 items-center justify-center rounded-full bg-brand-strong text-white disabled:bg-ink-muted">
@@ -141,8 +147,20 @@ export function WaiterOrder({ localId, sessionId, tableNumber, onClose, onSent }
             );
           })}
         </ul>
-        {error && <p role="alert" className="font-semibold text-brand-strong">{error}</p>}
       </div>
+
+      <Dialog open={leaving} onOpenChange={setLeaving}>
+        <DialogContent showCloseButton={false} className={DIALOG}>
+          <DialogTitle className="text-xl font-black text-ink">¿Descartar el pedido?</DialogTitle>
+          <DialogDescription className="text-base text-ink-muted">
+            {picked.length === 1 ? "El plato elegido no se envió" : `Los ${picked.length} platos elegidos no se enviaron`} a cocina.
+          </DialogDescription>
+          <div className="grid grid-cols-2 gap-3">
+            <DialogClose className={CANCEL}>Seguir</DialogClose>
+            <button type="button" onClick={onClose} className={DANGER}>Descartar</button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </Screen>
 
     <AnimatePresence>

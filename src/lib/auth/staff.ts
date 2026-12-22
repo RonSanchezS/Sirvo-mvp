@@ -18,7 +18,7 @@ export async function getStaffRoles(): Promise<StaffRole[] | null> {
 
   const { data: staff } = await createAdminSupabaseClient()
     .from("staff")
-    .select("must_change_password, staff_roles(role)")
+    .select("must_change_password, pin_must_change, login_kind, staff_roles(role)")
     .eq("auth_user_id", userId)
     .eq("active", true)
     .maybeSingle();
@@ -27,6 +27,8 @@ export async function getStaffRoles(): Promise<StaffRole[] | null> {
   // RN-02: la aceptación de términos del dueño precede al cambio de clave.
   if (roles?.includes("dueno")) await requireAcceptedTerms(userId);
   if (staff?.must_change_password) redirect("/admin/cambiar-clave");
+  // El PIN temporal solo sirve para elegir el propio: ninguna superficie del personal se abre antes.
+  if (staff?.login_kind === "pin" && staff.pin_must_change) redirect("/ingresar/cambiar-pin");
 
   return roles;
 }

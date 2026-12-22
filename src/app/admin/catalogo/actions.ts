@@ -21,6 +21,8 @@ const val = <T,>(r: Parsed<T>): T | CatalogState => (r.ok ? r.value : { error: r
 
 function fail(error: DbError, intent: string): CatalogState {
   if (error.code === "23505") return { error: "Ya existe un elemento con ese nombre." };
+  if (error.code === "23503" && intent === "cat_delete")
+    return { error: "No se puede eliminar: la categoría tiene platos. Muévelos o elimínalos primero, o desmárcala como visible." };
   if (error.code === "23503") return { error: "No se puede eliminar: tiene pedidos o carritos asociados. Desactívalo." };
   if (error.code === "23514") return { error: "Revisa los valores: los precios no pueden ser negativos y el cupo debe ser mayor que 0." };
   if (error.code === "P0001" && error.message === "invalid_state" && intent === "portion_delete")

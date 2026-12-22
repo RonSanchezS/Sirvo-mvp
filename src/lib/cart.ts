@@ -29,13 +29,15 @@ export type SubmitResult = { order_id: string; status: OrderStatus };
 export const submitMessage = (status: OrderStatus): string =>
   status === "sent" ? "¡Enviado a cocina!" : "Esperando confirmación del mesero";
 
-/** D19: una clave por intención de envío; se conserva en sessionStorage y se reusa en cada reintento hasta el ok. */
-export function getOrderKey(storage: Pick<Storage, "getItem" | "setItem">, sessionId: string): string {
+/** D19: una clave por intención de envío; se conserva en sessionStorage y se reusa en cada reintento hasta el ok.
+ * `intent` describe lo que se envía (platos, monto…): si cambia es otra intención y lleva otra clave. Si no, tras un
+ * envío que llegó sin respuesta, el siguiente (con otros platos u otro monto) recibiría el resultado del anterior. */
+export function getOrderKey(storage: Pick<Storage, "getItem" | "setItem">, sessionId: string, intent = ""): string {
   const name = `sirvo:order-key:${sessionId}`;
-  const saved = storage.getItem(name);
-  if (saved) return saved;
+  const [savedIntent, saved] = (storage.getItem(name) ?? "").split("\n");
+  if (saved && savedIntent === intent) return saved;
   const key = crypto.randomUUID();
-  storage.setItem(name, key);
+  storage.setItem(name, `${intent}\n${key}`);
   return key;
 }
 

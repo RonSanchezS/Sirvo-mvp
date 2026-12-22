@@ -1,4 +1,6 @@
-import { ArrowLeft, Armchair, CircleAlert } from "lucide-react";
+"use client";
+
+import { ArrowLeft, Armchair, CircleAlert, RotateCw } from "lucide-react";
 import type { ReactNode } from "react";
 
 /** Pill "Mesa N" de los encabezados del comensal (Stitch: badge de mesa). */
@@ -32,14 +34,23 @@ export function ScreenHeader({ title, tableNumber, onBack, backLabel = "Volver a
   );
 }
 
-/** Error que ocupa la pantalla: QR no válido, sesión o menú que no cargan. */
-export function ErrorScreen({ message }: { message: string }) {
+/** Error que ocupa la pantalla: QR no válido, sesión o menú que no cargan. Siempre deja una salida: reintentar o pedir ayuda. */
+export function ErrorScreen({ message, hint = "Si sigue fallando, pide ayuda al mesero.", retry = true }: {
+  message: string; hint?: string; retry?: boolean;
+}) {
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-4 p-6 text-center">
       <span className="flex size-14 items-center justify-center rounded-full bg-brand/10 text-brand-strong">
         <CircleAlert aria-hidden="true" className="size-7" />
       </span>
       <p role="alert" className="text-2xl font-bold tracking-tight text-ink">{message}</p>
+      <p className="text-base text-ink-muted">{hint}</p>
+      {retry && (
+        <button type="button" onClick={() => location.reload()}
+          className="inline-flex min-h-12 items-center gap-2 rounded-xl border-2 border-brand-strong px-5 text-[15px] font-bold text-brand-strong hover:bg-brand/10">
+          <RotateCw aria-hidden="true" className="size-5" />Reintentar
+        </button>
+      )}
     </main>
   );
 }

@@ -89,11 +89,16 @@ test("el mesero entrega un plato, traslada la mesa a una libre y la libera con m
   const move = page.getByRole("dialog", { name: /Trasladar mesa 1/ });
   await expect(move.getByRole("button", { name: "Trasladar a mesa 2" })).toHaveCount(0);
   await move.getByRole("button", { name: "Trasladar a mesa 3" }).click();
-  await expect(page.getByRole("heading", { name: "Mesa 3", exact: true })).toBeVisible();
-  await expect(page.getByText("Sopa")).toBeVisible();
-  expect(must(await admin.from("table_sessions").select("table_id, status").eq("id", s1).single()))
+  // Comprueba el traslado en la base antes de verificar que la pantalla siguió la sesión.
+  await expect.poll(async () => must(await admin.from("table_sessions").select("table_id, status").eq("id", s1).single()))
     .toEqual({ table_id: tables[2].id, status: "open" });
+  expect(must(await admin.from("orders").select("id").eq("session_id", s1))).toEqual([{ id: order.id }]);
   expect(must(await admin.from("table_sessions").select("id").eq("local_id", local.id))).toHaveLength(2);
+
+  const destination = page.getByRole("dialog", { name: "Mesa 3", exact: true });
+  await expect(destination.getByRole("heading", { name: "Mesa 3", exact: true })).toBeVisible();
+  await expect(destination.getByText("Sopa")).toBeVisible();
+  await expect(page.getByText("Mesa 3 cerrada.")).toHaveCount(0);
 
   // CA-03: liberar pide motivo, muestra el saldo pendiente y deja la mesa libre.
   await page.getByRole("button", { name: "Liberar" }).click();
