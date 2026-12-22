@@ -65,6 +65,12 @@ describe("sw.js", () => {
     ]);
   });
 
+  it("rejects a backslash url that the browser would read as protocol-relative", async () => {
+    const { dispatch, showNotification } = loadServiceWorker();
+    await dispatch("push", pushEvent(JSON.stringify({ url: "/\\evil.example" })));
+    expect(showNotification.mock.calls[0][1]).toMatchObject({ data: { url: "/mesero" } });
+  });
+
   it("focuses an existing window on click and takes it to the notification url", async () => {
     const focus = vi.fn(async () => undefined);
     const navigate = vi.fn(async () => ({}));

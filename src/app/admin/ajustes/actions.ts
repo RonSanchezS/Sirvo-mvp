@@ -2,8 +2,8 @@
 
 import { randomUUID } from "node:crypto";
 
-import { redirect } from "next/navigation";
 
+import { requireRoles } from "@/lib/auth/staff";
 import { getErrorMessage } from "@/lib/errors";
 import { parseLocalSettings, QR_EXTENSIONS, validateQrFile } from "@/lib/local-settings";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
@@ -12,8 +12,8 @@ export type SettingsState = { error: string | null; done?: boolean };
 
 export async function saveLocalSettings(_prev: SettingsState, form: FormData): Promise<SettingsState> {
   const client = await createServerSupabaseClient();
-  const { data } = await client.auth.getClaims();
-  if (!data?.claims.sub) redirect("/admin/ingresar");
+  // Además de RLS: clave temporal cambiada y términos aceptados, igual que las páginas.
+  await requireRoles(["dueno", "encargado"], "/admin/ingresar");
 
   const parsed = parseLocalSettings(form);
   if (!parsed.ok) return { error: parsed.error };
