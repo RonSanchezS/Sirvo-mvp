@@ -148,7 +148,7 @@ export function KdsBoard({ localId, tv = false }: { localId: string; tv?: boolea
           <span className="flex size-12 items-center justify-center rounded-lg bg-brand-strong text-surface tv:size-16">
             <CookingPot aria-hidden="true" className="size-7 tv:size-9" />
           </span>
-          <span className="text-[22px] leading-none font-black tracking-tight text-ink tv:text-4xl">Sirvo</span>
+          <h1 className="text-[22px] leading-none font-black tracking-tight text-ink tv:text-4xl">Sirvo</h1>
           <span className="rounded-lg border border-border bg-bg px-2.5 py-1 text-sm font-extrabold tracking-wider text-ink uppercase tv:text-3xl">Cocina</span>
         </div>
         <div className="flex items-center gap-2">

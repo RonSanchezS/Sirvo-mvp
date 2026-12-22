@@ -9,7 +9,7 @@ export function ServiceWorkerRegistration() {
     if (!("serviceWorker" in navigator)) return;
     const onMessage = (event: MessageEvent) => {
       const url = event.data?.type === "sirvo:navigate" ? event.data.url : null;
-      if (typeof url === "string" && url.startsWith("/") && !url.startsWith("//")) window.location.assign(url);
+      if (typeof url === "string" && url.startsWith("/") && !url.startsWith("//") && !url.includes("\\")) window.location.assign(url);
     };
     navigator.serviceWorker.addEventListener("message", onMessage);
     return () => navigator.serviceWorker.removeEventListener("message", onMessage);

@@ -3,11 +3,11 @@
 import { randomUUID } from "node:crypto";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 
 import {
   DISH_IMAGE_EXTENSIONS, parseName, parsePortions, parsePosition, parsePriceCents, parseQuota, validateDishImage,
 } from "@/lib/catalog";
+import { requireRoles } from "@/lib/auth/staff";
 import { getErrorMessage } from "@/lib/errors";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
@@ -33,8 +33,8 @@ function fail(error: DbError, intent: string): CatalogState {
 // Una sola acción con intención: todo corre con la sesión del manager; RLS y las RPC deciden.
 export async function catalogAction(_: CatalogState, form: FormData): Promise<CatalogState> {
   const client = await createServerSupabaseClient();
-  const { data } = await client.auth.getClaims();
-  if (!data?.claims.sub) redirect("/admin/ingresar");
+  // Además de RLS: clave temporal cambiada y términos aceptados, igual que las páginas.
+  await requireRoles(["dueno", "encargado"], "/admin/ingresar");
   const { data: local } = await client.from("local_manager_settings_v").select("id").limit(1).maybeSingle();
   if (!local) return { error: getErrorMessage("forbidden") };
   const lid = local.id as string;

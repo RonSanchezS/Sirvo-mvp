@@ -31,6 +31,12 @@ test("el comensal abre y cierra sus pantallas con el foco correcto", async ({ pa
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/m/${table.qr_token}`);
+
+  // P1.1: el aviso de la bienvenida abre la política de privacidad pública.
+  await page.getByRole("link", { name: "aviso de privacidad" }).click();
+  await expect(page.getByRole("heading", { name: "Política de privacidad" })).toBeVisible();
+  await page.goto(`/m/${table.qr_token}`);
+
   await page.getByRole("button", { name: "Ver menú" }).click();
 
   // Tocar el plato abre su hoja: foco, cierre con botón y cierre arrastrando el asa.

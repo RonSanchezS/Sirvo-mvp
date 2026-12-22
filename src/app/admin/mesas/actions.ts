@@ -1,8 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 
+import { requireRoles } from "@/lib/auth/staff";
 import { getErrorMessage } from "@/lib/errors";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { parseTableRange } from "@/lib/tables";
@@ -12,8 +12,8 @@ export type MesasState = { error: string | null; done?: string };
 // Todo con la sesión del manager: RLS y las RPC deciden; aquí solo se traduce el error.
 async function context() {
   const client = await createServerSupabaseClient();
-  const { data } = await client.auth.getClaims();
-  if (!data?.claims.sub) redirect("/admin/ingresar");
+  // Además de RLS: clave temporal cambiada y términos aceptados, igual que las páginas.
+  await requireRoles(["dueno", "encargado"], "/admin/ingresar");
   const { data: local } = await client.from("local_manager_settings_v").select("id").limit(1).maybeSingle();
   return { client, localId: local?.id ?? null };
 }
