@@ -4,13 +4,19 @@ import { BellOff, BellRing, CheckCircle2 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
-import { enablePush, needsInstall, type PushState, readPushState, syncPush } from "@/lib/push";
+import { enablePush, type EnableResult, needsInstall, type PushState, readPushState, syncPush } from "@/lib/push";
 
-const MESSAGES = {
+const MESSAGES: Record<Exclude<EnableResult, "ok">, string> = {
   denied: "Bloqueaste los avisos. Actívalos en los ajustes del navegador para este sitio y vuelve a intentar.",
   unsupported: "Este navegador no admite avisos. Usa Chrome en Android o Safari en iPhone con la app instalada.",
-  error: "No pudimos activar los avisos. Intenta de nuevo.",
-} as const;
+  dismissed: "Cerraste el permiso sin responder. Toca «Activar avisos» y elige «Permitir».",
+  not_configured: "Los avisos todavía no están configurados en Sirvo. No es un problema de tu celular: avisa al encargado.",
+  worker: "El navegador no dejó instalar los avisos. Cierra el modo incógnito, recarga la página e intenta de nuevo.",
+  service: "El servicio de avisos del navegador no respondió. Revisa tu internet e intenta de nuevo.",
+  session: "Tu sesión venció. Vuelve a ingresar y activa los avisos.",
+  network: "Sin conexión. Revisa tu internet e intenta de nuevo.",
+  save: "Falló el servidor al guardar este dispositivo. Intenta de nuevo en un momento.",
+};
 
 /** Estado de instalación y avisos de este dispositivo; `null` hasta leerlo en el navegador. */
 export function usePushState() {
@@ -21,8 +27,9 @@ export function usePushState() {
     void readPushState().then(async (s) => {
       setState(s);
       if (s.permission === "granted" && !needsInstall(s)) {
-        await syncPush();
-        setState(await readPushState());
+        const result = await syncPush();
+        // Suscrito en el navegador pero no en el servidor: sin esto diría "Avisos activados" y no llegaría ninguno.
+        setState({ ...await readPushState(), ...(result !== "ok" && { subscribed: false, problem: result }) });
       }
     });
   }, []);
@@ -49,7 +56,7 @@ export function EnablePush({ state, onChange }: { state: PushState; onChange: ()
       </p>
     );
   }
-  const shown = error ?? (state.permission === "denied" ? "denied" : state.permission === "unsupported" ? "unsupported" : null);
+  const shown = error ?? state.problem ?? (state.permission === "denied" ? "denied" : state.permission === "unsupported" ? "unsupported" : null);
 
   return (
     <div className="flex flex-col gap-3">

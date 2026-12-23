@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import { requireRoles } from "@/lib/auth/staff";
-import { getErrorMessage } from "@/lib/errors";
+import { dbErrorCode, getErrorMessage } from "@/lib/errors";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 export type AvailabilityState = { error: string | null };
@@ -15,7 +15,7 @@ export async function setAvailabilityAction(_: AvailabilityState, form: FormData
   await requireRoles(["dueno", "encargado"], "/admin/ingresar");
   const available = form.get("available") === "true";
   const { data: rows, error } = await client.from("dishes").update({ available }).eq("id", String(form.get("id") ?? "")).select("id");
-  if (error || !rows?.length) return { error: getErrorMessage(error?.code === "P0001" ? error.message : "forbidden") };
+  if (error || !rows?.length) return { error: getErrorMessage(error ? dbErrorCode(error) : "forbidden") };
   revalidatePath("/admin/disponibilidad");
   revalidatePath("/admin/catalogo");
   return { error: null };

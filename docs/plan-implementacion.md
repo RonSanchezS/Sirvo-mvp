@@ -217,7 +217,7 @@ grant execute on function public.void_item(uuid, text) to authenticated;
 - `private.fail(code)` hace `raise exception using errcode = 'P0001', message = code`.
 - Los códigos permitidos (lista cerrada; para agregar uno, se agrega también en `src/lib/errors.ts`):
   `not_authenticated, forbidden, not_found, invalid_state, reason_required, insufficient_availability, cart_expired, subscription_paused, read_only, table_not_free, amount_exceeds_balance, duplicate_reference, refund_not_allowed, pin_invalid, pin_weak, locked, terms_required, invalid_range`.
-- `src/lib/errors.ts` traduce cada código a un texto en español para el usuario. Un error desconocido se muestra como "Algo salió mal. Intenta de nuevo."
+- `src/lib/errors.ts` traduce cada código a un texto en español para el usuario. Un error desconocido se muestra como "Falló el servidor. Intenta de nuevo en un momento." y la falta de conexión como "Sin conexión. Revisa tu internet e intenta de nuevo."
 
 ### 4.4 Funciones auxiliares en `private` (las crea F1.3)
 | Función | Qué hace |
@@ -534,7 +534,7 @@ Las fases 3 a 5 **usan `docs/pantallas.md` como referencia visual**. Si la panta
 - El layout de `/admin` (servidor) revisa:
   1. si el dueño no tiene `terms_acceptances` con la `TERMS_VERSION` vigente, lo manda a `/admin/terminos`;
   2. si `user_metadata.must_change_password` es verdadero, lo manda a `/admin/cambiar-clave`.
-- **Términos:** se muestran los tres textos (servicio, contrato y privacidad, como `.md` en `src/content/legal/`; en el MVP son borradores marcados "Pendiente de revisión legal") con un solo botón "Acepto". Llama a la RPC `accept_terms(version)`.
+- **Términos:** se muestran los tres textos (servicio, contrato y privacidad, como `.md` en `src/content/legal/`; versión en `TERMS_VERSION`) con un solo botón "Acepto". Llama a la RPC `accept_terms(version)`.
 - **Hecho cuando:** E2E: un dueño nuevo acepta los términos, cambia la contraseña y llega al panel.
 
 **F2.3 · Ajustes del local** (S). Depende de: F2.2.
@@ -572,7 +572,7 @@ Las fases 3 a 5 **usan `docs/pantallas.md` como referencia visual**. Si la panta
 ### Fase 3 · Comensal (L)
 
 **F3.1 · `join_table` y la bienvenida** (M). Depende de: F1.7, F2.5.
-- **RPC `join_table(p_token text)`** devuelve `jsonb { session_id, local_id, local_name, table_number, opened_via, can_order, needs_first_confirmation }`. Es solo para anónimos o personal.
+- **RPC `join_table(p_token text)`** devuelve `jsonb { session_id, local_id, local_name, table_number, opened_via, can_order, needs_first_confirmation, location_check }`. Es solo para anónimos o personal.
   1. Busca la mesa por `qr_token` o `nfc_token`, con lo que sabe `via`. Si no la encuentra, `not_found`.
   2. Busca la sesión `open` de esa mesa. Si no hay, la crea: `opened_via = via`, más la asignación (paso 3) y `notify(..., 'mesa_abierta', 'Mesa N abierta', ...)` al mesero asignado. **Ojo con la carrera:** el `insert` usa el índice único parcial y, si choca, se vuelve a leer la sesión que creó el otro dispositivo.
   3. **Asignación:**
@@ -611,7 +611,7 @@ Las fases 3 a 5 **usan `docs/pantallas.md` como referencia visual**. Si la panta
   1. Si ya existe un pedido con esa clave, lo devuelve.
   2. Exige `is_session_device` y `can_take_orders`. Lee los ítems del carrito del dispositivo (`for update`); si está vacío, `invalid_state`.
   3. Si hay ítems vencidos, revalida la disponibilidad. Si alguno ya no está disponible, `cart_expired`, y la UI llama a `refresh_cart`.
-  4. Estado: `pending_confirmation` si `order_mode = 'aprobacion'`, o si `opened_via = 'qr'` y `first_order_confirmed = false`. Si no, `sent` (con `sent_at = now()`).
+  4. Estado: `pending_confirmation` si `order_mode = 'aprobacion'`, o si `opened_via = 'qr'` y `first_order_confirmed = false`. Si el local guardó su ubicación y la mesa no se abrió por NFC, decide el dispositivo: `sent` solo si comprobó su ubicación o el personal ya le confirmó un pedido en esa sesión. Si no, `sent` (con `sent_at = now()`).
   5. Inserta el pedido con `source = opened_via` y la clave. Luego **una fila de `order_items` por unidad** (D7), copiando los nombres, el precio y los alérgenos, con `state = 'nuevo'`.
   6. Borra el carrito del dispositivo.
   7. Avisos: si queda `pending_confirmation`, `notify(..., 'por_confirmar', ...)` al mesero asignado. Si queda `sent`, el trigger de F1.7 avisa al KDS.

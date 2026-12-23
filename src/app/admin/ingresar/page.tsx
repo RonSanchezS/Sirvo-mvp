@@ -3,6 +3,7 @@
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
+import { PasswordInput } from "@/components/password-input";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -26,7 +27,7 @@ export default function AdminIngresarPage() {
           </div>
           <div className="grid gap-2">
             <Label htmlFor="password" className={label}>Contraseña</Label>
-            <Input id="password" name="password" type="password" required autoComplete="current-password" className={authField} />
+            <PasswordInput id="password" name="password" required autoComplete="current-password" className={authField} />
           </div>
           {state.error && <p role="alert" className="text-sm font-semibold text-brand-strong">{state.error}</p>}
         </div>

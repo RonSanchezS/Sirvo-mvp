@@ -49,7 +49,7 @@
 | Página `/privacidad` | ❌ No existe. La bienvenida del comensal la enlaza ([page.tsx:89](../src/app/m/[token]/page.tsx)) |
 | Página raíz `/` | ✅ Redirige a `/ingresar` (actualizado el 2026-12-20, después del merge de los PR #57 a #61) |
 | E2E de aprobación, NFC, alérgeno con aviso al mesero y reintento sin conexión (sección 7 del plan original) | ❌ No existen |
-| Textos legales | ❌ Borradores marcados "Pendiente de revisión legal" |
+| Textos legales | ⚠️ Completos (versión 2026-12-23), sin revisión de un abogado y sin los datos legales de la empresa (razón social, NIT, correo) |
 | Migraciones en development y production | ❓ El último registro (2026-12-02) dice 13 aplicadas; hoy hay 41 |
 | Push en dispositivos reales, Sentry con error forzado, k6 contra development, lector de pantalla | ❌ No hay ninguna corrida registrada |
 

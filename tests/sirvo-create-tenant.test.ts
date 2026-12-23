@@ -37,8 +37,16 @@ describe("alta de clientes", () => {
   });
   it("compensa un fallo confirmado de base de datos", async () => {
     rpc.mockResolvedValue({ error: { code: "23505" } });
-    expect(await createTenant(input)).toEqual({ ok: false, error: "creation" });
+    expect(await createTenant(input)).toEqual({ ok: false, error: "slug_taken" });
     expect(deleteUser).toHaveBeenCalledWith("owner-id");
+    rpc.mockResolvedValue({ error: { code: "P0001" } });
+    expect(await createTenant(input)).toEqual({ ok: false, error: "creation" });
+  });
+  it("dice qué dato falla y si el correo ya existe", async () => {
+    expect(await createTenant({ ...input, phone: "123" })).toEqual({ ok: false, error: "invalid", field: "phone" });
+    createUser.mockResolvedValue({ data: { user: null }, error: { code: "email_exists" } });
+    expect(await createTenant(input)).toEqual({ ok: false, error: "email_taken" });
+    expect(rpc).not.toHaveBeenCalled();
   });
   it("no borra una cuenta si el resultado de la RPC es incierto", async () => {
     rpc.mockResolvedValue({ error: { code: "PGRST000" } });

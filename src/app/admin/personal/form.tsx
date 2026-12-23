@@ -1,8 +1,8 @@
 "use client";
 
 import { CircleCheck, CircleOff, Lock } from "lucide-react";
-import { useActionState } from "react";
 
+import { CopyButton } from "@/components/copy-button";
 import { useActionForm } from "@/lib/use-action-form";
 
 import { Button } from "@/components/ui/button";
@@ -17,19 +17,25 @@ const reload = () => window.location.reload(); // la caché del router serviría
 
 const initials = (name: string) => name.split(" ").slice(0, 2).map((w) => w[0]).join("").toUpperCase();
 
-function TempPin({ pin, name }: { pin: string; name?: string }) {
+/** Todo lo que la persona necesita para ingresar, listo para enviar por WhatsApp. */
+const accessMessage = (code: string, phone: string, pin: string) =>
+  `Tu acceso a Sirvo\nIngresa en: ${location.origin}/ingresar\nCódigo del local: ${code}\nCelular: ${phone}\nPIN temporal: ${pin}\nAl ingresar vas a crear tu propio PIN.`;
+
+function TempPin({ pin, name, code, phone }: { pin: string; name?: string; code: string; phone: string }) {
   return <div role="status" className="mt-3 grid gap-2 rounded-lg border border-border bg-bg p-4 text-sm text-ink">
     <p>{name ? `Cuenta creada para ${name}.` : "PIN restablecido."} PIN temporal (se muestra una sola vez):</p>
     <p data-testid="temp-pin" className="font-mono text-2xl font-bold tracking-widest">{pin}</p>
-    <p>La persona deberá cambiarlo al ingresar.</p>
+    <p>Código del local: <strong className="font-mono tracking-widest">{code}</strong></p>
+    <p>La persona deberá cambiar el PIN al ingresar.</p>
+    <CopyButton text={accessMessage(code, phone, pin)} label="Copiar datos de acceso" className={btn} />
     <Button type="button" variant="outline" onClick={reload} className={btn}>Listo</Button>
   </div>;
 }
 
-export function CreateStaffForm({ isOwner }: { isOwner: boolean }) {
+export function CreateStaffForm({ isOwner, code }: { isOwner: boolean; code: string }) {
   // Si el alta falla (p. ej. celular repetido), el nombre y los roles elegidos se conservan.
   const { state, pending, form } = useActionForm<StaffState>(createStaffAction, { error: null });
-  if (state.done && state.pin) return <TempPin pin={state.pin} name={state.name} />;
+  if (state.done && state.pin) return <TempPin pin={state.pin} name={state.name} code={code} phone={state.phone ?? ""} />;
   return <form {...form} className="mt-3 grid gap-4">
     <div className="grid gap-2"><Label htmlFor="name" className={label}>Nombre</Label>
       <Input id="name" name="name" required maxLength={120} className={inp} /></div>
@@ -46,10 +52,10 @@ export function CreateStaffForm({ isOwner }: { isOwner: boolean }) {
 
 type Row = { id: string; name: string; phone: string; active: boolean; locked: boolean; roles: string[] };
 
-export function StaffRow({ s, manageable }: { s: Row; manageable: boolean }) {
+export function StaffRow({ s, manageable, code }: { s: Row; manageable: boolean; code: string }) {
   const { state: reset, pending: resetting, form: resetForm } = useActionForm<StaffState>(resetPinAction, { error: null },
     `¿Restablecer el PIN de ${s.name}? Su PIN actual dejará de funcionar hasta que use el temporal.`);
-  const [off, offAction, deactivating] = useActionState<StaffState, FormData>(deactivateAction, { error: null });
+  const { state: off, pending: deactivating, form: offForm } = useActionForm<StaffState>(deactivateAction, { error: null }, `¿Desactivar a ${s.name}? No podrá volver a ingresar.`);
   const status = !s.active ? "Inactivo" : s.locked ? "Bloqueado" : "Activo";
   const Status = !s.active ? CircleOff : s.locked ? Lock : CircleCheck;
   return <li className="border-t border-border px-4 py-3 first:border-t-0" data-testid={`staff-${s.phone}`}>
@@ -64,11 +70,11 @@ export function StaffRow({ s, manageable }: { s: Row; manageable: boolean }) {
     {manageable && s.active && <div className="mt-3 flex flex-wrap gap-2 sm:ml-15">
       <form {...resetForm}><input type="hidden" name="id" value={s.id} />
         <Button type="submit" variant="outline" disabled={resetting} className={btn}>Restablecer PIN</Button></form>
-      <form action={offAction} onSubmit={(e) => { if (!confirm(`¿Desactivar a ${s.name}?`)) e.preventDefault(); }}>
+      <form {...offForm}>
         <input type="hidden" name="id" value={s.id} />
         <Button type="submit" variant="outline" disabled={deactivating} className={`${btn} text-brand-strong`}>Desactivar</Button></form>
     </div>}
-    {reset.done && reset.pin && <TempPin pin={reset.pin} />}
+    {reset.done && reset.pin && <TempPin pin={reset.pin} code={code} phone={s.phone} />}
     {(reset.error || off.error) && <p role="alert" className="mt-2 text-sm text-brand-strong">{reset.error ?? off.error}</p>}
     {off.done && <p role="status" className="mt-2 text-sm text-ink-muted">Persona desactivada.</p>}
   </li>;

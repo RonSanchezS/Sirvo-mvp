@@ -60,5 +60,5 @@ test("el dueño ve el aviso de gracia y, ya pausado, el servidor rechaza sus cam
 
   await page.goto("/admin/ajustes");
   await page.getByRole("button", { name: "Guardar ajustes", exact: true }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "El local está en modo de solo lectura." })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "El local está en solo lectura porque la suscripción no está al día." })).toBeVisible();
 });

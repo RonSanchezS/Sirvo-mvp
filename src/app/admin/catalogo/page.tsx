@@ -12,6 +12,8 @@ import { card, columns, file, inp, kicker, pill, pillOn, pillWarn, summaryRow } 
 import { DishList } from "./dish-list";
 import { CatalogForm } from "./form";
 
+const CATEGORY_EXAMPLES = ["Entradas", "Sopas", "Platos principales", "Bebidas", "Postres"];
+
 const money = (cents: number | string) => formatBs(Number(cents));
 const bs = (cents: number | string) => (Number(cents) / 100).toFixed(2).replace(".", ",");
 
@@ -191,7 +193,9 @@ async function Catalogo() {
             </li>)}
           </ul>
           <CatalogForm intent="cat_create" submit="Crear categoría" className="mt-3 grid gap-2 border-t border-border pt-4">
-            <input name="name" required maxLength={80} aria-label="Nueva categoría" placeholder="Nueva categoría" className={inp} />
+            <input name="name" required maxLength={80} aria-label="Nueva categoría" placeholder="Ej.: Entradas" list="ejemplos-categoria" className={inp} />
+            <datalist id="ejemplos-categoria">{CATEGORY_EXAMPLES.map((name) => <option key={name} value={name} />)}</datalist>
+            <p className="text-[13px] text-ink-muted">Ejemplos: {CATEGORY_EXAMPLES.join(", ")}.</p>
           </CatalogForm>
         </section>
       </div>

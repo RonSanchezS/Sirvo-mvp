@@ -69,7 +69,7 @@ export function CallWaiter({ sessionId, pulse, className, short }: {
         </m.span>
         {short && !called ? "Mesero" : callButtonLabel(called)}
       </button>
-      {error && <p role="alert" className="text-sm font-semibold text-brand-strong">No pudimos avisar al mesero. Intenta de nuevo.</p>}
+      {error && <p role="alert" className="text-sm font-semibold text-brand-strong">No pudimos avisar al mesero: falló la conexión. Intenta de nuevo o llámalo con la mano.</p>}
     </>
   );
 }

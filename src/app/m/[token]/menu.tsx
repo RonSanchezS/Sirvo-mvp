@@ -12,7 +12,7 @@ import { Pop } from "@/components/motion/pop";
 import { Sheet, SheetDragZone } from "@/components/motion/screen";
 import { Button } from "@/components/ui/button";
 import {
-  ALL_CATEGORIES, ALL_CATEGORIES_LABEL, availabilityMap, type Availability, dishesForTab, EMPTY_CATEGORY, type Extra, fromPriceCents,
+  ALL_CATEGORIES, ALL_CATEGORIES_LABEL, availabilityMap, type Availability, dishesForTab, EMPTY_CATEGORY, type Extra, fromPriceCents, isSoldOut,
   lineTotalCents, MAX_QTY, MAX_TEXT, type Portion, selectionError,
 } from "@/lib/menu";
 import { cartTotalCents } from "@/lib/cart";
@@ -60,12 +60,11 @@ export async function loadMenu(localId: string): Promise<MenuData> {
 }
 
 const REFRESH_MS = 30_000;
-const soldOut = (a: Availability | undefined) => !!a && !a.available;
 /** C17: la foto funde al cargar; si falla queda el fondo del contenedor, como antes. */
 const markLoaded = (e: SyntheticEvent<HTMLImageElement>) => { e.currentTarget.dataset.loaded = "true"; };
 
-export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onAccount, onRejoin }: {
-  localId: string; sessionId: string; canOrder: boolean; localName: string; tableNumber: number; onAccount: () => void;
+export function Menu({ localId, sessionId, canOrder, locationCheck, localName, tableNumber, onAccount, onRejoin }: {
+  localId: string; sessionId: string; canOrder: boolean; locationCheck: boolean; localName: string; tableNumber: number; onAccount: () => void;
   /** La mesa se cerró y el comensal sigue pidiendo: abre la mesa otra vez. */
   onRejoin: () => Promise<void>;
 }) {
@@ -98,15 +97,23 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
   }, [notice]);
   const [cart, setCart] = useState<CartLine[]>([]);
   const [showCart, setShowCart] = useState(false);
+  const [askLocation, setAskLocation] = useState(locationCheck);
   const [showStatus, setShowStatus] = useState(false);
   const [sessionPulse, setSessionPulse] = useState(0); // sube con cada aviso o reconexión del canal de la sesión
   const [closed, setClosed] = useState(false);
+  const tableId = useRef<string | null>(null);
 
   // D13 cierra la mesa sola (saldo 0 y nada en curso). Sin esto el comensal seguiría en el menú y al pedir vería un error.
   useEffect(() => {
-    void createBrowserSupabaseClient().from("table_sessions").select("status").eq("id", sessionId).maybeSingle()
-      .then(({ data: s }) => { if (s?.status === "closed") setClosed(true); });
-  }, [sessionId, sessionPulse]);
+    void createBrowserSupabaseClient().from("table_sessions").select("status, table_id").eq("id", sessionId).maybeSingle()
+      .then(({ data: s }) => {
+        if (!s) return;
+        if (s.status === "closed") setClosed(true);
+        // El mesero trasladó la mesa: join_table devuelve la misma sesión con el número nuevo.
+        if (tableId.current && tableId.current !== s.table_id) void onRejoin();
+        tableId.current = s.table_id;
+      });
+  }, [sessionId, sessionPulse, onRejoin]);
 
   const refreshAvailability = useCallback(async () => {
     const res = await callRpc<Availability[]>("menu_availability", { p_local: localId });
@@ -130,10 +137,10 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
     })().catch(() => setError(true));
 
     // Los cambios de pedidos de la mesa avisan por el tópico de la sesión; el intervalo cubre el resto
-    // (interruptores del plato, reservas vencidas).
+    // (interruptores del plato, reservas vencidas, avisos perdidos).
     const pulse = () => setSessionPulse((n) => n + 1);
     const stop = watchSession(client, sessionId, () => { void refreshAvailability(); pulse(); }, pulse);
-    const timer = setInterval(() => void refreshAvailability(), REFRESH_MS);
+    const timer = setInterval(() => { void refreshAvailability(); pulse(); }, REFRESH_MS);
     return () => {
       clearInterval(timer);
       stop();
@@ -258,7 +265,7 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
           <m.ul key={tab} layout="position" transition={{ layout: SPRING.layout }} className="flex flex-col gap-3">
             {dishes.flatMap((d, i) => {
               const a = avail.get(d.id);
-              const out = soldOut(a);
+              const out = isSoldOut(avail, d.id);
               const from = fromPriceCents(d.dish_portions);
               const src = imageUrl(d.image_path);
               // En "Ver todos" cada categoría abre con su título.
@@ -388,6 +395,7 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
         <Cart key="cart"
           items={cart} sessionId={sessionId} tableNumber={tableNumber} names={new Map(data.dishes.map((d) => [d.id, d.name]))}
           detail={cartDetail} imageUrl={(id) => imageUrl(dishById.get(id)?.image_path ?? null)}
+          askLocation={askLocation} onLocated={() => setAskLocation(false)}
           onChange={refreshCart} onClose={() => setShowCart(false)} onStatus={() => { setShowCart(false); setShowStatus(true); }}
         />
         )}

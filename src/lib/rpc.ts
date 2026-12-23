@@ -1,4 +1,4 @@
-import { isBusinessErrorCode, type RpcErrorCode } from "./errors";
+import { dbErrorCode, type RpcErrorCode } from "./errors";
 import { createBrowserSupabaseClient } from "./supabase/browser";
 
 export type RpcResult<T> =
@@ -13,10 +13,8 @@ export async function callRpc<T = unknown>(
 
   if (!error) return { ok: true, data: data as T | null };
 
-  if (error.code === "P0001") {
-    const code = isBusinessErrorCode(error.message) ? error.message : "unknown";
-    return { ok: false, code, retryable: false };
-  }
+  const code = dbErrorCode(error);
+  if (error.code === "P0001" || code !== "unknown") return { ok: false, code, retryable: false };
 
   // A fetch failure has no HTTP status. Cancellation and malformed requests
   // are also reported with status 0, but should not be retried.

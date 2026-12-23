@@ -1,11 +1,13 @@
 "use client";
 
-import { Check, Copy } from "lucide-react";
+import { MapPin } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { CopyButton } from "@/components/copy-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { getPosition } from "@/lib/geo";
 import { QR_MIME_TYPES } from "@/lib/local-settings";
 import { useActionForm } from "@/lib/use-action-form";
 
@@ -19,25 +21,37 @@ export type SettingsValues = {
   dayCloseHour: number;
   readyTimeoutMin: number;
   qrUrl: string | null;
+  location: string;
 };
 
 export function SettingsForm({ v }: { v: SettingsValues }) {
   const { state, pending, form } = useActionForm<SettingsState>(saveLocalSettings, { error: null });
-  const [copied, setCopied] = useState<boolean | null>(null); // null: sin copiar; false: el navegador no dejó copiar
+  const [location, setLocation] = useState(v.location);
+  const [locating, setLocating] = useState(false);
+  const [locationNote, setLocationNote] = useState<{ error: boolean; text: string } | null>(null);
   // Navegación completa: la caché del router del cliente serviría los valores anteriores.
   useEffect(() => { if (state.done) window.location.replace("/admin/ajustes?guardado=1"); }, [state.done]);
-  const copy = () => navigator.clipboard.writeText(v.staffCode).then(() => setCopied(true), () => setCopied(false));
+  async function locate() {
+    setLocating(true);
+    const result = await getPosition();
+    setLocating(false);
+    if (!result.ok) return setLocationNote({ error: true, text: result.error });
+    const { lat, lng, accuracy } = result.value;
+    // Una computadora suele ubicarse por internet, con kilómetros de error: guardarla mandaría lejos a todos.
+    if (accuracy > 100) return setLocationNote({ error: true, text: `La ubicación tiene ${Math.round(accuracy)} m de error. Hazlo desde un celular dentro del local o pega las coordenadas de Google Maps.` });
+    setLocation(`${lat.toFixed(6)}, ${lng.toFixed(6)}`);
+    setLocationNote({ error: false, text: "Ubicación lista. Toca «Guardar ajustes»." });
+  }
   return <form {...form} className="mt-6 grid max-w-3xl gap-6">
     <section className={`${card} p-4`}>
       <h2 className="text-lg font-semibold text-ink">Acceso del personal</h2>
       <p className="mt-1 text-[13px] text-ink-muted">Tu equipo escribe este código la primera vez que ingresa desde un dispositivo.</p>
       <div className="mt-4 grid gap-2">
         <Label htmlFor="staff_code" className={label}>Código del local</Label>
-        <div className="flex gap-2">
-          <Input id="staff_code" value={v.staffCode} readOnly className={`${inp} bg-bg font-mono text-base font-bold tracking-widest sm:max-w-60`} />
-          <Button type="button" variant="outline" onClick={() => void copy()} className={btn}>{copied ? <Check aria-hidden /> : <Copy aria-hidden />}{copied ? "Copiado" : "Copiar código"}</Button>
+        <div className="flex flex-wrap gap-2">
+          <Input id="staff_code" value={v.staffCode} readOnly className={`${inp} max-w-60 flex-1 bg-bg font-mono text-base font-bold tracking-widest`} />
+          <CopyButton text={v.staffCode} label="Copiar código" className={btn} />
         </div>
-        {copied === false && <p role="alert" className="text-sm text-brand-strong">No se pudo copiar. Selecciona el código y cópialo a mano.</p>}
       </div>
     </section>
     <section className={`${card} p-4`}>
@@ -55,6 +69,18 @@ export function SettingsForm({ v }: { v: SettingsValues }) {
           <Input id="day_close_hour" name="day_close_hour" type="number" min={0} max={23} step={1} defaultValue={v.dayCloseHour} required className={inp} /></div>
         <div className="grid gap-2"><Label htmlFor="ready_timeout_min" className={label}>Espera de pedido listo (minutos, 1-60)</Label>
           <Input id="ready_timeout_min" name="ready_timeout_min" type="number" min={1} max={60} step={1} defaultValue={v.readyTimeoutMin} required className={inp} /></div>
+      </div>
+    </section>
+    <section id="ubicacion" className={`${card} scroll-mt-22 p-4`}>
+      <h2 className="text-lg font-semibold text-ink">Ubicación del local</h2>
+      <p className="mt-1 text-[13px] text-ink-muted">Evita pedidos falsos de quien tiene una foto del QR. Si el comensal comparte su ubicación y está en el local, su pedido entra directo a cocina; si no, el mesero lo confirma. No funciona con el modo «Con aprobación del mesero», que confirma todo.</p>
+      <div className="mt-4 grid gap-2"><Label htmlFor="location" className={label}>Latitud y longitud (vacío = sin ubicación)</Label>
+        <div className="flex flex-wrap gap-2">
+          <Input id="location" name="location" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="-17.78330, -63.18210" className={`${inp} max-w-80 min-w-52 flex-1`} />
+          <Button type="button" variant="outline" disabled={locating} onClick={() => void locate()} className={btn}><MapPin aria-hidden />{locating ? "Buscando…" : "Usar mi ubicación actual"}</Button>
+        </div>
+        {locationNote && <p role={locationNote.error ? "alert" : "status"} className={`text-sm ${locationNote.error ? "text-brand-strong" : "text-ink-muted"}`}>{locationNote.text}</p>}
+        <p className="text-[13px] text-ink-muted">Hazlo dentro del local, con un celular. También puedes copiarla de Google Maps: mantén presionado el lugar y copia los números.</p>
       </div>
     </section>
     <section className={`${card} p-4`}>

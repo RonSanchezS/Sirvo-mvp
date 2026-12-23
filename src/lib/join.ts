@@ -8,6 +8,8 @@ export type JoinResult = {
   opened_via: "qr" | "nfc" | "mesero";
   can_order: boolean;
   needs_first_confirmation: boolean;
+  /** Compartir la ubicación hace que el pedido entre directo (falta si la migración aún no se aplicó). */
+  location_check?: boolean;
 };
 
 export const NOT_ORDERING_NOTICE = "El local no está recibiendo pedidos";

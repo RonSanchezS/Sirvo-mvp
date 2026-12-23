@@ -14,7 +14,7 @@ import { SkeletonList } from "@/components/ui/skeleton";
 import { clearOrderKey, getOrderKey } from "@/lib/cart";
 import { getErrorMessage } from "@/lib/errors";
 import {
-  ALL_CATEGORIES, ALL_CATEGORIES_LABEL, type Availability, availabilityMap, dishesForTab, EMPTY_CATEGORY, fromPriceCents,
+  ALL_CATEGORIES, ALL_CATEGORIES_LABEL, type Availability, availabilityMap, dishesForTab, EMPTY_CATEGORY, fromPriceCents, isSoldOut,
 } from "@/lib/menu";
 import { formatBs } from "@/lib/money";
 import { LIST_ITEM } from "@/lib/motion";
@@ -23,7 +23,7 @@ import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
 
 import { CANCEL, DANGER, DIALOG } from "./styles";
 
-const RETRY_MSG = "No pudimos enviar el pedido. Toca Reintentar.";
+const RETRY_MSG = "El pedido no se envió: falló la conexión. Toca Reintentar.";
 
 /** "Agregar pedido" (F5.3): el mismo menú y detalle del comensal; el carrito vive aquí y va directo a cocina. */
 export function WaiterOrder({ localId, sessionId, tableNumber, onClose, onSent }: {
@@ -70,6 +70,17 @@ export function WaiterOrder({ localId, sessionId, tableNumber, onClose, onSent }
     // Un error de negocio no se reintenta: la próxima intención usa otra clave.
     if (!res.retryable) clearOrderKey(sessionStorage, scope);
     setError(res.retryable ? RETRY_MSG : getErrorMessage(res.code));
+    if (res.code !== "insufficient_availability") return;
+    // Se vuelve a leer para señalar cuál de los platos elegidos ya no alcanza.
+    const fresh = await callRpc<Availability[]>("menu_availability", { p_local: localId });
+    if (fresh.ok) setAvail(availabilityMap(fresh.data ?? []));
+  }
+
+  function shortage(dishId: string): string | null {
+    if (isSoldOut(avail, dishId)) return "Agotado: quítalo";
+    const left = avail.get(dishId)?.remaining ?? null;
+    const asked = picked.reduce((n, i) => (i.dish_id === dishId ? n + i.qty : n), 0);
+    return left !== null && asked > left ? `Solo ${left === 1 ? "queda 1" : `quedan ${left}`}` : null;
   }
 
   const total = picked.reduce((s, i) => s + i.unit_price_cents * i.qty, 0);
@@ -115,6 +126,9 @@ export function WaiterOrder({ localId, sessionId, tableNumber, onClose, onSent }
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-base font-semibold text-ink">{i.qty} × {i.label}</span>
                   <span className="block text-sm text-ink-muted">{formatBs(i.unit_price_cents * i.qty)}</span>
+                  {shortage(i.dish_id) && (
+                    <span className="flex items-center gap-1 text-sm font-semibold text-brand-strong"><Ban aria-hidden="true" className="size-4 shrink-0" />{shortage(i.dish_id)}</span>
+                  )}
                 </span>
                 <button type="button" aria-label={`Quitar ${i.label}`} disabled={busy}
                   onClick={() => setPicked(picked.filter((_, k) => k !== n))}
@@ -129,7 +143,7 @@ export function WaiterOrder({ localId, sessionId, tableNumber, onClose, onSent }
         {menu && !dishes.length && <p className="py-6 text-center text-ink-muted">{EMPTY_CATEGORY}</p>}
         <ul className="flex flex-col gap-2">
           {dishes.map((d) => {
-            const out = avail.get(d.id)?.available === false;
+            const out = isSoldOut(avail, d.id);
             const from = fromPriceCents(d.dish_portions);
             return (
               <li key={d.id} className={`${CARD} flex min-w-0 items-center justify-between gap-3 p-3`}>

@@ -1,9 +1,9 @@
 "use client";
 
 import { Ban, CircleCheck } from "lucide-react";
-import { useActionState } from "react";
 
 import { availabilityLabel } from "@/lib/catalog";
+import { useActionForm } from "@/lib/use-action-form";
 
 import { setAvailabilityAction, type AvailabilityState } from "./actions";
 
@@ -11,9 +11,9 @@ const init: AvailabilityState = { error: null };
 
 /** Interruptor táctil de 48 px o más; el estado va escrito, no solo en color. */
 export function AvailabilityToggle({ id, name, available }: { id: string; name: string; available: boolean }) {
-  const [s, action, pending] = useActionState(setAvailabilityAction, init);
+  const { state: s, pending, form } = useActionForm(setAvailabilityAction, init);
   const Icon = available ? CircleCheck : Ban;
-  return <form action={action}>
+  return <form {...form}>
     <input type="hidden" name="id" value={id} />
     <input type="hidden" name="available" value={String(!available)} />
     <button type="submit" role="switch" aria-checked={available} aria-label={name} disabled={pending}

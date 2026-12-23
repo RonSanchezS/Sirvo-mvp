@@ -7,7 +7,7 @@ import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { createStaff, deactivateStaff, resetStaffPin, type StaffDeps } from "@/lib/staff-management";
 
-export type StaffState = { error: string | null; pin?: string; name?: string; done?: boolean };
+export type StaffState = { error: string | null; pin?: string; name?: string; phone?: string; done?: boolean };
 
 // RPC con la sesión del manager (RLS y auditoría); Auth con la clave de servicio.
 async function context() {
@@ -30,11 +30,11 @@ export async function createStaffAction(_prev: StaffState, form: FormData): Prom
     name: form.get("name"), phone: form.get("phone"), roles: form.getAll("roles"),
   }).catch((e: unknown) => {
     console.error("createStaffAction: excepción inesperada", e instanceof Error ? e.name : typeof e);
-    return { ok: false as const, error: "No se pudo crear la cuenta. Intenta de nuevo." };
+    return { ok: false as const, error: "No se creó la cuenta: falló el servidor. Intenta de nuevo en un momento." };
   });
   if (!result.ok) return { error: result.error };
   revalidatePath("/admin/personal");
-  return { error: null, pin: result.pin, name: String(form.get("name")).trim(), done: true };
+  return { error: null, pin: result.pin, name: String(form.get("name")).trim(), phone: String(form.get("phone")), done: true };
 }
 
 export async function resetPinAction(_prev: StaffState, form: FormData): Promise<StaffState> {

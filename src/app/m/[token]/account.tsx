@@ -34,14 +34,20 @@ export function AccountView({ sessionId, localName, tableNumber, onClose }: {
     void callRpc("call_waiter", { p_session: sessionId, p_kind: "cuenta" }).then((res) => setBillAsked(res.ok));
   }, [sessionId, attempt]);
 
+  // Se vuelve a leer sola: otro comensal pide o el mesero cobra una parte con esta pantalla abierta.
   useEffect(() => {
-    void callRpc<Account>("get_account", { p_session: sessionId }).then((res) => {
+    let first = true; // los datos fiscales solo se rellenan una vez: no se pisa lo que se está escribiendo
+    const load = () => void callRpc<Account>("get_account", { p_session: sessionId }).then((res) => {
       if (!res.ok || !res.data) return setError(true);
       const f = res.data.fiscal;
       setError(false);
       setAccount(res.data);
-      if (f) { setNit(f.nit_ci); setName(f.razon_social); setPhone(f.phone ?? ""); setConsent(f.phone_consent); }
+      if (f && first) { setNit(f.nit_ci); setName(f.razon_social); setPhone(f.phone ?? ""); setConsent(f.phone_consent); }
+      first = false;
     });
+    load();
+    const timer = setInterval(load, 15_000);
+    return () => clearInterval(timer);
   }, [sessionId, attempt]);
   const retry = () => { setBillAsked(null); setAttempt((n) => n + 1); };
 

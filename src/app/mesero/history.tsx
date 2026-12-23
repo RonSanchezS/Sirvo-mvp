@@ -30,7 +30,7 @@ export function ShiftHistory({ version }: { version: number }) {
     return () => { live = false; };
   }, [version]);
 
-  if (error) return <p role="alert" className="text-ink">No pudimos cargar el historial. Revisa tu conexión.</p>;
+  if (error) return <p role="alert" className="text-ink">No pudimos cargar el historial: falló la conexión. Vuelve a abrir esta pantalla.</p>;
   if (!rows) return <SkeletonList label="Cargando historial…" rows={3} itemClassName="h-[182px]" />;
   if (!rows.length) {
     return (

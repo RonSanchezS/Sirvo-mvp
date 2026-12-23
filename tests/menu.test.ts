@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ALL_CATEGORIES, availabilityMap, dishesForTab, fromPriceCents, lineTotalCents, selectionError } from "@/lib/menu";
+import { ALL_CATEGORIES, availabilityMap, dishesForTab, fromPriceCents, isSoldOut, lineTotalCents, selectionError } from "@/lib/menu";
 
 const base = { portionId: "p1", allergyNote: "", notes: "", qty: 1 };
 
@@ -36,5 +36,10 @@ describe("menu", () => {
   });
   it("indexes availability by dish", () => {
     expect(availabilityMap([{ dish_id: "d", available: false, remaining: 0 }]).get("d")?.available).toBe(false);
+  });
+  it("treats a dish hidden during the visit as sold out, but only once availability was read", () => {
+    const avail = availabilityMap([{ dish_id: "d", available: true, remaining: null }, { dish_id: "x", available: false, remaining: 0 }]);
+    expect(["d", "x", "hidden"].map((id) => isSoldOut(avail, id))).toEqual([false, true, true]);
+    expect(isSoldOut(new Map(), "d")).toBe(false);
   });
 });

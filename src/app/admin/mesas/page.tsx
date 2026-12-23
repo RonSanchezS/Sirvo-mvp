@@ -1,4 +1,4 @@
-import { ChevronDown, Nfc, Printer } from "lucide-react";
+import { ChevronDown, Info, Nfc, Printer } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
@@ -23,16 +23,27 @@ async function Mesas() {
     client.from("zones").select("id, name").eq("local_id", local.id).order("name"),
     client.from("tables").select("id, number, zone_id, active, nfc_token").eq("local_id", local.id).order("number"),
   ]);
-  return <div className={columns}>
+  const guide = <details open={!tables?.length} className={`${card} group mt-6 text-sm text-ink`}>
+    <summary className={`${summaryRow} min-h-12 px-4 font-semibold`}>
+      <Info aria-hidden className="size-5 text-brand-strong" /><span className="flex-1">Cómo crear tus mesas</span>
+      <ChevronDown aria-hidden className="size-5 text-ink-muted transition-transform group-open:rotate-180" />
+    </summary>
+    <ol className="grid list-decimal gap-1 pr-4 pb-4 pl-9">
+      <li>Crea las mesas por números: «Desde 1, Hasta 10» crea diez de una vez.</li>
+      <li>Imprime sus QR y pega cada uno en su mesa.</li>
+      <li>Las zonas son opcionales. Úsalas para agrupar mesas (Salón, Terraza) o para repartirlas entre meseros.</li>
+    </ol>
+  </details>;
+  return <>{guide}<div className={columns}>
     <div className="grid gap-6">
       <section className={`${card} p-4`}>
-        <h2 className="text-lg font-semibold text-ink">Zonas</h2>
-        <ZoneForm />
-        <ul className="mt-3 grid gap-1">{(zones ?? []).map((z) => <ZoneRow key={z.id} zone={z} />)}</ul>
+        <h2 className="text-lg font-semibold text-ink">Crear mesas</h2>
+        <BulkForm zones={zones ?? []} />
       </section>
       <section className={`${card} p-4`}>
-        <h2 className="text-lg font-semibold text-ink">Crear mesas en bloque para zona</h2>
-        <BulkForm zones={zones ?? []} />
+        <h2 className="text-lg font-semibold text-ink">Zonas (opcional)</h2>
+        <ZoneForm />
+        <ul className="mt-3 grid gap-1">{(zones ?? []).map((z) => <ZoneRow key={z.id} zone={z} />)}</ul>
       </section>
     </div>
 
@@ -55,13 +66,13 @@ async function Mesas() {
         </ol>
         <p className="mt-2 px-4 pb-4">Si rotas el NFC, vuelve a grabar la etiqueta: la anterior deja de servir.</p>
       </details>
-      {!tables?.length && <p className="p-4 text-sm text-ink-muted">Aún no hay mesas.</p>}
+      {!tables?.length && <p className="p-4 text-sm text-ink-muted">Aún no hay mesas. Créalas en «Crear mesas»: no necesitas zonas.</p>}
       <ul>
         {(tables ?? []).map((t) => <TableRow key={t.id} zones={zones ?? []}
           t={{ id: t.id, number: t.number, zoneId: t.zone_id, active: t.active, nfcUrl: tableUrl(base, t.nfc_token) }} />)}
       </ul>
     </section>
-  </div>;
+  </div></>;
 }
 
 export default function MesasPage() {
