@@ -40,6 +40,6 @@ describe("RPC error messages", () => {
 
   it("does not surface unknown messages or inherited object keys", () => {
     expect(isBusinessErrorCode("__proto__")).toBe(false);
-    expect(getErrorMessage("unknown")).toBe("Algo salió mal. Intenta de nuevo.");
+    expect(getErrorMessage("unknown")).toBe("Falló el servidor. Intenta de nuevo en un momento.");
   });
 });

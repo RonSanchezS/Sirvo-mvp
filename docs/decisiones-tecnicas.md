@@ -153,6 +153,16 @@ Medición con `scripts/medir-js.mjs` sobre `/m/abcdefghijklmnopqrstuv` (`npm run
 - **Saldo solo con lo confirmado:** `session_balance`, `session_balance_v` y `get_account` no cuentan los ítems de pedidos QR "por confirmar"; "Cobrar" (también "Por ítems") y "Tu cuenta" solo muestran lo que el mesero ya confirmó. Confirmado con producto (19/12/2026).
 - **Cobro "Por ítems":** `register_item_payment(p_session, p_method, p_items, p_reference, p_idempotency_key)` cobra exactamente los platos elegidos: el monto sale de sus precios y cada plato queda en `payment_items` (clave primaria por plato), así no se puede cobrar dos veces (`item_already_paid`), ni con dos meseros a la vez. En el diálogo, los platos pagados se ven tachados con "Pagado" y no se pueden marcar. "Todo el saldo", "Partes iguales" y un monto escrito a mano siguen en `register_payment` y no marcan platos; escribir un monto suelta el atajo elegido. Aprobado por producto (19/12/2026).
 
+## Mensajes claros, ubicación y mesas (23 de diciembre de 2026)
+
+- **Errores:** cada mensaje dice qué falló. Sin conexión, falla del servidor, permiso, sesión vencida y dato inválido tienen textos distintos (`src/lib/errors.ts`). El código real solo va al log del servidor.
+- **Pedidos falsos con una foto del QR:** el dueño puede guardar la ubicación del local en Ajustes. Con ubicación, la confianza es por celular y no por mesa: el pedido va directo a cocina si ese celular comprobó que está en el local (150 m más la precisión declarada, con tope de 100 m) o si el personal ya le confirmó un pedido en esa sesión. Si no, espera al mesero. Compartir la ubicación es opcional y no se guarda: solo `session_devices.location_verified`. Sin ubicación configurada, por NFC o con «Con aprobación del mesero», la regla no cambia. Límite conocido: un celular puede falsear su GPS.
+- **Sobrescribir mesas:** `tables_bulk_create(..., p_overwrite)` pasa las mesas existentes del rango a la zona elegida y las activa. No cambia su QR, su NFC ni su historial, para no invalidar lo impreso. Se audita como `overwrite_tables`.
+- **Panel del local:** ya no repite el menú lateral. Muestra ventas, pedidos y mesas ocupadas de hoy, y los pasos de configuración que faltan.
+- **Términos:** una escritura fallida se reintenta una vez (`accept_terms` es idempotente) y una lectura fallida ya no cuenta como «no aceptó».
+- **Avisos del mesero:** la pantalla dice por qué no se activaron. En Vercel faltaban las variables VAPID e `INTERNAL_WEBHOOK_SECRET` (runbook, sección 1).
+- **Textos legales:** versión 2026-12-23, sin partes pendientes. Los dueños los aceptan de nuevo. Sigue pendiente la revisión de un abogado (P4.1).
+
 ## F7.3 · Accesibilidad (SCRUM-41)
 
 - `e2e/accesibilidad.spec.ts` usa `@axe-core/playwright@~4.14.1` con las etiquetas `wcag2a`, `wcag2aa`, `wcag21a` y `wcag21aa`. Falla con cualquier violación `serious` o `critical`; las `moderate` y `minor` solo se imprimen (`[a11y] ruta: regla (impacto) ×n`). Las reglas `best-practice` (landmarks, `page-has-heading-one`) no entran en el criterio.

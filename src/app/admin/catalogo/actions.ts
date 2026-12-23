@@ -8,7 +8,7 @@ import {
   DISH_IMAGE_EXTENSIONS, parseName, parsePortions, parsePosition, parsePriceCents, parseQuota, validateDishImage,
 } from "@/lib/catalog";
 import { requireRoles } from "@/lib/auth/staff";
-import { getErrorMessage } from "@/lib/errors";
+import { dbErrorCode, getErrorMessage } from "@/lib/errors";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 export type CatalogState = { error: string | null; done?: string };
@@ -27,7 +27,7 @@ function fail(error: DbError, intent: string): CatalogState {
   if (error.code === "23514") return { error: "Revisa los valores: los precios no pueden ser negativos y el cupo debe ser mayor que 0." };
   if (error.code === "P0001" && error.message === "invalid_state" && intent === "portion_delete")
     return { error: "Un plato debe conservar al menos una porción." };
-  return { error: getErrorMessage(error.code === "P0001" ? error.message : error.code === "42501" ? "forbidden" : "unknown") };
+  return { error: getErrorMessage(dbErrorCode(error)) };
 }
 
 // Una sola acción con intención: todo corre con la sesión del manager; RLS y las RPC deciden.
@@ -54,7 +54,7 @@ export async function catalogAction(_: CatalogState, form: FormData): Promise<Ca
     if (bad) return { error: bad };
     const path = `${lid}/${randomUUID()}.${DISH_IMAGE_EXTENSIONS[file.type]}`;
     const { error } = await client.storage.from("dish-images").upload(path, file, { contentType: file.type });
-    return error ? { error: getErrorMessage("forbidden") } : path;
+    return error ? { error: `No se subió la foto: ${error.message.includes("row-level") ? "tu cuenta no puede escribir en este local" : "falló el almacenamiento, intenta de nuevo"}.` } : path;
   };
   const removeImage = async (path: string | null | undefined) => {
     if (path) await client.storage.from("dish-images").remove([path]);

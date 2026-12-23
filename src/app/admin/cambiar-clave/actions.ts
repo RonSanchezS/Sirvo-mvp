@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
+import { getErrorMessage } from "@/lib/errors";
 import { hasAcceptedCurrentTerms } from "@/lib/auth/terms";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
@@ -25,7 +26,9 @@ export async function changePassword(_previous: PasswordState, data: FormData): 
   if (lookupError || !owner) return { error: "No se puede cambiar la contraseña desde esta página." };
   if (!owner.must_change_password) return { error: null, done: true }; // reenvío tras un cambio ya hecho
   const { error: updateError } = await client.auth.updateUser({ password: parsed.data.password });
-  if (updateError) return { error: "No se pudo cambiar la contraseña. Intenta de nuevo." };
+  if (updateError) return { error: updateError.code === "same_password" ? "Usa una contraseña distinta de la temporal."
+    : updateError.code === "weak_password" ? "Esa contraseña es fácil de adivinar. Elige otra."
+    : `No se cambió la contraseña. ${getErrorMessage("unknown")}` };
   const { error: metadataError } = await admin.auth.admin.updateUserById(id, { user_metadata: { must_change_password: false } });
   if (metadataError) return { error: "La contraseña cambió, pero falta completar el proceso. Inténtalo de nuevo." };
   const { error: flagError } = await admin.from("staff").update({ must_change_password: false }).eq("id", owner.id);

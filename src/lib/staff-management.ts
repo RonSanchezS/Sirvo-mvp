@@ -1,7 +1,7 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { z } from "zod";
 
-import { getErrorMessage } from "./errors";
+import { dbErrorCode, getErrorMessage } from "./errors";
 import { derivePassword, staffEmail, validatePin } from "./pin";
 
 export const ASSIGNABLE_ROLES = ["encargado", "cajero", "mesero", "cocina"] as const;
@@ -32,7 +32,7 @@ export type StaffResult<T = object> = ({ ok: true } & T) | { ok: false; error: s
 export function rpcMessage(error: NonNullable<RpcError>): string {
   if (error.code === "23505") return "Ya existe una persona con ese celular en este local.";
   if (error.code === "23514") return "El celular debe tener 8 dígitos.";
-  return getErrorMessage(error.code === "P0001" ? error.message : "unknown");
+  return getErrorMessage(dbErrorCode(error as { code?: string; message: string }));
 }
 
 /** PIN temporal de 6 dígitos que supera validatePin. */
@@ -52,7 +52,7 @@ export async function createStaff(
   const { name, phone, roles } = parsed.data;
   const id = newId();
   const pin = newPin();
-  const fail = { ok: false as const, error: "No se pudo crear la cuenta. Intenta de nuevo." };
+  const fail = { ok: false as const, error: "No se creó la cuenta: falló el servicio de acceso. Intenta de nuevo en un momento." };
 
   // Antes de crear nada: si falta STAFF_PIN_PEPPER no queda ninguna fila a medias.
   let password: string;
@@ -60,7 +60,7 @@ export async function createStaff(
     password = derivePassword(id, pin);
   } catch (e) {
     console.error("staff_create: no se pudo derivar la clave", errorName(e));
-    return fail;
+    return { ok: false, error: "No se creó la cuenta: falta configurar el PIN del personal en el servidor. Avisa a Sirvo." };
   }
 
   const created = await deps.rpc("staff_create", { p_id: id, p_local: localId, p_name: name, p_phone: phone, p_roles: roles });
@@ -110,7 +110,7 @@ export async function resetStaffPin(
   const { data, error } = await deps.rpc("staff_reset_pin", { p_id: staffId });
   if (error) return { ok: false, error: rpcMessage(error) };
   const { error: authError } = await deps.auth.updateUserById(data as string, { password: derivePassword(staffId, pin) });
-  if (authError) return { ok: false, error: "No se pudo aplicar el PIN temporal. Intenta de nuevo." };
+  if (authError) return { ok: false, error: "No se cambió el PIN: falló el servicio de acceso. Intenta de nuevo en un momento." };
   return { ok: true, pin };
 }
 
@@ -119,6 +119,6 @@ export async function deactivateStaff(deps: StaffDeps, staffId: string): Promise
   const { data, error } = await deps.rpc("staff_deactivate", { p_id: staffId });
   if (error) return { ok: false, error: rpcMessage(error) };
   const { error: authError } = await deps.auth.updateUserById(data as string, { ban_duration: BAN_DURATION });
-  if (authError) return { ok: false, error: "La persona quedó inactiva, pero falta bloquear su acceso. Intenta de nuevo." };
+  if (authError) return { ok: false, error: "La persona quedó inactiva, pero falló el bloqueo de su acceso. Toca «Desactivar» otra vez." };
   return { ok: true };
 }

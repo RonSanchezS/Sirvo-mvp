@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCaption, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireRoles } from "@/lib/auth/staff";
-import { getErrorMessage } from "@/lib/errors";
+import { dbErrorCode, getErrorMessage } from "@/lib/errors";
 import { formatBs } from "@/lib/money";
 import { businessDay, isValidRange, type Report } from "@/lib/report";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
@@ -49,7 +49,7 @@ async function Reporte({ desde, hasta }: Params) {
 
     {error || !report ? (
       <p role="alert" className="mt-4 text-sm text-brand-strong">
-        {error?.code === "P0001" ? getErrorMessage(error.message) : "No pudimos cargar el reporte. Intenta de nuevo."}
+        {error ? getErrorMessage(dbErrorCode(error)) : "El reporte llegó vacío. Recarga la página."}
       </p>
     ) : report.days.length === 0 ? (
       <p role="status" className={`${card} mt-6 p-4 text-sm text-ink-muted`}>No hay ventas entre el {dmy(from)} y el {dmy(to)}.</p>

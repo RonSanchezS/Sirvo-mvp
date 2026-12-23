@@ -13,8 +13,8 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
     <html lang="es">
       <body>
         <main style={{ padding: "2rem", fontFamily: "system-ui, sans-serif" }}>
-          <h1>Algo salió mal</h1>
-          <p>Intenta de nuevo. Si el problema sigue, avisa a la persona encargada.</p>
+          <h1>No se pudo abrir esta pantalla</h1>
+          <p>Falló el servidor o tu conexión a internet. Toca «Reintentar». Si sigue igual, avisa a la persona encargada{error.digest ? ` con este código: ${error.digest}` : ""}.</p>
           <button type="button" onClick={() => reset()}>Reintentar</button>
         </main>
       </body>

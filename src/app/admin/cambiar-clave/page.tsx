@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/password-input";
 import { Label } from "@/components/ui/label";
 import { AuthPage, authButton, authField } from "../auth-card";
 import { useActionForm } from "@/lib/use-action-form";
@@ -16,8 +16,8 @@ export default function ChangePasswordPage() {
   return <AuthPage title="Crea una contraseña nueva" description="Cambia la contraseña temporal para continuar.">
     <form {...form} className="mt-8 flex flex-1 flex-col">
       <div className="grid gap-5 rounded-2xl border border-border bg-surface p-5">
-        <div className="grid gap-2"><Label htmlFor="password" className={label}>Nueva contraseña</Label><Input id="password" name="password" type="password" minLength={12} maxLength={128} autoComplete="new-password" required aria-describedby="hint" className={authField} /></div>
-        <div className="grid gap-2"><Label htmlFor="confirm" className={label}>Confirma la contraseña</Label><Input id="confirm" name="confirm" type="password" minLength={12} maxLength={128} autoComplete="new-password" required className={authField} /></div>
+        <div className="grid gap-2"><Label htmlFor="password" className={label}>Nueva contraseña</Label><PasswordInput id="password" name="password" minLength={12} maxLength={128} autoComplete="new-password" required aria-describedby="hint" className={authField} /></div>
+        <div className="grid gap-2"><Label htmlFor="confirm" className={label}>Confirma la contraseña</Label><PasswordInput id="confirm" name="confirm" minLength={12} maxLength={128} autoComplete="new-password" required className={authField} /></div>
         <p id="hint" className="text-[13px] text-ink-muted">Usa al menos 12 caracteres.</p>
         {state.error && <p role="alert" className="text-sm font-semibold text-brand-strong">{state.error}</p>}
       </div>

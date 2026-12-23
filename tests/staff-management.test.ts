@@ -79,7 +79,7 @@ describe("createStaff", () => {
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     const d = deps();
     expect(await createStaff(d, "l", { ...input, roles: [role] }, () => "s-1", () => "482913"))
-      .toEqual({ ok: false, error: "No se pudo crear la cuenta. Intenta de nuevo." });
+      .toEqual({ ok: false, error: "No se creó la cuenta: falta configurar el PIN del personal en el servidor. Avisa a Sirvo." });
     expect(d.rpc).not.toHaveBeenCalled();
     expect(JSON.stringify(spy.mock.calls)).not.toContain("482913");
     spy.mockRestore();

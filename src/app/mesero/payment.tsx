@@ -13,7 +13,7 @@ import { callRpc } from "@/lib/rpc";
 import { splitEqual, sumItems } from "@/lib/split";
 import type { StatusItem } from "@/lib/table-status";
 
-import { CANCEL, DANGER, DIALOG, REASON, SECONDARY } from "./styles";
+import { BTN, CANCEL, DANGER, DIALOG, REASON, SECONDARY } from "./styles";
 
 export type BillItem = StatusItem & { unit_price_cents: number; qty: number };
 type Method = "efectivo" | "qr";
@@ -24,6 +24,8 @@ const FIELD = "min-h-12 w-full rounded-card border border-border bg-bg px-3 text
 const PANEL = `${DIALOG} max-h-[90dvh] overflow-y-auto`;
 /** Atajo elegido: mismo relleno que el método de pago, más un check (el estado no depende solo del color). */
 const PICKED = "border-brand-strong bg-brand-strong text-white hover:bg-brand-strong";
+/** SECONDARY y PICKED no se suman: los dos fijan fondo y texto, y ganaba el fondo claro con el texto blanco. */
+const shortcut = (on: boolean) => (on ? `${BTN} border ${PICKED}` : SECONDARY);
 
 /** Centavos -> texto editable sin separador de miles, que parsePriceCents vuelve a leer. */
 const toInput = (cents: number) => (cents / 100).toFixed(2).replace(".", ",");
@@ -129,7 +131,7 @@ export function PaymentDialog({ open, onOpenChange, sessionId, tableNumber, bala
           <span className="text-base font-semibold text-ink">Atajos</span>
           <button type="button" disabled={balance <= 0} aria-pressed={mode === "todo"}
             onClick={() => { setMode("todo"); setPicked([]); setAmount(toInput(balance)); }}
-            className={`${SECONDARY} ${mode === "todo" ? PICKED : ""}`}>
+            className={shortcut(mode === "todo")}>
             {mode === "todo" && <Check aria-hidden="true" className="size-5 shrink-0" />}Todo el saldo · {formatBs(Math.max(balance, 0))}
           </button>
           <div className="flex items-center gap-2">
@@ -139,7 +141,7 @@ export function PaymentDialog({ open, onOpenChange, sessionId, tableNumber, bala
             </button>
             <button type="button" disabled={!split.length} aria-pressed={mode === "partes"}
               onClick={() => { setMode("partes"); setPicked([]); setAmount(toInput(split[0])); }}
-              className={`${SECONDARY} min-w-0 flex-1 ${mode === "partes" ? PICKED : ""}`}>
+              className={`${shortcut(mode === "partes")} min-w-0 flex-1`}>
               {mode === "partes" && <Check aria-hidden="true" className="size-5 shrink-0" />}Partes iguales ({parts})
             </button>
             <button type="button" aria-label="Más partes" disabled={parts >= 20} onClick={() => changeParts(parts + 1)}
@@ -150,7 +152,7 @@ export function PaymentDialog({ open, onOpenChange, sessionId, tableNumber, bala
           {split.length > 0 && <p className="text-sm text-ink-muted">{split.map((p) => formatBs(p)).join(" · ")}</p>}
           <button type="button" aria-pressed={mode === "items"} aria-expanded={mode === "items"}
             onClick={() => { setMode(mode === "items" ? null : "items"); if (mode !== "items") setAmount(picked.length ? toInput(sumItems(billable, picked)) : ""); }}
-            className={`${SECONDARY} ${mode === "items" ? PICKED : ""}`}>
+            className={shortcut(mode === "items")}>
             {mode === "items" && <Check aria-hidden="true" className="size-5 shrink-0" />}Por ítems
           </button>
           {mode === "items" && (

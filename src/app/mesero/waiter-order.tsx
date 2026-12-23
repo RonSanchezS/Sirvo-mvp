@@ -23,7 +23,7 @@ import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
 
 import { CANCEL, DANGER, DIALOG } from "./styles";
 
-const RETRY_MSG = "No pudimos enviar el pedido. Toca Reintentar.";
+const RETRY_MSG = "El pedido no se envió: falló la conexión. Toca Reintentar.";
 
 /** "Agregar pedido" (F5.3): el mismo menú y detalle del comensal; el carrito vive aquí y va directo a cocina. */
 export function WaiterOrder({ localId, sessionId, tableNumber, onClose, onSent }: {

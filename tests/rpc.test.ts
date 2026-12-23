@@ -24,6 +24,11 @@ describe("callRpc", () => {
     expect(rpc).toHaveBeenCalledTimes(1);
   });
 
+  it.each([["42501", "forbidden"], ["PGRST303", "not_authenticated"]])("explains %s as %s", async (dbCode, code) => {
+    rpc.mockResolvedValue({ data: null, error: { code: dbCode, message: "x" }, status: 401 });
+    await expect(callRpc("example")).resolves.toEqual({ ok: false, code, retryable: false });
+  });
+
   it("does not expose unknown server error details", async () => {
     rpc.mockResolvedValue({ data: null, error: { code: "P0001", message: "private database details" }, status: 400 });
     await expect(callRpc("example")).resolves.toEqual({ ok: false, code: "unknown", retryable: false });

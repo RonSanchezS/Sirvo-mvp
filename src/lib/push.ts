@@ -8,6 +8,8 @@ export type PushState = {
   standalone: boolean;
   permission: NotificationPermission | "unsupported";
   subscribed: boolean;
+  /** Por qué falló volver a guardar la suscripción al abrir la app. */
+  problem?: Exclude<EnableResult, "ok">;
 };
 
 export const isIos = (userAgent: string) => /iPhone|iPad|iPod/.test(userAgent);
@@ -34,12 +36,12 @@ export async function readPushState(): Promise<PushState> {
   return { ...base, permission: Notification.permission, subscribed };
 }
 
-export type EnableResult = "ok" | "denied" | "unsupported" | "error";
+export type EnableResult = "ok" | "denied" | "dismissed" | "unsupported" | "not_configured" | "worker" | "service" | "session" | "network" | "save";
 /** RN-01: llamar solo desde un gesto del usuario (requestPermission va primero, sin awaits antes). */
 export async function enablePush(): Promise<EnableResult> {
   if (!pushSupported()) return "unsupported";
   const permission = await Notification.requestPermission();
-  if (permission !== "granted") return "denied";
+  if (permission !== "granted") return permission === "denied" ? "denied" : "dismissed";
   return syncPush();
 }
 
@@ -54,21 +56,28 @@ export async function syncPush(): Promise<EnableResult> {
   if (Notification.permission !== "granted") return "denied";
   if (!key) {
     console.warn("[push] NEXT_PUBLIC_VAPID_PUBLIC_KEY is missing");
-    return "error";
+    return "not_configured";
   }
+  let step: "worker" | "service" = "worker";
   try {
     await navigator.serviceWorker.register("/sw.js", { scope: "/" });
-    const registration = await navigator.serviceWorker.ready;
+    // `ready` nunca falla: sin este límite, un service worker que no arranca dejaba el botón en "Activando…".
+    const registration = await Promise.race([
+      navigator.serviceWorker.ready,
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("service worker timeout")), 10_000)),
+    ]);
+    step = "service";
     const subscription = await subscribe(registration.pushManager, urlBase64ToUint8Array(key));
     const { endpoint, keys } = subscription.toJSON();
     const result = await callRpc("save_push_subscription", {
       p_endpoint: endpoint, p_p256dh: keys?.p256dh, p_auth: keys?.auth, p_user_agent: navigator.userAgent,
     });
     if (!result.ok) console.warn("[push] save failed", result.code);
-    return result.ok ? "ok" : "error";
+    if (result.ok) return "ok";
+    return result.code === "network" ? "network" : result.code === "forbidden" || result.code === "not_authenticated" ? "session" : "save";
   } catch (error) {
-    console.warn("[push] enable failed", error);
-    return "error";
+    console.warn("[push] enable failed", step, error);
+    return step;
   }
 }
 
