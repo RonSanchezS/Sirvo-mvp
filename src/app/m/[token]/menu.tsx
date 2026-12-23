@@ -64,8 +64,8 @@ const soldOut = (a: Availability | undefined) => !!a && !a.available;
 /** C17: la foto funde al cargar; si falla queda el fondo del contenedor, como antes. */
 const markLoaded = (e: SyntheticEvent<HTMLImageElement>) => { e.currentTarget.dataset.loaded = "true"; };
 
-export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onAccount, onRejoin }: {
-  localId: string; sessionId: string; canOrder: boolean; localName: string; tableNumber: number; onAccount: () => void;
+export function Menu({ localId, sessionId, canOrder, locationCheck, localName, tableNumber, onAccount, onRejoin }: {
+  localId: string; sessionId: string; canOrder: boolean; locationCheck: boolean; localName: string; tableNumber: number; onAccount: () => void;
   /** La mesa se cerró y el comensal sigue pidiendo: abre la mesa otra vez. */
   onRejoin: () => Promise<void>;
 }) {
@@ -98,6 +98,7 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
   }, [notice]);
   const [cart, setCart] = useState<CartLine[]>([]);
   const [showCart, setShowCart] = useState(false);
+  const [askLocation, setAskLocation] = useState(locationCheck);
   const [showStatus, setShowStatus] = useState(false);
   const [sessionPulse, setSessionPulse] = useState(0); // sube con cada aviso o reconexión del canal de la sesión
   const [closed, setClosed] = useState(false);
@@ -388,6 +389,7 @@ export function Menu({ localId, sessionId, canOrder, localName, tableNumber, onA
         <Cart key="cart"
           items={cart} sessionId={sessionId} tableNumber={tableNumber} names={new Map(data.dishes.map((d) => [d.id, d.name]))}
           detail={cartDetail} imageUrl={(id) => imageUrl(dishById.get(id)?.image_path ?? null)}
+          askLocation={askLocation} onLocated={() => setAskLocation(false)}
           onChange={refreshCart} onClose={() => setShowCart(false)} onStatus={() => { setShowCart(false); setShowStatus(true); }}
         />
         )}

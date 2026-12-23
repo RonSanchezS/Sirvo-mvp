@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, Banknote, CircleCheck, Clock, Minus, Plus, ReceiptText, Trash2, Utensils } from "lucide-react";
+import { Ban, Banknote, CircleCheck, Clock, MapPin, Minus, Plus, ReceiptText, Trash2, Utensils } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 import { useEffect, useRef, useState } from "react";
@@ -12,6 +12,7 @@ import {
   type CartItem, cartTotalCents, clearOrderKey, formatCountdown, getOrderKey, isExpired, msUntilExpiry, type RefreshResult,
   submitMessage, type SubmitResult,
 } from "@/lib/cart";
+import { getPosition } from "@/lib/geo";
 import { dinerErrorMessage } from "@/lib/join";
 import { formatBs } from "@/lib/money";
 import { CONFIRM, FADE, LIST_ITEM, SPRING } from "@/lib/motion";
@@ -19,16 +20,18 @@ import { callRpc } from "@/lib/rpc";
 
 import { CARD, ScreenHeader } from "./ui";
 
-const RETRY_MSG = "No pudimos enviar el pedido. Toca Reintentar.";
+const RETRY_MSG = "El pedido no se envió: falló la conexión. Toca Reintentar.";
 
 export type CartLine = CartItem & {
   removed_ingredient_ids: string[]; extra_ids: string[]; notes: string | null; allergens: string[]; allergy_note: string | null;
 };
 
 /** Carrito del comensal: cantidades, quitar, total congelado y aviso de vencimiento (RN-03, CA-03). */
-export function Cart({ items, sessionId, tableNumber, names, detail, imageUrl, onChange, onClose, onStatus }: {
+export function Cart({ items, sessionId, tableNumber, names, detail, imageUrl, askLocation, onLocated, onChange, onClose, onStatus }: {
   items: CartLine[]; sessionId: string; tableNumber: number; names: Map<string, string>;
-  detail: (item: CartLine) => string; imageUrl: (dishId: string) => string | null; onChange: () => Promise<void> | void; onClose: () => void;
+  detail: (item: CartLine) => string; imageUrl: (dishId: string) => string | null;
+  /** El local acepta directo a quien comprueba que está ahí. */
+  askLocation: boolean; onLocated: () => void; onChange: () => Promise<void> | void; onClose: () => void;
   /** Tras enviar, el siguiente paso es seguir el pedido. */
   onStatus: () => void;
 }) {
@@ -38,6 +41,24 @@ export function Cart({ items, sessionId, tableNumber, names, detail, imageUrl, o
   const [busy, setBusy] = useState(false);
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState("");
+  const [locating, setLocating] = useState(false);
+  const [locationNote, setLocationNote] = useState("");
+  const [located, setLocated] = useState(false);
+
+  async function shareLocation() {
+    setLocating(true);
+    setLocationNote("");
+    const position = await getPosition();
+    if (!position.ok) setLocationNote(position.error);
+    else {
+      const { lat, lng, accuracy } = position.value;
+      const res = await callRpc<boolean>("verify_location", { p_session: sessionId, p_lat: lat, p_lng: lng, p_accuracy: accuracy });
+      if (!res.ok) setLocationNote(dinerErrorMessage(res.code));
+      else if (!res.data) setLocationNote("Tu celular aparece lejos del local. Puedes pedir igual: el mesero confirmará tu pedido.");
+      else { setLocated(true); onLocated(); }
+    }
+    setLocating(false);
+  }
 
   // Las reservas vencen con la hora del servidor. Muchos celulares tienen la hora mal: sin corregirla, uno adelantado
   // vería todo vencido y no podría enviar nunca. La cabecera Date de la propia app da la hora real (al segundo).
@@ -200,6 +221,24 @@ export function Cart({ items, sessionId, tableNumber, names, detail, imageUrl, o
         </ul>
 
         {error && <p role="alert" className="font-semibold text-brand-strong">{error}</p>}
+
+        {located && items.length > 0 && (
+          <p role="status" className={`${CARD} flex items-center gap-2 p-4 text-sm font-semibold text-ink`}>
+            <CircleCheck aria-hidden="true" className="size-5 shrink-0 text-success" />Ubicación comprobada: tu pedido irá directo a cocina.
+          </p>
+        )}
+        {askLocation && items.length > 0 && (
+          <div className={`${CARD} flex flex-col gap-3 p-4`}>
+            <p className="flex items-start gap-2 text-sm text-ink">
+              <MapPin aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-brand-strong" />
+              <span><strong>¿Quieres que tu pedido entre más rápido?</strong> Comparte tu ubicación para comprobar que estás en el local. No la guardamos. Si prefieres no hacerlo, el mesero confirmará tu pedido.</span>
+            </p>
+            <Button variant="outline" className="h-12 rounded-xl text-[15px] font-bold" disabled={locating} onClick={() => void shareLocation()}>
+              {locating ? "Comprobando…" : "Compartir ubicación"}
+            </Button>
+            {locationNote && <p role="alert" className="text-sm font-semibold text-brand-strong">{locationNote}</p>}
+          </div>
+        )}
 
         <AnimatePresence initial={false}>
           {items.length > 0 && (

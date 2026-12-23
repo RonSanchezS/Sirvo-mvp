@@ -50,7 +50,7 @@ export default function MesaPage() {
         <m.div variants={FADE} initial="initial" animate="animate">
           {/* Por sesión: al volver a abrir la mesa, el menú empieza de cero con la sesión nueva. */}
           <Menu key={join.session_id} onRejoin={rejoin}
-            localId={join.local_id} sessionId={join.session_id} canOrder={join.can_order}
+            localId={join.local_id} sessionId={join.session_id} canOrder={join.can_order} locationCheck={!!join.location_check}
             localName={join.local_name} tableNumber={join.table_number} onAccount={() => setShowAccount(true)}
           />
         </m.div>

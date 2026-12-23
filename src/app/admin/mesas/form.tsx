@@ -37,7 +37,7 @@ export function ZoneForm() {
   return <form {...f.form} className="mt-3 grid gap-2">
     <Label htmlFor="zone-name" className={label}>Nueva zona</Label>
     <div className="flex gap-2">
-      <Input id="zone-name" name="name" required maxLength={80} className={inp} />
+      <Input id="zone-name" name="name" required maxLength={80} placeholder="Ej.: Terraza" className={inp} />
       <Button type="submit" variant="outline" disabled={f.pending} className={btn}>Crear zona</Button>
     </div>
     <Msg state={f.state} done={f.done} />
@@ -69,15 +69,20 @@ export function ZoneRow({ zone }: { zone: Zone }) {
 }
 
 export function BulkForm({ zones }: { zones: Zone[] }) {
-  const f = useActionForm(bulkCreateAction, init);
-  return <form {...f.form} className="mt-3 grid gap-3">
+  const [overwrite, setOverwrite] = useState(false);
+  const f = useActionForm(bulkCreateAction, init,
+    overwrite ? "Las mesas de ese rango que ya existen pasarán a la zona elegida y quedarán activas. Conservan su QR y su historial. ¿Continuar?" : undefined);
+  return <form {...f.form} onReset={() => setOverwrite(false)} className="mt-3 grid gap-3">
     <div className="grid grid-cols-2 gap-2">
       <div className="grid gap-2"><Label htmlFor="from" className={label}>Desde</Label>
         <Input id="from" name="from" type="number" min={1} required className={inp} /></div>
       <div className="grid gap-2"><Label htmlFor="to" className={label}>Hasta</Label>
         <Input id="to" name="to" type="number" min={1} required className={inp} /></div>
     </div>
-    <ZoneSelect zones={zones} />
+    {zones.length > 0 && <ZoneSelect zones={zones} />}
+    <label className="flex min-h-12 items-center gap-2 text-sm text-ink">
+      <input type="checkbox" name="overwrite" checked={overwrite} onChange={(e) => setOverwrite(e.target.checked)} className="size-4 accent-brand" />
+      Sobrescribir las que ya existen</label>
     <Button type="submit" disabled={f.pending} className={btn}>Crear mesas</Button>
     <Msg state={f.state} done={f.done} />
   </form>;

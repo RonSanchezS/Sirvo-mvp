@@ -36,6 +36,17 @@ export function parseLocalSettings(form: { get(name: string): unknown }): Result
   };
 }
 
+/** "latitud, longitud" como la copia Google Maps; vacío quita la ubicación. */
+export function parseLocation(input: unknown): Result<{ latitude: number | null; longitude: number | null }> {
+  const text = typeof input === "string" ? input.trim() : "";
+  if (!text) return { ok: true, value: { latitude: null, longitude: null } };
+  const match = /^\(?(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\)?$/.exec(text);
+  const latitude = Number(match?.[1]), longitude = Number(match?.[2]);
+  if (!match || Math.abs(latitude) > 90 || Math.abs(longitude) > 180)
+    return { ok: false, error: "La ubicación debe tener la forma latitud, longitud. Ej.: -17.78330, -63.18210" };
+  return { ok: true, value: { latitude, longitude } };
+}
+
 export function validateQrFile(file: { size: number; type: string }): string | null {
   if (!QR_MIME_TYPES.some((t) => t === file.type)) return "El QR debe ser una imagen PNG, JPEG o WebP.";
   if (file.size > QR_MAX_BYTES) return "El QR no puede superar 2 MB.";

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseLocalSettings, validateQrFile } from "@/lib/local-settings";
+import { parseLocalSettings, parseLocation, validateQrFile } from "@/lib/local-settings";
 
 const form = (o: Record<string, string>) => new Map(Object.entries({
   order_mode: "directo", assignment_mode: "zonas", day_close_hour: "4", ready_timeout_min: "5", ...o,
@@ -24,4 +24,13 @@ describe("validateQrFile", () => {
   it("acepta PNG pequeño", () => expect(validateQrFile({ size: 1000, type: "image/png" })).toBeNull());
   it("rechaza tipo no permitido", () => expect(validateQrFile({ size: 10, type: "application/pdf" })).not.toBeNull());
   it("rechaza archivo grande", () => expect(validateQrFile({ size: 3 * 1024 * 1024, type: "image/png" })).not.toBeNull());
+});
+
+describe("parseLocation", () => {
+  it("lee las coordenadas como las copia Google Maps y vacío la quita", () => {
+    expect(parseLocation("-17.78330, -63.18210")).toEqual({ ok: true, value: { latitude: -17.7833, longitude: -63.1821 } });
+    expect(parseLocation("(-17.7833,-63.1821)").ok).toBe(true);
+    expect(parseLocation(" ")).toEqual({ ok: true, value: { latitude: null, longitude: null } });
+  });
+  it.each(["Av. Banzer 123", "-17.78", "95, 10", "10, 190", "-17,78, -63,18"])("rechaza %s", (v) => expect(parseLocation(v).ok).toBe(false));
 });

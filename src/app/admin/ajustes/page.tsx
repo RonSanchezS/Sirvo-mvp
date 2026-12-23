@@ -13,7 +13,7 @@ async function Settings({ saved }: { saved: boolean }) {
   await requireRoles(["dueno", "encargado"], "/admin/ingresar");
   const client = await createServerSupabaseClient();
   const { data: s } = await client.from("local_manager_settings_v")
-    .select("staff_code, order_mode, assignment_mode, day_close_time, ready_timeout_min, qr_payment_image_path")
+    .select("staff_code, order_mode, assignment_mode, day_close_time, ready_timeout_min, qr_payment_image_path, latitude, longitude")
     .limit(1).maybeSingle();
   if (!s) return <p role="alert" className="text-sm text-brand-strong">No encontramos tu local.</p>;
   const qrUrl = s.qr_payment_image_path
@@ -23,6 +23,7 @@ async function Settings({ saved }: { saved: boolean }) {
     <SettingsForm v={{
       staffCode: s.staff_code, orderMode: s.order_mode, assignmentMode: s.assignment_mode,
       dayCloseHour: Number(String(s.day_close_time).slice(0, 2)), readyTimeoutMin: s.ready_timeout_min, qrUrl,
+      location: s.latitude === null ? "" : `${s.latitude}, ${s.longitude}`,
     }} />
   </>;
 }
