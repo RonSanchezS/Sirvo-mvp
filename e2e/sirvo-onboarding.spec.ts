@@ -45,7 +45,7 @@ test("alta, contraseña temporal y primer ingreso del dueño", async ({ page, br
   await ownerPage.getByLabel("Contraseña", { exact: true }).fill(temporary);
   await ownerPage.getByRole("button", { name: "Ingresar" }).click();
   await expect(ownerPage).toHaveURL(/\/admin\/terminos$/);
-  await expect(ownerPage.getByRole("heading", { name: "Contrato" })).toBeVisible();
+  await expect(ownerPage.getByRole("heading", { name: "Contrato", exact: true })).toBeVisible();
   await ownerPage.goto(new URL("/admin/cambiar-clave", page.url()).toString());
   await expect(ownerPage).toHaveURL(/\/admin\/terminos$/);
   await ownerPage.getByRole("button", { name: "Acepto" }).dblclick();

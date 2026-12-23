@@ -51,7 +51,7 @@ test("el comensal reenvía su pedido tras perder la conexión y queda un solo pe
   // Sin red: tres reintentos automáticos (1, 2 y 4 s) y el botón pasa a "Reintentar".
   await context.setOffline(true);
   await cart.getByRole("button", { name: "Enviar pedido" }).click();
-  await expect(cart.getByRole("alert")).toHaveText("No pudimos enviar el pedido. Toca Reintentar.", { timeout: 20_000 });
+  await expect(cart.getByRole("alert")).toHaveText("El pedido no se envió: falló la conexión. Toca Reintentar.", { timeout: 20_000 });
   const retry = cart.getByRole("button", { name: "Reintentar" });
   await expect(retry).toBeEnabled();
 
