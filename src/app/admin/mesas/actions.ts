@@ -74,6 +74,8 @@ export async function updateTableAction(_: MesasState, form: FormData): Promise<
   const { error } = await client.from("tables")
     .update({ zone_id: text(form, "zone") || null, active: form.get("active") === "on" })
     .eq("id", text(form, "id")).eq("local_id", localId);
+  // La base lo impide con la mesa ocupada: saldría del salón con la cuenta abierta.
+  if (error?.message === "invalid_state") return { error: "La mesa tiene clientes ahora. Desactívala cuando quede libre." };
   return error ? fail(error) : ok("Mesa actualizada.");
 }
 

@@ -163,6 +163,17 @@ Medición con `scripts/medir-js.mjs` sobre `/m/abcdefghijklmnopqrstuv` (`npm run
 - **Avisos del mesero:** la pantalla dice por qué no se activaron. En Vercel faltaban las variables VAPID e `INTERNAL_WEBHOOK_SECRET` (runbook, sección 1).
 - **Textos legales:** versión 2026-12-23, sin partes pendientes. Los dueños los aceptan de nuevo. Sigue pendiente la revisión de un abogado (P4.1).
 
+## Fallas del uso diario (23 de diciembre de 2026)
+
+- **Traslado:** `join_table` busca primero la sesión trasladada del celular. Antes, si otro grupo ya ocupaba la mesa vieja, el comensal que recargaba entraba a la cuenta de ese grupo. El menú abierto también cambia solo al número nuevo.
+- **Pedido por confirmar anulado plato por plato:** ya no cuenta como pendiente en `try_close_session` ni en el salón. Antes la mesa quedaba en «Por confirmar» y no se cerraba al pagar.
+- **Mesa con gente:** no se puede desactivar (trigger `tables_keep_open_active`). Antes desaparecía del salón con la cuenta abierta.
+- **Llamados del salón:** se leen solo los de mesas abiertas. Los que nadie marca como atendidos se acumulan y, pasadas las 1000 filas de PostgREST, tapaban a los nuevos.
+- **Respaldo sin avisos en vivo:** el salón y el menú vuelven a leer cada 30 s, y «Tu cuenta» cada 15 s. El salón agrupa los avisos que llegan juntos, como el KDS.
+- **Internet colgado:** toda petición del navegador a Supabase falla a los 15 s como error de red (`fetchWithLimit`), que ya tenía mensaje y reintento.
+- **Datos de factura:** el detalle de la mesa los muestra a caja, encargado y dueño (RLS de `fiscal_data`). Antes el comensal los escribía y nadie los veía.
+- **Caída de la base:** `getStaffRoles` ya no manda al ingreso si falla la lectura; muestra la pantalla de error, y su botón usa `retry` (`reset` no vuelve a pedir la página).
+
 ## F7.3 · Accesibilidad (SCRUM-41)
 
 - `e2e/accesibilidad.spec.ts` usa `@axe-core/playwright@~4.14.1` con las etiquetas `wcag2a`, `wcag2aa`, `wcag21a` y `wcag21aa`. Falla con cualquier violación `serious` o `critical`; las `moderate` y `minor` solo se imprimen (`[a11y] ruta: regla (impacto) ×n`). Las reglas `best-practice` (landmarks, `page-has-heading-one`) no entran en el criterio.

@@ -82,28 +82,30 @@ function useFloor(localId: string) {
       if (n !== seq.current) return;
       setSignedOut(!session);
       if (!session) { console.warn("[floor] no session"); return setError(true); }
-      const [t, s, calls, pending, items] = await Promise.all([
+      const [t, s] = await Promise.all([
         c.from("tables").select("id, number").eq("local_id", localId).eq("active", true).order("number"),
         c.from("table_sessions").select("id, table_id, assigned_staff_id, opened_at").eq("local_id", localId).eq("status", "open"),
-        c.from("waiter_calls").select("id, session_id, created_at, kind").eq("local_id", localId).is("resolved_at", null).order("created_at"),
-        c.from("orders").select("id, session_id").eq("local_id", localId).eq("status", "pending_confirmation"),
-        c.from("order_items").select(`id, session_id, dish_id, dish_name, portion_name, ready_at, ready_overdue, ${MODS}`).eq("local_id", localId).eq("state", "listo").order("ready_at"),
       ]);
       const ids = (s.data ?? []).map((x) => x.id);
-      const b = ids.length
-        ? await c.from("session_balance_v").select("session_id, balance_cents, total_cents").in("session_id", ids)
-        : { data: [], error: null };
+      // Solo lo de las mesas abiertas: los llamados que nadie marcó como atendidos se acumulan y, pasadas 1000 filas, taparían a los nuevos.
+      const none = { data: [], error: null };
+      const [calls, pending, items, b] = ids.length ? await Promise.all([
+        c.from("waiter_calls").select("id, session_id, created_at, kind").in("session_id", ids).is("resolved_at", null).order("created_at"),
+        // Un pedido anulado plato por plato ya no espera confirmación.
+        c.from("orders").select("id, session_id, order_items!inner(id)").in("session_id", ids).eq("status", "pending_confirmation").eq("order_items.state", "nuevo"),
+        c.from("order_items").select(`id, session_id, dish_id, dish_name, portion_name, ready_at, ready_overdue, ${MODS}`).in("session_id", ids).eq("state", "listo").order("ready_at"),
+        c.from("session_balance_v").select("session_id, balance_cents, total_cents").in("session_id", ids),
+      ]) : [none, none, none, none];
       if (n !== seq.current) return; // una respuesta vieja no pisa a una más nueva
       const failed = t.error ?? s.error ?? calls.error ?? pending.error ?? items.error ?? b.error;
       if (failed) { console.warn("[floor] refetch failed", failed.code ?? "unknown"); return setError(true); }
       setError(false);
       setLoaded(true);
-      const open = new Set(ids);
       setData({
         tables: t.data ?? [], sessions: s.data ?? [], pending: pending.data ?? [], balances: (b.data ?? []) as FloorData["balances"],
-        calls: (calls.data ?? []).filter((x) => open.has(x.session_id)),
+        calls: calls.data ?? [],
       });
-      setReady(((items.data ?? []) as Ready[]).filter((x) => open.has(x.session_id)));
+      setReady((items.data ?? []) as Ready[]);
       setVersion((v) => v + 1);
     } catch {
       if (n !== seq.current) return;
@@ -114,18 +116,25 @@ function useFloor(localId: string) {
 
   // Reintenta solo mientras haya error y al volver la red/pestaña: no hace falta recargar la página.
   useEffect(() => watchResync(error, () => void refetch()), [error, refetch]);
+  // Respaldo como en el KDS: un aviso en vivo perdido no deja un pedido o un llamado sin ver.
+  useEffect(() => {
+    const timer = setInterval(() => void refetch(), 30_000);
+    return () => clearInterval(timer);
+  }, [refetch]);
 
   useEffect(() => {
     const client = createBrowserSupabaseClient();
     const channel = client.channel(`local:${localId}:floor`, { config: { private: true } });
+    let burst: ReturnType<typeof setTimeout> | undefined;
     const listen = () => {
       void refetch();
-      channel.on("broadcast", { event: "change" }, () => void refetch())
+      // Un pedido de 20 unidades son 20 avisos: se agrupan en una sola lectura.
+      channel.on("broadcast", { event: "change" }, () => { clearTimeout(burst); burst = setTimeout(() => void refetch(), 300); })
         // SUBSCRIBED llega al montar y en cada reconexión: recupera los avisos perdidos.
         .subscribe((status) => { setChannelStatus(status); if (status === "SUBSCRIBED") void refetch(); });
     };
     client.realtime.setAuth().then(listen, () => { console.warn("[floor] realtime auth failed"); listen(); });
-    return () => void client.removeChannel(channel);
+    return () => { clearTimeout(burst); void client.removeChannel(channel); };
   }, [localId, refetch]);
 
   return { data, ready, error, loaded, signedOut, version, channelStatus, refetch };
@@ -555,6 +564,7 @@ function TableDetail({ row, now, waiter, localId, roles, version, busy, failure,
   const [orders, setOrders] = useState<StatusOrder[]>([]);
   const [items, setItems] = useState<DetailItem[]>([]);
   const [paid, setPaid] = useState<string[]>([]); // platos ya cobrados "Por ítems"
+  const [fiscal, setFiscal] = useState<{ nit_ci: string; razon_social: string; phone: string | null } | null>(null);
   const [voiding, setVoiding] = useState<BillItem | null>(null);
   const [reason, setReason] = useState("");
   const [ordering, setOrdering] = useState(false);
@@ -591,19 +601,22 @@ function TableDetail({ row, now, waiter, localId, roles, version, busy, failure,
       c.from("order_items").select(`id, order_id, dish_name, portion_name, state, void_reason, created_at, preparing_at, ready_at, delivered_at, unit_price_cents, qty, ${MODS}`)
         .eq("session_id", sessionId).order("created_at"),
       c.from("payment_items").select("order_item_id").eq("session_id", sessionId),
-    ]).then(([o, i, p]) => {
-      if (o.error || i.error || p.error) return setLoadFailed(true); // conserva lo último que se vio
+      // RLS: solo la ven caja, encargado y dueño; al mesero le llega vacía.
+      c.from("fiscal_data").select("nit_ci, razon_social, phone").eq("session_id", sessionId).maybeSingle(),
+    ]).then(([o, i, p, f]) => {
+      if (o.error || i.error || p.error || f.error) return setLoadFailed(true); // conserva lo último que se vio
       setLoadFailed(false);
       setDetailLoaded(true);
       setOrders((o.data ?? []) as StatusOrder[]);
       setItems((i.data ?? []) as DetailItem[]);
       setPaid((p.data ?? []).map((r) => r.order_item_id));
+      setFiscal(f.data);
     }, () => setLoadFailed(true));
   }, [sessionId, version, local]);
 
   const groups = sessionId ? groupByOrder(orders, items) : [];
-  const pending = groups.filter((g) => g.order.status === "pending_confirmation");
-  const sent = groups.filter((g) => g.order.status !== "pending_confirmation").flatMap((g) => g.items);
+  const pending = groups.filter((g) => g.order.status === "pending_confirmation" && g.items.some((i) => i.state === "nuevo"));
+  const sent = groups.filter((g) => !pending.includes(g)).flatMap((g) => g.items);
   const StatusIcon = ICONS[row.status];
   const inKitchen = items.filter((i) => i.state === "nuevo" || i.state === "preparando" || i.state === "listo").length;
 
@@ -751,6 +764,11 @@ function TableDetail({ row, now, waiter, localId, roles, version, busy, failure,
               <span className="text-xl leading-tight font-bold">{balance < 0 ? "A devolver" : "Por cobrar"}</span>
               <span className="text-2xl font-bold tracking-tight">{formatBs(balance < 0 ? -balance : balance)}</span>
             </p>
+            {fiscal && (
+              <p className="border-t border-border pt-3 text-sm break-words text-ink-muted">
+                <span className="font-semibold text-ink">Factura: {fiscal.razon_social}</span><br />NIT/CI {fiscal.nit_ci}{fiscal.phone && ` · Celular ${fiscal.phone}`}
+              </p>
+            )}
             {balance > 0 && canPay(roles) && (
               <button type="button" className={`${PRIMARY} mt-1 min-h-14`} onClick={() => { setNotice(""); setPaying(true); }}>
                 <span className="mr-auto flex items-center gap-2.5"><Wallet aria-hidden="true" className="size-6" />Cobrar</span>

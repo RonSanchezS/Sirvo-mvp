@@ -16,12 +16,14 @@ export async function getStaffRoles(): Promise<StaffRole[] | null> {
   const userId = data?.claims.sub;
   if (!userId) return null;
 
-  const { data: staff } = await createAdminSupabaseClient()
+  const { data: staff, error } = await createAdminSupabaseClient()
     .from("staff")
     .select("must_change_password, pin_must_change, login_kind, staff_roles(role)")
     .eq("auth_user_id", userId)
     .eq("active", true)
     .maybeSingle();
+  // Una caída de la base no es "no eres personal": sin esto, en pleno servicio mandaba a ingresar otra vez.
+  if (error) throw new Error(`staff read failed: ${error.code || error.message}`);
 
   const roles = staff ? staff.staff_roles.map((r: { role: StaffRole }) => r.role) : null;
   // RN-02: la aceptación de términos del dueño precede al cambio de clave.

@@ -22,7 +22,7 @@ async function Panel() {
   const [{ data: status }, report, tables, dishes, staff, open] = await Promise.all([
     client.rpc("admin_subscription_status", { p_local: local.id }),
     client.rpc("report_basic", { p_local: local.id, p_from: today, p_to: today }),
-    count("tables"), count("dishes"), count("staff_manager_status_v").eq("active", true),
+    count("tables").eq("active", true), count("dishes").eq("active", true), count("staff_manager_status_v").eq("active", true),
     count("table_sessions").eq("status", "open"),
   ]);
   const notice = subscriptionNotice(status as SubscriptionStatus | null);

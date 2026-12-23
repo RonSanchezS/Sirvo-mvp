@@ -14,6 +14,10 @@ export function availabilityMap(rows: Availability[]): Map<string, Availability>
   return new Map(rows.map((r) => [r.dish_id, r]));
 }
 
+/** Un plato que el local ocultó durante la visita ya no viene en la lectura: tampoco se puede pedir. */
+export const isSoldOut = (avail: Map<string, Availability>, dishId: string): boolean =>
+  avail.size > 0 && !avail.get(dishId)?.available;
+
 /** CA-02: el total es (porción + extras) × cantidad. */
 export function lineTotalCents(portion: Pick<Portion, "price_cents">, extras: Pick<Extra, "price_cents">[], qty: number): number {
   return (portion.price_cents + extras.reduce((s, e) => s + e.price_cents, 0)) * qty;
