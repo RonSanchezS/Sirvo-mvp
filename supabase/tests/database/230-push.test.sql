@@ -1,5 +1,5 @@
 begin;
-select plan(24);
+select plan(26);
 
 -- u1 -> c01 y u2 -> c02 son personal activo del local; u3 no es personal.
 insert into auth.users (id, aud, role, email) values
@@ -97,6 +97,18 @@ select is((select count(*)::int from net.http_request_queue where url = 'https:/
 select is((select method || ':' || (headers ->> 'x-internal-secret') from net.http_request_queue
   where encode(body, 'escape') like '%a3000000-0000-0000-0000-000000000d02%'), 'POST:test-only-secret',
   'RN-02: the POST carries the internal secret header');
+
+-- La protección de Vercel (solo staging) se salta con una cabecera opcional.
+select is((select headers ? 'x-vercel-protection-bypass' from net.http_request_queue
+  where encode(body, 'escape') like '%a3000000-0000-0000-0000-000000000d02%'), false,
+  'without vercel_bypass_secret the bypass header is not sent');
+do $$ begin
+  perform vault.create_secret('test-only-bypass', 'vercel_bypass_secret');
+  perform private.send_push('a3000000-0000-0000-0000-000000000d99');
+end $$;
+select is((select (headers ->> 'x-vercel-protection-bypass') || ':' || (headers ->> 'x-internal-secret') from net.http_request_queue
+  where encode(body, 'escape') like '%a3000000-0000-0000-0000-000000000d99%'), 'test-only-bypass:test-only-secret',
+  'with vercel_bypass_secret the POST carries the bypass header');
 
 -- RN-03: el job reintenta solo pendientes con < 5 intentos, de más de 30 s y menos de 10 min.
 select private.job_push_retry();

@@ -74,11 +74,12 @@ Se crean a mano en cada proyecto alojado; nunca en migraciones. En local y CI no
 |---|---|---|
 | `app_url` | URL pública de la app del mismo entorno (sin `/` final) | Supabase → SQL Editor (`vault.secrets`) |
 | `internal_webhook_secret` | El mismo valor que `INTERNAL_WEBHOOK_SECRET` en Vercel | Supabase → SQL Editor (`vault.secrets`) |
+| `vercel_bypass_secret` | Solo development: secreto de Vercel → Settings → Deployment Protection → Protection Bypass for Automation. Sin él, staging responde 302 y el push no llega | Supabase → SQL Editor (`vault.secrets`) |
 
 Ver si existen (no muestra valores):
 
 ```sql
-select name, updated_at from vault.secrets where name in ('app_url', 'internal_webhook_secret');
+select name, updated_at from vault.secrets where name in ('app_url', 'internal_webhook_secret', 'vercel_bypass_secret');
 ```
 
 Crear o cambiar: ver la sección 7 (Avisos push), paso 3.
@@ -91,7 +92,7 @@ Forwarding habilitado, Realtime con acceso público deshabilitado. Si se crea o 
 repite ese checklist completo.
 
 **Verificación de la sección 1:** las 9 variables existen en *Preview* y en *Production*, ningún secreto está en
-una variable `NEXT_PUBLIC_*`, y la consulta de Vault devuelve 2 filas en cada proyecto alojado.
+una variable `NEXT_PUBLIC_*`, y la consulta de Vault devuelve 2 filas en production y 3 en development.
 
 ---
 
@@ -416,7 +417,7 @@ Opción B — volcado lógico restaurado en un proyecto temporal (sirve también
    proyecto temporal **no** los recrees: así el push no sale hacia la app de development.
 
    ```sql
-   delete from vault.secrets where name in ('app_url', 'internal_webhook_secret');
+   delete from vault.secrets where name in ('app_url', 'internal_webhook_secret', 'vercel_bypass_secret');
    ```
 
 6. Ejecuta la **Verificación** (abajo) en ambos proyectos y compara. Luego borra `sirvo-restore-test`
@@ -598,6 +599,8 @@ Sin estos datos el push no sale; el aviso en vivo con la app abierta sigue funci
    ```sql
    select vault.create_secret('<URL pública de la app, p. ej. https://app.dominio>', 'app_url');
    select vault.create_secret('<el mismo valor que INTERNAL_WEBHOOK_SECRET>', 'internal_webhook_secret');
+   -- solo development (staging está detrás de la protección de Vercel):
+   select vault.create_secret('<Protection Bypass for Automation>', 'vercel_bypass_secret');
    ```
 
    Para cambiarlos usa `vault.update_secret(id, ...)` con el `id` de `vault.secrets`.
@@ -607,6 +610,9 @@ Sin estos datos el push no sale; el aviso en vivo con la app abierta sigue funci
 
 ### Diagnóstico
 
+- Cadena completa sin avisar a nadie: `select private.send_push(gen_random_uuid());` y, unos segundos después, la
+  consulta de respuestas de pg_net. 404 `not_found` = todo bien (ese aviso no existe); 302 o una página HTML = la
+  protección de Vercel bloquea la llamada; ninguna fila nueva = falta un secreto en Vault.
 - Pendientes: `select id, kind, attempts, sent_at, created_at from notifications where sent_at is null order by created_at desc limit 20;`
 - Respuestas de pg_net: `select status_code, content, created from net._http_response order by created desc limit 20;`
   (401 = secreto distinto; 503 = faltan claves VAPID en Vercel).
