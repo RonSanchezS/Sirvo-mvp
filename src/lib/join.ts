@@ -4,6 +4,7 @@ export type JoinResult = {
   session_id: string;
   local_id: string;
   local_name: string;
+  table_id: string;
   table_number: number;
   opened_via: "qr" | "nfc" | "mesero";
   can_order: boolean;

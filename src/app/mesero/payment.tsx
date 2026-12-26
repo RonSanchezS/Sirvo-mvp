@@ -18,7 +18,7 @@ import { BTN, CANCEL, DANGER, DIALOG, REASON, SECONDARY } from "./styles";
 export type BillItem = StatusItem & { unit_price_cents: number; qty: number };
 type Method = "efectivo" | "qr";
 
-const RETRY_MSG = "No pudimos registrar el cobro por la conexión. Toca el botón otra vez para reintentar.";
+const RETRY_MSG = "Falló la conexión y no sabemos si se registró. Toca el botón otra vez sin cambiar los datos: no se registrará dos veces.";
 const AMOUNT_MSG = "Escribe un monto válido en Bs, por ejemplo 25 o 25,50.";
 const FIELD = "min-h-12 w-full rounded-card border border-border bg-bg px-3 text-base font-normal text-ink";
 const PANEL = `${DIALOG} max-h-[90dvh] overflow-y-auto`;
@@ -26,6 +26,9 @@ const PANEL = `${DIALOG} max-h-[90dvh] overflow-y-auto`;
 const PICKED = "border-brand-strong bg-brand-strong text-white hover:bg-brand-strong";
 /** SECONDARY y PICKED no se suman: los dos fijan fondo y texto, y ganaba el fondo claro con el texto blanco. */
 const shortcut = (on: boolean) => (on ? `${BTN} border ${PICKED}` : SECONDARY);
+
+/** Partes que faltan cobrar en esta sesión de mesa: el diálogo se cierra entre un pago y otro. */
+const partsKey = (sessionId: string) => `sirvo:partes:${sessionId}`;
 
 /** Centavos -> texto editable sin separador de miles, que parsePriceCents vuelve a leer. */
 const toInput = (cents: number) => (cents / 100).toFixed(2).replace(".", ",");
@@ -78,7 +81,11 @@ export function PaymentDialog({ open, onOpenChange, sessionId, tableNumber, bala
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
-    if (open) { setAmount(""); setReference(""); setPicked([]); setMode(null); setMethod("efectivo"); setParts(2); setError(""); }
+    if (open) {
+      setAmount(""); setReference(""); setPicked([]); setMode(null); setMethod("efectivo"); setError("");
+      // Solo se abre con un toque, así que esto nunca corre en el servidor.
+      setParts(Number(sessionStorage.getItem(partsKey(sessionId))) || 2);
+    }
   }
   const billable = items.filter((i) => i.state !== "anulado" && i.state !== "rechazado");
   const split = balance > 0 ? splitEqual(balance, parts) : [];
@@ -114,13 +121,15 @@ export function PaymentDialog({ open, onOpenChange, sessionId, tableNumber, bala
     setBusy(false);
     if (failure) return setError(failure);
     // El método vuelve a Efectivo: el siguiente pago no hereda el QR del anterior sin que el mesero lo vea.
+    setAmount(""); setReference(""); setPicked([]); setMode(null); setMethod("efectivo");
     // Tras pagar una parte, el resto se reparte entre los que faltan (4 partes → quedan 3).
-    setAmount(""); setReference(""); setPicked([]); setMode(null); setMethod("efectivo"); setParts(mode === "partes" ? Math.max(1, parts - 1) : 2);
+    if (mode === "partes" && parts > 1) sessionStorage.setItem(partsKey(sessionId), String(parts - 1));
+    else if (mode === "partes" || mode === "todo") sessionStorage.removeItem(partsKey(sessionId));
     onDone(`Pago registrado: ${formatBs(cents.value)}.`);
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(o) => { if (!busy) onOpenChange(o); }}>
       <DialogContent showCloseButton={false} className={PANEL}>
         <DialogTitle className="text-xl font-black text-ink">Cobrar mesa {tableNumber}</DialogTitle>
         <DialogDescription className="text-base text-ink">
@@ -188,7 +197,7 @@ export function PaymentDialog({ open, onOpenChange, sessionId, tableNumber, bala
 
         {error && <p role="alert" className="text-sm font-semibold text-brand-strong">{error}</p>}
         <div className="grid grid-cols-2 gap-3">
-          <DialogClose className={CANCEL}>Cancelar</DialogClose>
+          <DialogClose disabled={busy} className={CANCEL}>Cancelar</DialogClose>
           <button type="button" disabled={busy || !amount.trim()} onClick={() => void submit()} className={DANGER}>
             Registrar pago
           </button>
@@ -198,12 +207,12 @@ export function PaymentDialog({ open, onOpenChange, sessionId, tableNumber, bala
   );
 }
 
-/** D14: devolución de un ítem anulado cuando el saldo quedó negativo; solo encargado o dueño. */
+/** D14: devolución de un plato anulado o rechazado cuando el saldo quedó negativo; solo encargado o dueño. */
 export function RefundDialog({ open, onOpenChange, sessionId, tableNumber, balance, items, onDone }: {
   open: boolean; onOpenChange: (o: boolean) => void; sessionId: string; tableNumber: number; balance: number;
   items: BillItem[]; onDone: (msg: string) => void;
 }) {
-  const voided = items.filter((i) => i.state === "anulado");
+  const refundable = items.filter((i) => i.state === "anulado" || i.state === "rechazado");
   const [itemId, setItemId] = useState("");
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState<Method>("efectivo");
@@ -232,22 +241,22 @@ export function RefundDialog({ open, onOpenChange, sessionId, tableNumber, balan
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(o) => { if (!busy) onOpenChange(o); }}>
       <DialogContent showCloseButton={false} className={PANEL}>
         <DialogTitle className="text-xl font-black text-ink">Devolución mesa {tableNumber}</DialogTitle>
         <DialogDescription className="text-base text-ink">
           A devolver como máximo: <span className="font-bold">{formatBs(-balance)}</span>. El motivo queda en la auditoría.
         </DialogDescription>
         <fieldset className="flex flex-col gap-1">
-          <legend className="mb-2 text-base font-semibold text-ink">Ítem anulado</legend>
-          {voided.map((i) => (
+          <legend className="mb-2 text-base font-semibold text-ink">Plato anulado o rechazado</legend>
+          {refundable.map((i) => (
             <label key={i.id} className="flex min-h-12 items-center gap-3 text-base text-ink">
               <input type="radio" name="refund-item" checked={itemId === i.id} onChange={() => pick(i)} className="size-5 shrink-0 accent-brand-strong" />
               <span className="min-w-0 flex-1 truncate">{i.dish_name} · {i.portion_name}</span>
               <span className="shrink-0">{formatBs(i.unit_price_cents * i.qty)}</span>
             </label>
           ))}
-          {!voided.length && <p className="text-base text-ink-muted">No hay ítems anulados en esta mesa.</p>}
+          {!refundable.length && <p className="text-base text-ink-muted">No hay platos anulados ni rechazados en esta mesa.</p>}
         </fieldset>
         <label className="flex flex-col gap-2 text-base font-semibold text-ink">
           Monto (Bs)
@@ -260,7 +269,7 @@ export function RefundDialog({ open, onOpenChange, sessionId, tableNumber, balan
         </label>
         {error && <p role="alert" className="text-sm font-semibold text-brand-strong">{error}</p>}
         <div className="grid grid-cols-2 gap-3">
-          <DialogClose className={CANCEL}>Cancelar</DialogClose>
+          <DialogClose disabled={busy} className={CANCEL}>Cancelar</DialogClose>
           <button type="button" disabled={busy || !itemId || !amount.trim() || !reason.trim()} onClick={() => void submit()} className={DANGER}>
             Registrar devolución
           </button>

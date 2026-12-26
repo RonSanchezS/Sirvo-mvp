@@ -116,7 +116,7 @@ test("el mesero reintenta un cobro sin conexión y queda un solo pago", async ({
   // Sin red: tras los reintentos automáticos (1, 2 y 4 s) pide tocar otra vez, con la misma clave.
   await context.setOffline(true);
   await pay.getByRole("button", { name: "Registrar pago" }).click();
-  await expect(pay.getByRole("alert")).toHaveText("No pudimos registrar el cobro por la conexión. Toca el botón otra vez para reintentar.", { timeout: 20_000 });
+  await expect(pay.getByRole("alert")).toHaveText("Falló la conexión y no sabemos si se registró. Toca el botón otra vez sin cambiar los datos: no se registrará dos veces.", { timeout: 20_000 });
   const payments = async () => must(await admin.from("payments").select("kind, amount_cents").eq("session_id", session.id));
   expect(await payments()).toEqual([]);
 

@@ -63,10 +63,10 @@ const REFRESH_MS = 30_000;
 /** C17: la foto funde al cargar; si falla queda el fondo del contenedor, como antes. */
 const markLoaded = (e: SyntheticEvent<HTMLImageElement>) => { e.currentTarget.dataset.loaded = "true"; };
 
-export function Menu({ localId, sessionId, canOrder, locationCheck, localName, tableNumber, onAccount, onRejoin }: {
-  localId: string; sessionId: string; canOrder: boolean; locationCheck: boolean; localName: string; tableNumber: number; onAccount: () => void;
-  /** La mesa se cerró y el comensal sigue pidiendo: abre la mesa otra vez. */
-  onRejoin: () => Promise<void>;
+export function Menu({ localId, sessionId, tableId: joinedTableId, canOrder, locationCheck, localName, tableNumber, onAccount, onRejoin }: {
+  localId: string; sessionId: string; tableId: string; canOrder: boolean; locationCheck: boolean; localName: string; tableNumber: number; onAccount: () => void;
+  /** Vuelve a entrar a la mesa. Con la sesión que se cerró, sigue pidiendo en su última mesa. */
+  onRejoin: (closedSession?: string) => Promise<void>;
 }) {
   const [data, setData] = useState<MenuData | null>(null);
   const [error, setError] = useState(false);
@@ -101,7 +101,7 @@ export function Menu({ localId, sessionId, canOrder, locationCheck, localName, t
   const [showStatus, setShowStatus] = useState(false);
   const [sessionPulse, setSessionPulse] = useState(0); // sube con cada aviso o reconexión del canal de la sesión
   const [closed, setClosed] = useState(false);
-  const tableId = useRef<string | null>(null);
+  const tableId = useRef(joinedTableId);
 
   // D13 cierra la mesa sola (saldo 0 y nada en curso). Sin esto el comensal seguiría en el menú y al pedir vería un error.
   useEffect(() => {
@@ -123,7 +123,7 @@ export function Menu({ localId, sessionId, canOrder, locationCheck, localName, t
   // RLS limita cart_items al dispositivo del comensal.
   const refreshCart = useCallback(async () => {
     const { data: rows, error } = await createBrowserSupabaseClient().from("cart_items")
-      .select("id, dish_id, portion_id, qty, unit_price_cents, reserved_until, removed_ingredient_ids, extra_ids, notes, allergens, allergy_note").eq("session_id", sessionId).order("created_at");
+      .select("id, dish_id, portion_id, qty, unit_price_cents, reserved_until, removed_ingredients, extras, notes, allergens, allergy_note").eq("session_id", sessionId).order("created_at");
     if (!error) setCart((rows ?? []) as CartLine[]);
     await refreshAvailability();
   }, [sessionId, refreshAvailability]);
@@ -183,12 +183,11 @@ export function Menu({ localId, sessionId, canOrder, locationCheck, localName, t
   /** Porción, cambios, notas y alergia del ítem (Stitch "Revisar Pedido"). La porción única no se nombra (D8). */
   const cartDetail = (i: CartLine) => {
     const d = dishById.get(i.dish_id);
-    if (!d) return "";
     const allergy = [...data.allergens.filter((a) => i.allergens.includes(a.code)).map((a) => a.name), i.allergy_note].filter(Boolean).join(", ");
     return [
-      d.dish_portions.length > 1 && d.dish_portions.find((p) => p.id === i.portion_id)?.name,
-      ...d.dish_ingredients.filter((x) => i.removed_ingredient_ids.includes(x.id)).map((x) => `Sin ${x.name.toLowerCase()}`),
-      ...d.dish_extras.filter((x) => i.extra_ids.includes(x.id)).map((x) => `Con ${x.name.toLowerCase()} (+${formatBs(x.price_cents)})`),
+      d && d.dish_portions.length > 1 && d.dish_portions.find((p) => p.id === i.portion_id)?.name,
+      ...i.removed_ingredients.map((name) => `Sin ${name.toLowerCase()}`),
+      ...i.extras.map((x) => `Con ${x.name.toLowerCase()} (+${formatBs(x.price_cents)})`),
       i.notes,
       allergy && `Alergia: ${allergy}`,
     ].filter(Boolean).join(" · ");
@@ -381,7 +380,7 @@ export function Menu({ localId, sessionId, canOrder, locationCheck, localName, t
         )}
       </AnimatePresence>
       <AnimatePresence>
-        {closed && <TableClosed key="closed" localName={localName} tableNumber={tableNumber} onContinue={onRejoin} />}
+        {closed && <TableClosed key="closed" localName={localName} tableNumber={tableNumber} onContinue={() => onRejoin(sessionId)} />}
       </AnimatePresence>
       <AnimatePresence>
         {showStatus && (

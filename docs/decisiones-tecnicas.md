@@ -32,7 +32,7 @@
 ## F5.5 · Cobro (SCRUM-35)
 
 - `register_payment` y `register_refund` devuelven la fila de `payments`. Una clave ya usada por otra sesión o por el otro tipo (pago/devolución) responde `invalid_state`; método fuera de `efectivo`/`qr`, monto ≤ 0, clave vacía o sesión cerrada también responden `invalid_state` (la lista cerrada de 4.3 no tiene un código de entrada inválida).
-- Devolución: el rol que no es encargado ni dueño recibe `forbidden` (como el resto de las RPC); las condiciones de negocio de D14 (saldo, monto, ítem anulado de la sesión, motivo) responden `refund_not_allowed`. Solo sobre sesiones abiertas.
+- Devolución: el rol que no es encargado ni dueño recibe `forbidden` (como el resto de las RPC); las condiciones de negocio de D14 (saldo, monto, ítem anulado o rechazado de la sesión, motivo) responden `refund_not_allowed`. Solo sobre sesiones abiertas.
 - Sin `require_writable`: cobrar y devolver cierran servicio ya consumido, como F5.4.
 - La UI guarda la clave en `sessionStorage` por sesión de mesa hasta el ok o un error de negocio. Si el usuario cambia el monto después de un fallo de red y vuelve a tocar "Registrar pago", se reusa la clave: si el primer intento llegó, se devuelve ese pago y no se crea otro.
 - "Partes iguales (N)" rellena la primera parte (`floor(saldo/N)`); la última persona paga el saldo restante. "Por ítems" suma los ítems marcados sin descontar lo ya pagado: solo propone, el servidor valida el saldo.
@@ -50,7 +50,7 @@
 - `sirvo-subscription-cycle` (cada hora, minuto 0): `cancel_at_period_end` vencido → `canceled` sin pasar por gracia; `trial`/`active` vencida → `grace` con `grace_ends_at` (D16) y un aviso `suscripcion` a cada dueño activo; `grace` con `grace_ends_at ≤ now` → `paused`. Cada transición se audita. Si `day_close_time` no es una hora en punto, la pausa llega en la siguiente ejecución (hasta 59 min después).
 - Las bajas de plan y la expiración Fundador siguen en `sirvo-apply-plan-changes` (cada minuto, de SCRUM-13); no se agregó una tarea diaria aparte.
 - `sirvo-cleanup` (08:30 UTC = 04:30 en La Paz): borra los anónimos cuya última actividad (`greatest(created_at, last_sign_in_at)`) es de hace más de 30 días, salvo los vinculados a personal o con un dispositivo en una mesa abierta. `session_devices` cae en cascada; los pedidos conservan `device_uid`. También borra los `cart_items` de sesiones cerradas.
-- Reactivación: `sirvo_register_subscription_payment` (desde `/sirvo`) ya deja `active` y limpia `grace_ends_at` desde cualquier estado.
+- Reactivación: `sirvo_register_subscription_payment` (desde `/sirvo`) deja `active` y limpia `grace_ends_at` desde cualquier estado si el periodo cubre hoy; un periodo ya vencido solo registra el cobro.
 - `/admin` lee el estado con `admin_subscription_status(p_local)` (dueño y encargado), porque la RLS de `subscriptions` solo deja leer al dueño.
 
 ## Reconexión de vistas en vivo (SCRUM-48)
@@ -199,3 +199,15 @@ Medición con `scripts/medir-js.mjs` sobre `/m/abcdefghijklmnopqrstuv` (`npm run
 - La siembra escribe la base con SQL (`supabase db query --db-url`, rol `postgres`) y no con la clave secreta por PostgREST: `service_role` solo tiene `select` en pocas tablas (migración `20261204060000_service_role_grants`) y no puede leer ni borrar `audit_log`. Los usuarios de Auth del personal sí se crean con la Admin API, con correo y contraseña derivados igual que la app (`staffEmail`, `derivePassword` con el `STAFF_PIN_PEPPER` de development), así el mismo PIN sirve para entrar a la app y mirar la carga.
 - Los tokens QR los genera un trigger al insertar; la siembra los reemplaza en la misma transacción por unos generados en Node (mismo formato) para escribirlos en el fixture sin tener que leer la salida del CLI.
 - Limpieza acotada a locales con slug `loadtest-` **y** organización `LOADTEST F7.2 `; apaga dentro de la transacción los triggers de `audit_log` (solo inserción) y de `dish_portions` (una porción por plato) y los vuelve a encender antes del `commit`. Borra también los anónimos que solo usaron esos locales. Por eso las tres herramientas se niegan con el ref de production y `seed`/`cleanup` exigen `--yes-dev` y que API y base sean del mismo proyecto.
+
+## Correcciones de la revisión funcional (26 de diciembre de 2026)
+
+Plan y casos en [plan-correcciones.md](plan-correcciones.md).
+
+- **Códigos nuevos:** `cart_changed` (el carrito no es el que se ve en pantalla) y `refund_pending` (liberar dejaría dinero por devolver).
+- **`submit_order(p_session, p_idempotency_key, p_expected)`:** `p_expected` es la lista `{id, qty, unit_price_cents}` que ve el comensal y debe coincidir exactamente con su carrito. Es opcional, para las apps abiertas con la versión anterior. La clave repetida se resuelve antes de comparar.
+- **Copia en el carrito:** `cart_items.removed_ingredients` y `cart_items.extras` guardan nombres y precios al reservar. El pedido y el carrito usan esa copia, no el catálogo.
+- **`join_table(p_token, p_continue)`:** `p_continue` es la última sesión cerrada en la que el comensal eligió "Sí, seguir pidiendo". Abre en la última mesa de esa sesión si el dispositivo estuvo en ella y se cerró hace menos de 12 horas; si no, manda el QR. La pestaña la recuerda en `sessionStorage`.
+- **Devolver antes de liberar:** un mesero no registra devoluciones, así que ante `refund_pending` necesita a un encargado o dueño.
+- **Envíos inciertos:** mientras se registra un pago, una devolución o un pedido del mesero no se puede cerrar la pantalla, y tras agotar los reintentos el texto no afirma que no llegó.
+- **`staff_deactivate`** se puede repetir: devuelve el usuario de Auth sin volver a auditar, para reintentar el bloqueo de acceso.

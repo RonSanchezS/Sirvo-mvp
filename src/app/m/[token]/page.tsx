@@ -26,13 +26,18 @@ export default function MesaPage() {
   const [showAccount, setShowAccount] = useState(false);
 
   // join_table es idempotente: recargar o repetir la llamada reutiliza la misma sesión; con la mesa cerrada abre otra.
-  const rejoin = useCallback(() => callRpc<JoinResult>("join_table", { p_token: token }).then((res) =>
-    setState(
-      res.ok && res.data
-        ? { kind: "ready", join: res.data }
-        : { kind: "error", message: joinErrorMessage(res.ok ? "unknown" : res.code) },
-    ),
-  ), [token]);
+  // La última sesión cerrada en la que siguió pidiendo queda guardada: recargar no vuelve a la mesa del QR si lo trasladaron.
+  const rejoin = useCallback((closedSession?: string) => {
+    const key = `sirvo:continue:${token}`;
+    if (closedSession) sessionStorage.setItem(key, closedSession);
+    return callRpc<JoinResult>("join_table", { p_token: token, p_continue: sessionStorage.getItem(key) ?? undefined }).then((res) =>
+      setState(
+        res.ok && res.data
+          ? { kind: "ready", join: res.data }
+          : { kind: "error", message: joinErrorMessage(res.ok ? "unknown" : res.code) },
+      ),
+    );
+  }, [token]);
 
   useEffect(() => { void rejoin(); }, [rejoin]);
 
@@ -50,7 +55,7 @@ export default function MesaPage() {
         <m.div variants={FADE} initial="initial" animate="animate">
           {/* Por sesión: al volver a abrir la mesa, el menú empieza de cero con la sesión nueva. */}
           <Menu key={join.session_id} onRejoin={rejoin}
-            localId={join.local_id} sessionId={join.session_id} canOrder={join.can_order} locationCheck={!!join.location_check}
+            localId={join.local_id} sessionId={join.session_id} tableId={join.table_id} canOrder={join.can_order} locationCheck={!!join.location_check}
             localName={join.local_name} tableNumber={join.table_number} onAccount={() => setShowAccount(true)}
           />
         </m.div>

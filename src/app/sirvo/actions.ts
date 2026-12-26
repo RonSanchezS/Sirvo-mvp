@@ -50,7 +50,10 @@ export async function paymentAction(_prev: ActionState, form: FormData): Promise
   // Con monto, método y fechas ya validados, invalid_state es el periodo repetido.
   if (error?.message === "invalid_state") return { error: "Ya hay un pago registrado para ese periodo. Cambia las fechas." };
   if (error) return { error: `No sabemos si el pago se registró. Recarga antes de reintentar. ${getErrorMessage(dbErrorCode(error))}` };
-  revalidatePath("/sirvo"); return { success: "Cobro registrado." };
+  revalidatePath("/sirvo");
+  // El periodo termina a las 00:00 de su fecha final en Bolivia, igual que en la base; en-CA da AAAA-MM-DD.
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/La_Paz" }).format(new Date());
+  return { success: v.end <= today ? "Cobro registrado. Ese periodo ya venció: este pago no reactiva un local suspendido." : "Cobro registrado." };
 }
 
 export async function planAction(_prev: ActionState, form: FormData): Promise<ActionState> {

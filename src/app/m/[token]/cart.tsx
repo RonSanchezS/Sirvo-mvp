@@ -23,7 +23,7 @@ import { CARD, ScreenHeader } from "./ui";
 const RETRY_MSG = "El pedido no se envió: falló la conexión. Toca Reintentar.";
 
 export type CartLine = CartItem & {
-  removed_ingredient_ids: string[]; extra_ids: string[]; notes: string | null; allergens: string[]; allergy_note: string | null;
+  removed_ingredients: string[]; extras: { name: string; price_cents: number }[]; notes: string | null; allergens: string[]; allergy_note: string | null;
 };
 
 /** Carrito del comensal: cantidades, quitar, total congelado y aviso de vencimiento (RN-03, CA-03). */
@@ -89,7 +89,9 @@ export function Cart({ items, sessionId, tableNumber, names, detail, imageUrl, a
     setError("");
     setSent("");
     const key = getOrderKey(sessionStorage, sessionId, items.map((i) => `${i.id}:${i.qty}`).join(","));
-    const send = () => callRpc<SubmitResult>("submit_order", { p_session: sessionId, p_idempotency_key: key });
+    // Lo que se ve en pantalla: si otra pestaña cambió el carrito, el servidor no lo envía (cart_changed).
+    const expected = items.map(({ id, qty, unit_price_cents }) => ({ id, qty, unit_price_cents }));
+    const send = () => callRpc<SubmitResult>("submit_order", { p_session: sessionId, p_idempotency_key: key, p_expected: expected });
     let res = await send();
     for (let wait = 1000; !res.ok && res.retryable && wait <= 4000; wait *= 2) {
       await new Promise((r) => setTimeout(r, wait));

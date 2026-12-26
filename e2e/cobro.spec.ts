@@ -102,6 +102,8 @@ test("el mesero cobra en dos partes, la mesa se cierra sola y aparece en su hist
   // Pago final en efectivo con "Por ítems": la mesa queda libre sola (D13).
   await account.getByRole("button", { name: "Cobrar" }).click();
   pay = page.getByRole("dialog", { name: /Cobrar mesa 1/ });
+  // De dos partes queda una, aunque el diálogo se cerró entre los pagos.
+  await expect(pay.getByRole("button", { name: "Partes iguales (1)" })).toBeVisible();
   await pay.getByRole("button", { name: "Por ítems" }).click();
   await pay.getByRole("checkbox", { name: /Bs 20,00/ }).check();
   await expect(pay.getByLabel("Monto (Bs)")).toHaveValue("20,00");

@@ -58,7 +58,7 @@ select throws_ok($$select public.staff_reset_pin('19000000-0000-0000-0000-000000
 select throws_ok($$select public.staff_reset_pin('19000000-0000-0000-0000-0000000000c1')$$, 'P0001', 'forbidden', 'owner is not managed here');
 select throws_ok($$select public.staff_reset_pin('19000000-0000-0000-0000-0000000000c6')$$, 'P0001', 'forbidden', 'other local staff is not managed');
 select is((select public.staff_deactivate('19000000-0000-0000-0000-0000000000c4')), '19000000-0000-0000-0000-000000000004'::uuid, 'deactivate returns the Auth user');
-select throws_ok($$select public.staff_deactivate('19000000-0000-0000-0000-0000000000c4')$$, 'P0001', 'invalid_state', 'already inactive');
+select is((select public.staff_deactivate('19000000-0000-0000-0000-0000000000c4')), '19000000-0000-0000-0000-000000000004'::uuid, 'repeating it returns the Auth user again');
 
 -- Mesero
 set local request.jwt.claims = '{"sub":"19000000-0000-0000-0000-000000000003","role":"authenticated"}';

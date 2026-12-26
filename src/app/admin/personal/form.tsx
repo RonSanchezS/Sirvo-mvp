@@ -67,9 +67,10 @@ export function StaffRow({ s, manageable, code }: { s: Row; manageable: boolean;
       </div>
       <span className={s.active && !s.locked ? pillOn : pillOff}><Status aria-hidden className="size-3.5" /><span data-testid="status">{status}</span></span>
     </div>
-    {manageable && s.active && <div className="mt-3 flex flex-wrap gap-2 sm:ml-15">
-      <form {...resetForm}><input type="hidden" name="id" value={s.id} />
-        <Button type="submit" variant="outline" disabled={resetting} className={btn}>Restablecer PIN</Button></form>
+    {/* Si falló el bloqueo del acceso, la persona ya está inactiva y «Desactivar» sirve para reintentarlo. */}
+    {manageable && (s.active || off.error) && <div className="mt-3 flex flex-wrap gap-2 sm:ml-15">
+      {s.active && <form {...resetForm}><input type="hidden" name="id" value={s.id} />
+        <Button type="submit" variant="outline" disabled={resetting} className={btn}>Restablecer PIN</Button></form>}
       <form {...offForm}>
         <input type="hidden" name="id" value={s.id} />
         <Button type="submit" variant="outline" disabled={deactivating} className={`${btn} text-brand-strong`}>Desactivar</Button></form>

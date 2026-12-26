@@ -268,8 +268,8 @@ Esperado: el pedido `sent`, la mesa `closed` y al menos 1 pago. **El alta está 
   **Registrar pago**: **Monto en bolivianos**, **Método** (QR / Transferencia), **Referencia**,
   **Inicio del periodo**, **Fin del periodo** → **Registrar pago** → "Cobro registrado.". El estado pasa a
   **Activo** al instante.
-  - El **Fin del periodo** debe ser una fecha **futura**: si ya pasó, el job horario la vuelve a vencer y, si
-    pasaron más de 7 días, la pausa de nuevo en la misma hora.
+  - El **Fin del periodo** debe ser una fecha **futura** para reactivar el local: si ya pasó, el cobro queda
+    registrado pero el estado no cambia.
   - No se puede registrar dos veces el mismo periodo (mismas fechas): si el mensaje es "No se pudo registrar el
     cobro. Comprueba su estado antes de reintentar.", revisa primero si ya quedó registrado (consulta abajo).
 - **Cambiar plan**: **Ver detalle** → **Cambiar plan** → **Guardar plan**. Las subidas se aplican ya; las bajas al
