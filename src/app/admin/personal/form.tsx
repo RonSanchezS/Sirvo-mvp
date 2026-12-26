@@ -55,7 +55,8 @@ type Row = { id: string; name: string; phone: string; active: boolean; locked: b
 export function StaffRow({ s, manageable, code }: { s: Row; manageable: boolean; code: string }) {
   const { state: reset, pending: resetting, form: resetForm } = useActionForm<StaffState>(resetPinAction, { error: null },
     `¿Restablecer el PIN de ${s.name}? Su PIN actual dejará de funcionar hasta que use el temporal.`);
-  const { state: off, pending: deactivating, form: offForm } = useActionForm<StaffState>(deactivateAction, { error: null }, `¿Desactivar a ${s.name}? No podrá volver a ingresar.`);
+  const { state: off, pending: deactivating, form: offForm } = useActionForm<StaffState>(deactivateAction, { error: null },
+    s.active ? `¿Desactivar a ${s.name}? No podrá volver a ingresar.` : `¿Bloquear el acceso de ${s.name}?`);
   const status = !s.active ? "Inactivo" : s.locked ? "Bloqueado" : "Activo";
   const Status = !s.active ? CircleOff : s.locked ? Lock : CircleCheck;
   return <li className="border-t border-border px-4 py-3 first:border-t-0" data-testid={`staff-${s.phone}`}>
@@ -67,13 +68,15 @@ export function StaffRow({ s, manageable, code }: { s: Row; manageable: boolean;
       </div>
       <span className={s.active && !s.locked ? pillOn : pillOff}><Status aria-hidden className="size-3.5" /><span data-testid="status">{status}</span></span>
     </div>
-    {/* Si falló el bloqueo del acceso, la persona ya está inactiva y «Desactivar» sirve para reintentarlo. */}
-    {manageable && (s.active || off.error) && <div className="mt-3 flex flex-wrap gap-2 sm:ml-15">
+    {/* La baja es repetible. El bloqueo se puede reintentar incluso después de recargar. */}
+    {manageable && !off.done && <div className="mt-3 flex flex-wrap gap-2 sm:ml-15">
       {s.active && <form {...resetForm}><input type="hidden" name="id" value={s.id} />
         <Button type="submit" variant="outline" disabled={resetting} className={btn}>Restablecer PIN</Button></form>}
       <form {...offForm}>
         <input type="hidden" name="id" value={s.id} />
-        <Button type="submit" variant="outline" disabled={deactivating} className={`${btn} text-brand-strong`}>Desactivar</Button></form>
+        <Button type="submit" variant="outline" disabled={deactivating} className={`${btn} text-brand-strong`}>
+          {s.active ? "Desactivar" : "Bloquear acceso"}
+        </Button></form>
     </div>}
     {reset.done && reset.pin && <TempPin pin={reset.pin} code={code} phone={s.phone} />}
     {(reset.error || off.error) && <p role="alert" className="mt-2 text-sm text-brand-strong">{reset.error ?? off.error}</p>}

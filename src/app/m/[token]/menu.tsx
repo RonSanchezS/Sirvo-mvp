@@ -105,14 +105,19 @@ export function Menu({ localId, sessionId, tableId: joinedTableId, canOrder, loc
 
   // D13 cierra la mesa sola (saldo 0 y nada en curso). Sin esto el comensal seguiría en el menú y al pedir vería un error.
   useEffect(() => {
+    let current = true;
     void createBrowserSupabaseClient().from("table_sessions").select("status, table_id").eq("id", sessionId).maybeSingle()
       .then(({ data: s }) => {
-        if (!s) return;
-        if (s.status === "closed") setClosed(true);
+        if (!current || !s) return;
+        if (s.status === "closed") {
+          setClosed(true);
+          return;
+        }
         // El mesero trasladó la mesa: join_table devuelve la misma sesión con el número nuevo.
         if (tableId.current && tableId.current !== s.table_id) void onRejoin();
         tableId.current = s.table_id;
       });
+    return () => { current = false; };
   }, [sessionId, sessionPulse, onRejoin]);
 
   const refreshAvailability = useCallback(async () => {

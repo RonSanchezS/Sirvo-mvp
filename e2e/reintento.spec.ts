@@ -30,6 +30,30 @@ async function seedLocal(admin: ReturnType<typeof connect>, tag: string) {
   return { local, staffCode, dish };
 }
 
+test("si la mesa se traslada y cierra entre lecturas, el comensal decide si la vuelve a abrir", async ({ page }) => {
+  const admin = connect();
+  const { local } = await seedLocal(admin, "Traslado");
+  const tables = must(await admin.from("tables").insert([1, 2].map((number) => ({ local_id: local.id, number })))
+    .select("id, number, qr_token"));
+  const original = tables.find(({ number }) => number === 1)!;
+  const destination = tables.find(({ number }) => number === 2)!;
+
+  await page.goto(`/m/${original.qr_token}`);
+  const menu = page.getByRole("button", { name: "Ver menú" });
+  await expect(menu).toBeVisible();
+  must(await admin.from("table_sessions").update({ table_id: destination.id, status: "closed", closed_at: new Date().toISOString() })
+    .eq("table_id", original.id).select("id").single());
+  await menu.click();
+
+  const closed = page.getByRole("dialog", { name: "Mesa cerrada" });
+  await expect(closed).toBeVisible();
+  const openSessions = async () => must(await admin.from("table_sessions").select("table_id").eq("local_id", local.id).eq("status", "open"));
+  expect(await openSessions()).toEqual([]);
+  await closed.getByRole("button", { name: "Sí, seguir pidiendo" }).click();
+  await expect(closed).toHaveCount(0);
+  expect(await openSessions()).toEqual([{ table_id: destination.id }]);
+});
+
 // P1.7 / D19: un envío que falla por la red se reintenta con la misma clave y nunca duplica el pedido.
 test("el comensal reenvía su pedido tras perder la conexión y queda un solo pedido", async ({ page, context }) => {
   const admin = connect();
@@ -116,12 +140,13 @@ test("el mesero reintenta un cobro sin conexión y queda un solo pago", async ({
   // Sin red: tras los reintentos automáticos (1, 2 y 4 s) pide tocar otra vez, con la misma clave.
   await context.setOffline(true);
   await pay.getByRole("button", { name: "Registrar pago" }).click();
-  await expect(pay.getByRole("alert")).toHaveText("Falló la conexión y no sabemos si se registró. Toca el botón otra vez sin cambiar los datos: no se registrará dos veces.", { timeout: 20_000 });
+  await expect(pay.getByRole("alert")).toHaveText(/Falló la conexión y no sabemos si se registró/, { timeout: 20_000 });
+  await expect(pay.getByLabel("Monto (Bs)")).toBeDisabled();
   const payments = async () => must(await admin.from("payments").select("kind, amount_cents").eq("session_id", session.id));
   expect(await payments()).toEqual([]);
 
   await context.setOffline(false);
-  await pay.getByRole("button", { name: "Registrar pago" }).click();
+  await pay.getByRole("button", { name: "Reintentar" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Mesa 1 cerrada." })).toBeVisible({ timeout: 20_000 });
   expect(await payments()).toEqual([{ kind: "payment", amount_cents: 3500 }]);
 });

@@ -93,7 +93,22 @@ test("el mesero cobra en dos partes, la mesa se cierra sola y aparece en su hist
   await expect(pay.getByLabel("Monto (Bs)")).toHaveValue("17,50");
   await pay.getByRole("button", { name: "QR", exact: true }).click();
   await pay.getByLabel("Referencia (opcional)").fill(`TX-${suffix}`);
-  await pay.getByRole("button", { name: "Registrar pago" }).dblclick();
+  const pendingPayment = Promise.withResolvers<void>();
+  await page.route("**/rest/v1/rpc/register_payment", async (route) => {
+    await pendingPayment.promise;
+    await route.continue();
+  }, { times: 1 });
+  try {
+    await pay.getByRole("button", { name: "Registrar pago" }).dblclick();
+    await expect(pay.getByLabel("Monto (Bs)")).toBeDisabled();
+    await expect(pay.getByLabel("Referencia (opcional)")).toBeDisabled();
+    await expect(pay.getByRole("button", { name: "Efectivo", exact: true })).toBeDisabled();
+    await expect(pay.getByRole("button", { name: "Cancelar" })).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await expect(pay).toBeVisible();
+  } finally {
+    pendingPayment.resolve();
+  }
   await expect(page.getByText("Pago registrado: Bs 17,50.")).toBeVisible();
   await expect(account).toContainText("Bs 17,50");
   expect(await payments()).toEqual([{ kind: "payment", method: "qr", amount_cents: 1750, reference: `TX-${suffix}` }]);

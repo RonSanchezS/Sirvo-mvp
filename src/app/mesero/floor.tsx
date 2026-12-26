@@ -866,9 +866,9 @@ function TableDetail({ row, now, waiter, localId, roles, version, busy, failure,
 
       {sessionId && (
         <>
-          <PaymentDialog open={paying} onOpenChange={setPaying} sessionId={sessionId} tableNumber={row.number} balance={balance}
+          <PaymentDialog open={paying} onOpenChange={(open) => { setPaying(open); if (!open) refresh(); }} sessionId={sessionId} tableNumber={row.number} balance={balance}
             items={billable} paid={paid} onDone={(msg) => { setPaying(false); setNotice(msg); refresh(); }} />
-          <RefundDialog open={refunding} onOpenChange={setRefunding} sessionId={sessionId} tableNumber={row.number} balance={balance}
+          <RefundDialog open={refunding} onOpenChange={(open) => { setRefunding(open); if (!open) refresh(); }} sessionId={sessionId} tableNumber={row.number} balance={balance}
             items={billable} onDone={(msg) => { setRefunding(false); setNotice(msg); refresh(); }} />
         </>
       )}
