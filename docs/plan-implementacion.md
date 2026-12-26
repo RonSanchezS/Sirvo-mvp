@@ -78,7 +78,7 @@ El plan de referencia dejaba estos puntos abiertos. Quedan así; si alguno no te
 | D11 | Asignación de mesas | No hay tabla `table_assignments`: la asignación vive en `table_sessions.assigned_staff_id`. En modo zonas se usa `zone_assignments(zone_id, staff_id, shift_id)` | F1, F5 |
 | D12 | Traslado | `transfer_session` cambia `table_sessions.table_id`. Los pedidos, el saldo y los dispositivos siguen a la sesión sin copiar nada | F5 |
 | D13 | Cierre de sesión | Se cierra cuando `saldo = 0`, no quedan ítems en `nuevo`, `preparando` o `listo`, y no hay pedidos en `pending_confirmation`. Lo revisa `private.try_close_session()` al final de `register_payment`, `register_refund`, `deliver_item`, `void_item` y `reject_item_allergen` | F3–F5 |
-| D14 | Devolución | Se permite si `saldo < 0`, `monto ≤ -saldo`, se referencia un ítem `anulado` y hay motivo. Solo encargado o dueño | F5 |
+| D14 | Devolución | Se permite si `saldo < 0`, `monto ≤ -saldo`, se referencia un ítem `anulado` o `rechazado` y hay motivo. Solo encargado o dueño | F5 |
 | D15 | Día operativo | Empieza a la `day_close_time` del local (por defecto `04:00`, en America/La_Paz, UTC−4 sin horario de verano). Sirve para el cupo diario, el reporte y el bloqueo de la suscripción | F1, F3, F6 |
 | D16 | Bloqueo por impago | `grace_ends_at` se fija en la primera `day_close_time` del local que cae a 7 días o más del vencimiento. La tarea horaria pausa cuando `now() ≥ grace_ends_at`, así que el bloqueo siempre cae al cierre del día. Con suscripción por organización (un solo local en el MVP) se usa el primer local de la organización | F6 |
 | D17 | Tiempo real | Los triggers envían con `realtime.send` un **aviso mínimo** (`{type, id}`), sin datos personales. El cliente vuelve a pedir los datos con TanStack Query. Al reconectarse, invalida todo | F1, F3–F5 |
@@ -88,7 +88,7 @@ El plan de referencia dejaba estos puntos abiertos. Quedan así; si alguno no te
 | D21 | Formato de dinero | Siempre `Bs 28,00` con `Intl.NumberFormat('es-BO', { style: 'currency', currency: 'BOB' })`. Si el navegador devuelve otro símbolo, se arma a mano en `formatBs()` | F1 |
 | D22 | Comprobante | `https://wa.me/?text=<texto codificado>`, sin número: WhatsApp le deja al comensal elegir el chat | F3 |
 | D23 | Versión de términos | Constante `TERMS_VERSION = '2026-12-01'` en `src/lib/terms.ts`. Si cambia, el dueño los acepta de nuevo | F2 |
-| D24 | Liberar una mesa | La liberan el mesero, el encargado o el dueño, con motivo obligatorio. Si queda saldo, la auditoría lo registra | F5 |
+| D24 | Liberar una mesa | La liberan el mesero, el encargado o el dueño, con motivo obligatorio. Si queda saldo, la auditoría lo registra. Si quedaría dinero por devolver, no se libera (`refund_pending`) | F5 |
 | D25 | Reaviso de "Esperando retiro" | Avisa a **los meseros activos en turno** (el asignado solo si lo está); si no hay ninguno, a los encargados activos; si tampoco, solo marca el vencimiento. Se repite cada `ready_timeout_min` mientras siga en `listo` | F4, F5 |
 
 ---

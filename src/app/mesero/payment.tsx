@@ -18,7 +18,7 @@ import { BTN, CANCEL, DANGER, DIALOG, REASON, SECONDARY } from "./styles";
 export type BillItem = StatusItem & { unit_price_cents: number; qty: number };
 type Method = "efectivo" | "qr";
 
-const RETRY_MSG = "No pudimos registrar el cobro por la conexión. Toca el botón otra vez para reintentar.";
+const RETRY_MSG = "Falló la conexión y no sabemos si se registró. Reintenta con los mismos datos o vuelve a la cuenta para revisar el saldo.";
 const AMOUNT_MSG = "Escribe un monto válido en Bs, por ejemplo 25 o 25,50.";
 const FIELD = "min-h-12 w-full rounded-card border border-border bg-bg px-3 text-base font-normal text-ink";
 const PANEL = `${DIALOG} max-h-[90dvh] overflow-y-auto`;
@@ -26,6 +26,9 @@ const PANEL = `${DIALOG} max-h-[90dvh] overflow-y-auto`;
 const PICKED = "border-brand-strong bg-brand-strong text-white hover:bg-brand-strong";
 /** SECONDARY y PICKED no se suman: los dos fijan fondo y texto, y ganaba el fondo claro con el texto blanco. */
 const shortcut = (on: boolean) => (on ? `${BTN} border ${PICKED}` : SECONDARY);
+
+/** Partes que faltan cobrar en esta sesión de mesa: el diálogo se cierra entre un pago y otro. */
+const partsKey = (sessionId: string) => `sirvo:partes:${sessionId}`;
 
 /** Centavos -> texto editable sin separador de miles, que parsePriceCents vuelve a leer. */
 const toInput = (cents: number) => (cents / 100).toFixed(2).replace(".", ",");
@@ -78,7 +81,11 @@ export function PaymentDialog({ open, onOpenChange, sessionId, tableNumber, bala
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
-    if (open) { setAmount(""); setReference(""); setPicked([]); setMode(null); setMethod("efectivo"); setParts(2); setError(""); }
+    if (open && error !== RETRY_MSG) {
+      setAmount(""); setReference(""); setPicked([]); setMode(null); setMethod("efectivo"); setError("");
+      // Solo se abre con un toque, así que esto nunca corre en el servidor.
+      setParts(Number(sessionStorage.getItem(partsKey(sessionId))) || 2);
+    }
   }
   const billable = items.filter((i) => i.state !== "anulado" && i.state !== "rechazado");
   const split = balance > 0 ? splitEqual(balance, parts) : [];
@@ -114,83 +121,87 @@ export function PaymentDialog({ open, onOpenChange, sessionId, tableNumber, bala
     setBusy(false);
     if (failure) return setError(failure);
     // El método vuelve a Efectivo: el siguiente pago no hereda el QR del anterior sin que el mesero lo vea.
+    setAmount(""); setReference(""); setPicked([]); setMode(null); setMethod("efectivo");
     // Tras pagar una parte, el resto se reparte entre los que faltan (4 partes → quedan 3).
-    setAmount(""); setReference(""); setPicked([]); setMode(null); setMethod("efectivo"); setParts(mode === "partes" ? Math.max(1, parts - 1) : 2);
+    if (mode === "partes" && parts > 1) sessionStorage.setItem(partsKey(sessionId), String(parts - 1));
+    else if (mode === "partes" || mode === "todo") sessionStorage.removeItem(partsKey(sessionId));
     onDone(`Pago registrado: ${formatBs(cents.value)}.`);
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(o) => { if (!busy) onOpenChange(o); }}>
       <DialogContent showCloseButton={false} className={PANEL}>
         <DialogTitle className="text-xl font-black text-ink">Cobrar mesa {tableNumber}</DialogTitle>
         <DialogDescription className="text-base text-ink">
           Saldo: <span className="font-bold">{formatBs(balance)}</span>
         </DialogDescription>
 
-        <div className="flex flex-col gap-2">
-          <span className="text-base font-semibold text-ink">Atajos</span>
-          <button type="button" disabled={balance <= 0} aria-pressed={mode === "todo"}
-            onClick={() => { setMode("todo"); setPicked([]); setAmount(toInput(balance)); }}
-            className={shortcut(mode === "todo")}>
-            {mode === "todo" && <Check aria-hidden="true" className="size-5 shrink-0" />}Todo el saldo · {formatBs(Math.max(balance, 0))}
-          </button>
-          <div className="flex items-center gap-2">
-            <button type="button" aria-label="Menos partes" disabled={parts <= 1} onClick={() => changeParts(parts - 1)}
-              className={`${SECONDARY} w-12 shrink-0 px-0`}>
-              <Minus aria-hidden="true" className="size-5" />
+        <fieldset disabled={busy || error === RETRY_MSG} className="flex min-w-0 flex-col gap-4 disabled:opacity-60">
+          <div className="flex flex-col gap-2">
+            <span className="text-base font-semibold text-ink">Atajos</span>
+            <button type="button" disabled={balance <= 0} aria-pressed={mode === "todo"}
+              onClick={() => { setMode("todo"); setPicked([]); setAmount(toInput(balance)); }}
+              className={shortcut(mode === "todo")}>
+              {mode === "todo" && <Check aria-hidden="true" className="size-5 shrink-0" />}Todo el saldo · {formatBs(Math.max(balance, 0))}
             </button>
-            <button type="button" disabled={!split.length} aria-pressed={mode === "partes"}
-              onClick={() => { setMode("partes"); setPicked([]); setAmount(toInput(split[0])); }}
-              className={`${shortcut(mode === "partes")} min-w-0 flex-1`}>
-              {mode === "partes" && <Check aria-hidden="true" className="size-5 shrink-0" />}Partes iguales ({parts})
+            <div className="flex items-center gap-2">
+              <button type="button" aria-label="Menos partes" disabled={parts <= 1} onClick={() => changeParts(parts - 1)}
+                className={`${SECONDARY} w-12 shrink-0 px-0`}>
+                <Minus aria-hidden="true" className="size-5" />
+              </button>
+              <button type="button" disabled={!split.length} aria-pressed={mode === "partes"}
+                onClick={() => { setMode("partes"); setPicked([]); setAmount(toInput(split[0])); }}
+                className={`${shortcut(mode === "partes")} min-w-0 flex-1`}>
+                {mode === "partes" && <Check aria-hidden="true" className="size-5 shrink-0" />}Partes iguales ({parts})
+              </button>
+              <button type="button" aria-label="Más partes" disabled={parts >= 20} onClick={() => changeParts(parts + 1)}
+                className={`${SECONDARY} w-12 shrink-0 px-0`}>
+                <Plus aria-hidden="true" className="size-5" />
+              </button>
+            </div>
+            {split.length > 0 && <p className="text-sm text-ink-muted">{split.map((p) => formatBs(p)).join(" · ")}</p>}
+            <button type="button" aria-pressed={mode === "items"} aria-expanded={mode === "items"}
+              onClick={() => { setMode(mode === "items" ? null : "items"); if (mode !== "items") setAmount(picked.length ? toInput(sumItems(billable, picked)) : ""); }}
+              className={shortcut(mode === "items")}>
+              {mode === "items" && <Check aria-hidden="true" className="size-5 shrink-0" />}Por ítems
             </button>
-            <button type="button" aria-label="Más partes" disabled={parts >= 20} onClick={() => changeParts(parts + 1)}
-              className={`${SECONDARY} w-12 shrink-0 px-0`}>
-              <Plus aria-hidden="true" className="size-5" />
-            </button>
+            {mode === "items" && (
+              <ul aria-label="Ítems a cobrar" className={`flex flex-col gap-1 ${FADE_IN}`}>
+                {billable.map((i) => {
+                  const done = paid.includes(i.id);
+                  return (
+                    <li key={i.id}>
+                      <label className={`flex min-h-12 items-center gap-3 text-base ${done ? "text-ink-muted" : "text-ink"}`}>
+                        <input type="checkbox" checked={done || picked.includes(i.id)} disabled={done} onChange={() => toggle(i.id)}
+                          className="size-5 shrink-0 accent-brand-strong disabled:opacity-50" />
+                        <span className={`min-w-0 flex-1 truncate ${done ? "line-through" : ""}`}>{i.dish_name} · {i.portion_name}</span>
+                        {done
+                          ? <span className="flex shrink-0 items-center gap-1 rounded-full bg-success/15 px-2 py-0.5 text-sm font-semibold text-success"><CircleCheck aria-hidden="true" className="size-4" />Pagado</span>
+                          : <span className="shrink-0">{formatBs(i.unit_price_cents * i.qty)}</span>}
+                      </label>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
           </div>
-          {split.length > 0 && <p className="text-sm text-ink-muted">{split.map((p) => formatBs(p)).join(" · ")}</p>}
-          <button type="button" aria-pressed={mode === "items"} aria-expanded={mode === "items"}
-            onClick={() => { setMode(mode === "items" ? null : "items"); if (mode !== "items") setAmount(picked.length ? toInput(sumItems(billable, picked)) : ""); }}
-            className={shortcut(mode === "items")}>
-            {mode === "items" && <Check aria-hidden="true" className="size-5 shrink-0" />}Por ítems
-          </button>
-          {mode === "items" && (
-            <ul aria-label="Ítems a cobrar" className={`flex flex-col gap-1 ${FADE_IN}`}>
-              {billable.map((i) => {
-                const done = paid.includes(i.id);
-                return (
-                  <li key={i.id}>
-                    <label className={`flex min-h-12 items-center gap-3 text-base ${done ? "text-ink-muted" : "text-ink"}`}>
-                      <input type="checkbox" checked={done || picked.includes(i.id)} disabled={done} onChange={() => toggle(i.id)}
-                        className="size-5 shrink-0 accent-brand-strong disabled:opacity-50" />
-                      <span className={`min-w-0 flex-1 truncate ${done ? "line-through" : ""}`}>{i.dish_name} · {i.portion_name}</span>
-                      {done
-                        ? <span className="flex shrink-0 items-center gap-1 rounded-full bg-success/15 px-2 py-0.5 text-sm font-semibold text-success"><CircleCheck aria-hidden="true" className="size-4" />Pagado</span>
-                        : <span className="shrink-0">{formatBs(i.unit_price_cents * i.qty)}</span>}
-                    </label>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
 
-        <label className="flex flex-col gap-2 text-base font-semibold text-ink">
-          Monto (Bs)
-          <input value={amount} onChange={(e) => { setAmount(e.target.value); if (mode) { setMode(null); setPicked([]); } }} inputMode="decimal" autoComplete="off" placeholder="0,00" className={FIELD} />
-        </label>
-        <MethodPicker value={method} onChange={setMethod} />
-        <label className="flex flex-col gap-2 text-base font-semibold text-ink">
-          Referencia (opcional)
-          <input value={reference} onChange={(e) => setReference(e.target.value)} maxLength={80} autoComplete="off" className={FIELD} />
-        </label>
+          <label className="flex flex-col gap-2 text-base font-semibold text-ink">
+            Monto (Bs)
+            <input value={amount} onChange={(e) => { setAmount(e.target.value); if (mode) { setMode(null); setPicked([]); } }} inputMode="decimal" autoComplete="off" placeholder="0,00" className={FIELD} />
+          </label>
+          <MethodPicker value={method} onChange={setMethod} />
+          <label className="flex flex-col gap-2 text-base font-semibold text-ink">
+            Referencia (opcional)
+            <input value={reference} onChange={(e) => setReference(e.target.value)} maxLength={80} autoComplete="off" className={FIELD} />
+          </label>
+        </fieldset>
 
         {error && <p role="alert" className="text-sm font-semibold text-brand-strong">{error}</p>}
         <div className="grid grid-cols-2 gap-3">
-          <DialogClose className={CANCEL}>Cancelar</DialogClose>
+          <DialogClose disabled={busy} className={CANCEL}>{error === RETRY_MSG ? "Volver a la cuenta" : "Cancelar"}</DialogClose>
           <button type="button" disabled={busy || !amount.trim()} onClick={() => void submit()} className={DANGER}>
-            Registrar pago
+            {busy ? "Registrando…" : error === RETRY_MSG ? "Reintentar" : "Registrar pago"}
           </button>
         </div>
       </DialogContent>
@@ -198,12 +209,12 @@ export function PaymentDialog({ open, onOpenChange, sessionId, tableNumber, bala
   );
 }
 
-/** D14: devolución de un ítem anulado cuando el saldo quedó negativo; solo encargado o dueño. */
+/** D14: devolución de un plato anulado o rechazado cuando el saldo quedó negativo; solo encargado o dueño. */
 export function RefundDialog({ open, onOpenChange, sessionId, tableNumber, balance, items, onDone }: {
   open: boolean; onOpenChange: (o: boolean) => void; sessionId: string; tableNumber: number; balance: number;
   items: BillItem[]; onDone: (msg: string) => void;
 }) {
-  const voided = items.filter((i) => i.state === "anulado");
+  const refundable = items.filter((i) => i.state === "anulado" || i.state === "rechazado");
   const [itemId, setItemId] = useState("");
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState<Method>("efectivo");
@@ -232,22 +243,23 @@ export function RefundDialog({ open, onOpenChange, sessionId, tableNumber, balan
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(o) => { if (!busy) onOpenChange(o); }}>
       <DialogContent showCloseButton={false} className={PANEL}>
         <DialogTitle className="text-xl font-black text-ink">Devolución mesa {tableNumber}</DialogTitle>
         <DialogDescription className="text-base text-ink">
           A devolver como máximo: <span className="font-bold">{formatBs(-balance)}</span>. El motivo queda en la auditoría.
         </DialogDescription>
-        <fieldset className="flex flex-col gap-1">
-          <legend className="mb-2 text-base font-semibold text-ink">Ítem anulado</legend>
-          {voided.map((i) => (
-            <label key={i.id} className="flex min-h-12 items-center gap-3 text-base text-ink">
-              <input type="radio" name="refund-item" checked={itemId === i.id} onChange={() => pick(i)} className="size-5 shrink-0 accent-brand-strong" />
-              <span className="min-w-0 flex-1 truncate">{i.dish_name} · {i.portion_name}</span>
-              <span className="shrink-0">{formatBs(i.unit_price_cents * i.qty)}</span>
-            </label>
-          ))}
-          {!voided.length && <p className="text-base text-ink-muted">No hay ítems anulados en esta mesa.</p>}
+        <fieldset disabled={busy || error === RETRY_MSG} className="flex min-w-0 flex-col gap-4 disabled:opacity-60">
+          <fieldset className="flex flex-col gap-1">
+            <legend className="mb-2 text-base font-semibold text-ink">Plato anulado o rechazado</legend>
+            {refundable.map((i) => (
+              <label key={i.id} className="flex min-h-12 items-center gap-3 text-base text-ink">
+                <input type="radio" name="refund-item" checked={itemId === i.id} onChange={() => pick(i)} className="size-5 shrink-0 accent-brand-strong" />
+                <span className="min-w-0 flex-1 truncate">{i.dish_name} · {i.portion_name}</span>
+                <span className="shrink-0">{formatBs(i.unit_price_cents * i.qty)}</span>
+              </label>
+            ))}
+            {!refundable.length && <p className="text-base text-ink-muted">No hay platos anulados ni rechazados en esta mesa.</p>}
         </fieldset>
         <label className="flex flex-col gap-2 text-base font-semibold text-ink">
           Monto (Bs)
@@ -258,11 +270,12 @@ export function RefundDialog({ open, onOpenChange, sessionId, tableNumber, balan
           Motivo
           <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={200} required className={REASON} />
         </label>
+        </fieldset>
         {error && <p role="alert" className="text-sm font-semibold text-brand-strong">{error}</p>}
         <div className="grid grid-cols-2 gap-3">
-          <DialogClose className={CANCEL}>Cancelar</DialogClose>
+          <DialogClose disabled={busy} className={CANCEL}>{error === RETRY_MSG ? "Volver a la cuenta" : "Cancelar"}</DialogClose>
           <button type="button" disabled={busy || !itemId || !amount.trim() || !reason.trim()} onClick={() => void submit()} className={DANGER}>
-            Registrar devolución
+            {busy ? "Registrando…" : error === RETRY_MSG ? "Reintentar" : "Registrar devolución"}
           </button>
         </div>
       </DialogContent>

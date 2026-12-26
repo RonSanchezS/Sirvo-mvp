@@ -119,6 +119,6 @@ export async function deactivateStaff(deps: StaffDeps, staffId: string): Promise
   const { data, error } = await deps.rpc("staff_deactivate", { p_id: staffId });
   if (error) return { ok: false, error: rpcMessage(error) };
   const { error: authError } = await deps.auth.updateUserById(data as string, { ban_duration: BAN_DURATION });
-  if (authError) return { ok: false, error: "La persona quedó inactiva, pero falló el bloqueo de su acceso. Toca «Desactivar» otra vez." };
+  if (authError) return { ok: false, error: "La persona quedó inactiva, pero falló el bloqueo de su acceso. Toca «Bloquear acceso» para reintentar." };
   return { ok: true };
 }
