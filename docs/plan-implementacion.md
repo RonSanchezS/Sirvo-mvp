@@ -706,7 +706,7 @@ Las fases 3 a 5 **usan `docs/pantallas.md` como referencia visual**. Si la panta
 
 **F5.3 · Mesas y avisos** (M). Depende de: F5.2, F3.4.
 - **Pestañas:** Mesas, Listos e Historial (§5).
-  - **Mesas:** una grilla de las mesas con su estado como texto e icono (Libre, Abierta, Por confirmar, Llamando, Con saldo). Primero van las mías y después las demás.
+  - **Mesas:** una grilla de las mesas con su estado como texto e icono (Libre, Por recoger, Abierta, Por confirmar, Llamando, Pide la cuenta, Con saldo). Primero van las mías y después las demás.
   - Los llamados aparecen como aviso dentro de Mesas (§5), con un botón "Atendido" que llama a `resolve_call(id)`.
 - **Detalle de mesa:**
   - los pedidos en `pending_confirmation`, con el botón "Confirmar" (`confirm_order(order_id)`: roles `mesero`, `encargado` y `dueno`; pasa a `sent`, marca `first_order_confirmed` y audita);

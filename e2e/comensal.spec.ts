@@ -48,7 +48,10 @@ test("el comensal abre y cierra sus pantallas con el foco correcto", async ({ pa
   await expect(sheet).toHaveCount(0);
   await expect(addSopa).toBeFocused();
 
-  await addSopa.click();
+  // Tocar la foto también abre el detalle.
+  const plus = page.getByRole("button", { name: "Agregar Sopa" });
+  const plusBox = (await plus.boundingBox())!;
+  await page.mouse.click(plusBox.x - 20, plusBox.y - 20);
   const box = (await sheet.getByRole("button", { name: "Cerrar" }).boundingBox())!;
   await page.mouse.move(box.x - 60, box.y + box.height / 2);
   await page.mouse.down();
@@ -57,7 +60,6 @@ test("el comensal abre y cierra sus pantallas con el foco correcto", async ({ pa
   await expect(sheet).toHaveCount(0);
 
   // El "+" de un plato con una sola porción abre un contador en la tarjeta: "Cancelar" lo cierra sin agregar.
-  const plus = page.getByRole("button", { name: "Agregar Sopa" });
   await plus.click();
   await expect(page.getByRole("dialog", { name: "Sopa" })).toHaveCount(0);
   const quick = page.getByRole("group", { name: "Cantidad de Sopa" });
