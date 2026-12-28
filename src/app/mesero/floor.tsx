@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  Armchair, ArrowRightLeft, Ban, BellRing, Check, CheckCheck, CircleCheck, CircleX, Flame, CirclePlus, Clock, CookingPot, DoorOpen, History, Hourglass, type LucideIcon,
+  Armchair, ArrowRightLeft, Ban, BellRing, BrushCleaning, Check, CheckCheck, CircleCheck, CircleX, Flame, CirclePlus, Clock, CookingPot, DoorOpen, History, Hourglass, type LucideIcon,
   NotebookPen, ReceiptText, Timer, TriangleAlert, Undo2, Users, Utensils, UtensilsCrossed, Wallet,
 } from "lucide-react";
 import { AnimatePresence } from "motion/react";
@@ -43,14 +43,18 @@ const MODS = "removed_ingredients, extras, notes, allergens, allergy_note";
 const EMPTY: FloorData = { tables: [], sessions: [], calls: [], pending: [], balances: [] };
 
 const ICONS: Record<TableStatus, LucideIcon> = {
-  llamando: BellRing, pide_cuenta: Wallet, por_confirmar: Hourglass, con_saldo: ReceiptText, abierta: Users, libre: CircleCheck,
+  llamando: BellRing, pide_cuenta: Wallet, por_confirmar: Hourglass, con_saldo: ReceiptText, abierta: Users, por_recoger: BrushCleaning, libre: CircleCheck,
 };
 const TONE: Record<TableStatus, string> = {
   llamando: "border-brand/30 bg-brand/15 text-brand-strong", pide_cuenta: "border-brand/30 bg-brand/15 text-brand-strong", por_confirmar: "border-gold bg-gold/30 text-ink",
-  con_saldo: "border-border bg-border text-ink", abierta: "border-border bg-border/50 text-ink", libre: "border-border bg-surface text-ink-muted",
+  con_saldo: "border-border bg-border text-ink", abierta: "border-border bg-border/50 text-ink",
+  por_recoger: "border-dashed border-ink-muted bg-bg text-ink", libre: "border-border bg-surface text-ink-muted",
 };
 const PILL = "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] leading-[14px] font-bold";
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("es-BO", { hour: "2-digit", minute: "2-digit", hour12: false });
+
+/** Desde cuándo corre el reloj de la mesa: esperando que la recojan o con la cuenta abierta. */
+const sinceOf = (r: FloorRow) => r.status === "por_recoger" ? r.needs_clearing_since : r.session?.opened_at;
 
 /** Reloj de los «hace N min»; medio minuto basta. */
 function useNow() {
@@ -83,7 +87,7 @@ function useFloor(localId: string) {
       setSignedOut(!session);
       if (!session) { console.warn("[floor] no session"); return setError(true); }
       const [t, s] = await Promise.all([
-        c.from("tables").select("id, number").eq("local_id", localId).eq("active", true).order("number"),
+        c.from("tables").select("id, number, needs_clearing_since").eq("local_id", localId).eq("active", true).order("number"),
         c.from("table_sessions").select("id, table_id, assigned_staff_id, opened_at").eq("local_id", localId).eq("status", "open"),
       ]);
       const ids = (s.data ?? []).map((x) => x.id);
@@ -182,7 +186,7 @@ export function Floor({ localId, staffId, roles, staffNames }: {
     } else {
       setOpenedWith(null);
       setOpenId(null);
-      setFloorNotice(`Mesa ${selected.number} cerrada.`);
+      setFloorNotice(`Mesa ${selected.number} cerrada.${selected.needs_clearing_since ? " Falta recogerla." : ""}`);
     }
   }
   // Llamados y pedidos por confirmar de mis mesas: se ven desde cualquier pestaña.
@@ -378,7 +382,7 @@ export function Floor({ localId, staffId, roles, staffNames }: {
         {selected && (
           <TableDetail key={selected.session?.id ?? selected.id} row={selected} now={now} waiter={staffNames[selected.session?.assigned_staff_id ?? ""]} localId={localId} roles={roles} version={version} busy={busy} failure={failure}
             calls={data.calls.filter((c) => c.session_id === selected.session?.id)}
-            free={rows.filter((r) => !r.session)}
+            free={rows.filter((r) => r.status === "libre")}
             balance={data.balances.find((b) => b.session_id === selected.session?.id)?.balance_cents ?? 0}
             total={data.balances.find((b) => b.session_id === selected.session?.id)?.total_cents ?? 0}
             onRun={run} onRefetch={() => void refetch()} onClearFailure={() => setFailure(null)} onClose={() => openTable(null)} />
@@ -392,7 +396,7 @@ export function Floor({ localId, staffId, roles, staffNames }: {
 function StatusLegend({ rows }: { rows: FloorRow[] }) {
   return (
     <ul aria-label="Mesas por estado" tabIndex={0} className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none]">
-      {(["libre", "abierta", "por_confirmar", "llamando", "pide_cuenta", "con_saldo"] as const).map((status) => {
+      {(["libre", "por_recoger", "abierta", "por_confirmar", "llamando", "pide_cuenta", "con_saldo"] as const).map((status) => {
         const Icon = ICONS[status];
         return (
           <li key={status} className={`${PILL} border py-1 ${TONE[status]}`}>
@@ -418,6 +422,7 @@ function TableGroup({ title, rows, now, readyCount, onOpen }: {
           const ready = r.session ? readyCount(r.session.id) : 0;
           const urgent = r.status === "llamando" || r.status === "pide_cuenta" || r.status === "por_confirmar";
           const green = ready > 0 && !urgent;
+          const since = sinceOf(r);
           return (
             <m.li key={r.id} layout="position" layoutId={`mesa-${r.id}`} transition={{ layout: SPRING.layout }} className="min-w-0">
               <button type="button" onClick={() => onOpen(r.id)} data-testid={`mesa-${r.number}`}
@@ -437,9 +442,9 @@ function TableGroup({ title, rows, now, readyCount, onOpen }: {
                 )}
                 <span className="flex min-w-0 flex-col">
                   <span className="truncate text-[11px] leading-[14px] font-bold">{TABLE_STATUSES[r.status]}</span>
-                  {r.session?.opened_at && (
+                  {since && (
                     <span className="flex items-center gap-1 text-[13px] leading-[18px]">
-                      <Clock aria-hidden="true" className="size-3 shrink-0" /><span className="truncate">{elapsed(r.session.opened_at, now)}</span>
+                      <Clock aria-hidden="true" className="size-3 shrink-0" /><span className="truncate">{elapsed(since, now)}</span>
                     </span>
                   )}
                 </span>
@@ -618,6 +623,7 @@ function TableDetail({ row, now, waiter, localId, roles, version, busy, failure,
   const pending = groups.filter((g) => g.order.status === "pending_confirmation" && g.items.some((i) => i.state === "nuevo"));
   const sent = groups.filter((g) => !pending.includes(g)).flatMap((g) => g.items);
   const StatusIcon = ICONS[row.status];
+  const since = sinceOf(row);
   const inKitchen = items.filter((i) => i.state === "nuevo" || i.state === "preparando" || i.state === "listo").length;
 
   async function voidItem() {
@@ -686,7 +692,7 @@ function TableDetail({ row, now, waiter, localId, roles, version, busy, failure,
         <p className="mx-auto -mt-3 flex max-w-md items-center whitespace-nowrap gap-x-1.5 pr-4 pb-2.5 pl-[56px] text-[13px] leading-[18px] text-ink-muted">
           <StatusIcon aria-hidden="true" className="size-4 shrink-0" />
           <span className="font-semibold text-ink">{TABLE_STATUSES[row.status]}</span>
-          {row.session?.opened_at && <span>· {elapsed(row.session.opened_at, now)}</span>}
+          {since && <span>· {elapsed(since, now)}</span>}
           {waiter && <span className="min-w-0 truncate">· Mesero: {waiter}</span>}
         </p>
       </ScreenHeader>
@@ -699,9 +705,17 @@ function TableDetail({ row, now, waiter, localId, roles, version, busy, failure,
         )}
 
         {!sessionId && operator && (
-          <button type="button" disabled={busy} className={PRIMARY}
+          <button type="button" disabled={busy} className={row.needs_clearing_since ? SECONDARY : PRIMARY}
             onClick={() => void act("staff_open_table", { p_table: row.id })}>
             <CirclePlus aria-hidden="true" className="size-5" />Abrir mesa
+          </button>
+        )}
+
+        {/* Debajo de «Abrir mesa»: si otro la recoge antes, ningún botón salta al lugar que ibas a tocar. */}
+        {row.needs_clearing_since && operator && (
+          <button type="button" disabled={busy} className={sessionId ? SECONDARY : PRIMARY}
+            onClick={() => void act("clear_table", { p_table: row.id }).then((ok) => { if (ok && !sessionId) onClose(); })}>
+            <Check aria-hidden="true" className="size-5" />Mesa recogida
           </button>
         )}
 

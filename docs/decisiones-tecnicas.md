@@ -211,3 +211,8 @@ Plan y casos en [plan-correcciones.md](plan-correcciones.md).
 - **Devolver antes de liberar:** un mesero no registra devoluciones, así que ante `refund_pending` necesita a un encargado o dueño.
 - **Envíos inciertos:** mientras se registra un pago, una devolución o un pedido del mesero no se puede cerrar la pantalla, y tras agotar los reintentos el texto no afirma que no llegó.
 - **`staff_deactivate`** se puede repetir: devuelve el usuario de Auth sin volver a auditar, para reintentar el bloqueo de acceso.
+
+## Mesa «Por recoger» (27 de diciembre de 2026)
+
+- Al cerrarse (o trasladarse) una sesión con platos pedidos, la mesa queda «Por recoger» (`tables.needs_clearing_since`) hasta que un mesero, encargado o dueño toca «Mesa recogida» (`clear_table`). Detalle en [plan-mesa-por-recoger.md](plan-mesa-por-recoger.md).
+- **Borrar mesas:** `tables_reject_used_delete` rechaza antes (mismo `23503`) una mesa con sesiones. La llave foránea bloqueaba mesa y luego sesión, al revés que un cierre, que ahora también actualiza la mesa: podía abortar un cobro.

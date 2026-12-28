@@ -100,15 +100,15 @@ test("el mesero entrega un plato, traslada la mesa a una libre y la libera con m
   await expect(destination.getByText("Sopa")).toBeVisible();
   await expect(page.getByText("Mesa 3 cerrada.")).toHaveCount(0);
 
-  // CA-03: liberar pide motivo, muestra el saldo pendiente y deja la mesa libre.
+  // CA-03: liberar pide motivo y muestra el saldo pendiente; la mesa y la de origen del traslado quedan por recoger.
   await page.getByRole("button", { name: "Liberar" }).click();
   const release = page.getByRole("dialog", { name: /Liberar mesa 3/ });
   await expect(release.getByText("Saldo pendiente: Bs 15,00")).toBeVisible();
   await expect(release.getByRole("button", { name: "Liberar" })).toBeDisabled();
   await release.getByLabel("Motivo").fill("Se fueron sin pagar");
   await release.getByRole("button", { name: "Liberar" }).click();
-  await expect(page.getByTestId("mesa-3")).toContainText("Libre");
-  await expect(page.getByTestId("mesa-1")).toContainText("Libre");
+  await expect(page.getByTestId("mesa-3")).toContainText("Por recoger");
+  await expect(page.getByTestId("mesa-1")).toContainText("Por recoger");
   expect(must(await admin.from("table_sessions").select("status").eq("id", s1).single()).status).toBe("closed");
   // audit_log no se expone ni a service_role; la auditoría (motivo y saldo pendiente) la cubre 260-deliver-transfer-release.test.sql.
 });

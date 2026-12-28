@@ -114,7 +114,7 @@ test("el mesero cobra en dos partes, la mesa se cierra sola y aparece en su hist
   expect(await payments()).toEqual([{ kind: "payment", method: "qr", amount_cents: 1750, reference: `TX-${suffix}` }]);
   expect(must(await admin.from("table_sessions").select("status").eq("id", s1).single()).status).toBe("open");
 
-  // Pago final en efectivo con "Por ítems": la mesa queda libre sola (D13).
+  // Pago final en efectivo con "Por ítems": la mesa se cierra sola (D13) y queda por recoger.
   await account.getByRole("button", { name: "Cobrar" }).click();
   pay = page.getByRole("dialog", { name: /Cobrar mesa 1/ });
   // De dos partes queda una, aunque el diálogo se cerró entre los pagos.
@@ -127,11 +127,17 @@ test("el mesero cobra en dos partes, la mesa se cierra sola y aparece en su hist
   await pay.getByLabel("Monto (Bs)").fill("17,50");
   await pay.getByRole("button", { name: "Registrar pago" }).click();
   // Con la sesión cerrada el detalle vuelve solo al salón: no queda un "Abrir mesa" a un toque.
-  await expect(page.getByRole("status").filter({ hasText: "Mesa 1 cerrada." })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Mesa 1 cerrada. Falta recogerla." })).toBeVisible();
   await expect(page.getByRole("dialog", { name: "Mesa 1" })).toHaveCount(0);
-  await expect(page.getByTestId("mesa-1")).toContainText("Libre");
+  await expect(page.getByTestId("mesa-1")).toContainText("Por recoger");
   expect(must(await admin.from("table_sessions").select("status").eq("id", s1).single()).status).toBe("closed");
   expect((await payments()).map((p) => `${p.method}:${p.amount_cents}`)).toEqual(["qr:1750", "efectivo:1750"]);
+
+  await page.getByTestId("mesa-1").click();
+  await page.getByRole("button", { name: "Mesa recogida" }).click();
+  await expect(page.getByRole("dialog", { name: "Mesa 1" })).toHaveCount(0);
+  await expect(page.getByTestId("mesa-1")).toContainText("Libre");
+  expect(must(await admin.from("tables").select("needs_clearing_since").eq("id", tables[0].id).single()).needs_clearing_since).toBeNull();
 
   // SCRUM-34 CA-01/CA-02: solo la mesa cerrada del mesero, con total, pagos por método y hora; sin propina.
   await page.getByRole("tab", { name: "Historial" }).click();
