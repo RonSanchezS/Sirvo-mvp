@@ -616,6 +616,12 @@ Sin estos datos el push no sale; el aviso en vivo con la app abierta sigue funci
 - Pendientes: `select id, kind, attempts, sent_at, created_at from notifications where sent_at is null order by created_at desc limit 20;`
 - Respuestas de pg_net: `select status_code, content, created from net._http_response order by created desc limit 20;`
   (401 = secreto distinto; 503 = faltan claves VAPID en Vercel).
+- Un 200 no prueba que el aviso saliera: mira su contenido. `sent` = aceptados, `failed` = rechazados, `gone` =
+  dispositivos vencidos que se borraron. Todo en 0 = la persona no tiene dispositivos con avisos activados.
+- Motivo del rechazo: en los logs de Vercel busca `[push] rechazado:` (servicio, código y motivo). 400, 401 o 403 suele
+  ser la clave VAPID: revisa que las dos sean del mismo par y que cada celular se haya suscrito con ella.
+- `sent_at` vacío con `attempts = 5`: nadie lo aceptó, o no había dispositivos a los que enviar.
+- ¿A quién le toca? Las mesas nuevas van a un mesero con turno abierto; si no hay, a un encargado o dueño.
 - Suscripciones por persona: `select staff_id, user_agent, created_at from push_subscriptions;`
 
 ### Prueba manual en dispositivos reales (QA-01, la ejecuta el dueño del producto)

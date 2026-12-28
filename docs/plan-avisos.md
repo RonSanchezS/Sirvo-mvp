@@ -23,9 +23,21 @@ Cargar solo la clave pública quitaría el mensaje y mostraría «Avisos activad
 
 Mientras tanto, los avisos en vivo con la app abierta no dependen de esta configuración.
 
+## A0 · Código: que un rechazo no pase por enviado
+
+- **Quién:** agente. En la rama `fix/avisos-staging`, junto con A1.
+- **Problema:** `/api/internal/push` descartaba el código y el motivo del rechazo, marcaba `sent_at` aunque ningún dispositivo aceptara y, si fallaba uno, el job repetía el aviso a todos.
+- **Cambio en `route.ts` y `push-server.ts`:**
+  - cada rechazo queda en el log con servicio, código y motivo, sin la dirección del dispositivo;
+  - un fallo pasajero (red, 429, 5xx) se reintenta una vez, solo en ese dispositivo;
+  - `sent_at` se pone solo si al menos un dispositivo aceptó. Si todos fallaron, reintenta el job;
+  - si no hay dispositivos a los que enviar, queda sin `sent_at` y con los intentos agotados: no hay nada que reintentar.
+- **Límite conocido:** si un dispositivo aceptó y otro falló dos veces, el segundo pierde ese aviso. Evitarlo exige guardar la entrega por dispositivo (migración).
+- **Hecho cuando:** pasan `tests/push-endpoint.test.ts`, lint y typecheck.
+
 ## A1 · Código: que staging pueda recibir la llamada
 
-- **Quién:** agente. Solo hace falta para staging. **Hecho en la rama `fix/avisos-staging`** (`20261226130000_push_vercel_bypass.sql`).
+- **Quién:** agente. Solo hace falta para staging. **Hecho en la rama `fix/avisos-staging`** (`20261227110000_push_vercel_bypass.sql`).
 - Migración nueva que reemplaza `private.send_push`: si existe el secreto de Vault `vercel_bypass_secret`, agrega la cabecera `x-vercel-protection-bypass`. Si no existe, se comporta igual que hoy.
 - Un caso nuevo en pgTAP: con el secreto va la cabecera; sin él, no.
 - Runbook: el secreto nuevo en 1.2 y la comprobación de A2 en la sección 7.
@@ -36,7 +48,7 @@ Mientras tanto, los avisos en vivo con la app abierta no dependen de esta config
 
 - **Quién:** persona, con acceso a Vercel y a Supabase `sirvo-dev`. Los secretos no se pegan en chats, tickets ni en el repositorio.
 
-1. Aplica en development la migración de A1.
+1. Aplica en development las migraciones pendientes: el 27 de diciembre tenía 51 y le faltaban 5 de `main`, además de la de A1.
 2. Genera las claves con `npx web-push generate-vapid-keys` y el secreto interno con `openssl rand -hex 32`.
 3. En Vercel, carga en **Preview**: las tres variables VAPID, `INTERNAL_WEBHOOK_SECRET`, `STAFF_PIN_PEPPER` (propio de staging) y `NEXT_PUBLIC_APP_URL` = `https://staging-sirvo.vercel.app`. `VAPID_SUBJECT` es `mailto:` más un correo real de Sirvo.
 4. En Vercel → Settings → Deployment Protection, crea el secreto de **Protection Bypass for Automation**.
@@ -84,7 +96,7 @@ select status_code, content, created from net._http_response order by created de
 
 - **Dominio:** la activación pertenece a la dirección web. Si production pasa a otro dominio, hay que cambiar `app_url` y cada mesero debe activar de nuevo. Conviene definir el dominio (D-3) antes de A4.
 - **No cambies las claves VAPID** después de activar: obliga a cada celular a suscribirse otra vez.
-- **Orden:** A1 → A2 → A3 → A4. A1 no bloquea production; se prueba antes en staging por la regla del proyecto.
+- **Orden:** A0 → A1 → A2 → A3 → A4. A1 no bloquea production; se prueba antes en staging por la regla del proyecto.
 
 ## Falta decidir
 
