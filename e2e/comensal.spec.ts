@@ -27,6 +27,11 @@ test("el comensal abre y cierra sus pantallas con el foco correcto", async ({ pa
   const category = must(await admin.from("categories").insert({ local_id: local.id, name: "Platos", position: 1, active: true }).select("id").single());
   const dish = must(await admin.from("dishes").insert({ local_id: local.id, category_id: category.id, name: "Sopa", position: 1 }).select("id").single());
   must(await admin.from("dish_portions").insert({ local_id: local.id, dish_id: dish.id, name: "Única", price_cents: 1500, position: 1 }).select("id"));
+  const picante = must(await admin.from("dishes").insert({ local_id: local.id, category_id: category.id, name: "Picante", position: 2 }).select("id").single());
+  must(await admin.from("dish_portions").insert([
+    { local_id: local.id, dish_id: picante.id, name: "Media", price_cents: 2500, position: 1 },
+    { local_id: local.id, dish_id: picante.id, name: "Entera", price_cents: 4000, position: 2 },
+  ]).select("id"));
   const table = must(await admin.from("tables").insert({ local_id: local.id, number: 1 }).select("qr_token").single());
 
   await page.setViewportSize({ width: 390, height: 844 });
@@ -66,6 +71,17 @@ test("el comensal abre y cierra sus pantallas con el foco correcto", async ({ pa
   await quick.getByRole("button", { name: "Cancelar" }).click();
   await expect(quick).toHaveCount(0);
   await expect(plus).toBeFocused();
+
+  // Sin porción elegida, "Agregar" lleva de vuelta a las porciones y dice qué falta; elegir una quita el aviso.
+  await page.getByRole("button", { name: "Agregar Picante" }).click();
+  const portions = page.getByRole("dialog", { name: "Picante" });
+  await portions.getByPlaceholder("Ej.: sin picante, salsa aparte…").scrollIntoViewIfNeeded();
+  await portions.getByRole("button", { name: "Agregar al pedido" }).click();
+  await expect(portions.getByText("Falta elegir el tamaño para agregar el plato")).toBeInViewport();
+  await portions.getByText("Media", { exact: true }).click();
+  await expect(portions.getByText("Falta elegir el tamaño para agregar el plato")).toHaveCount(0);
+  await portions.getByRole("button", { name: "Cerrar" }).click();
+  await expect(portions).toHaveCount(0);
 
   // Un plato al carrito con el contador.
   await plus.click();
