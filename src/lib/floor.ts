@@ -7,11 +7,12 @@ export const TABLE_STATUSES = {
   por_confirmar: "Por confirmar",
   con_saldo: "Con saldo",
   abierta: "Abierta",
+  por_recoger: "Por recoger",
   libre: "Libre",
 } as const;
 export type TableStatus = keyof typeof TABLE_STATUSES;
 
-export type FloorTable = { id: string; number: number };
+export type FloorTable = { id: string; number: number; needs_clearing_since?: string | null };
 export type FloorSession = { id: string; table_id: string; assigned_staff_id: string | null; opened_at?: string };
 export type FloorData = {
   tables: FloorTable[];
@@ -47,7 +48,8 @@ export function floorRows(data: FloorData, staffId: string): FloorRow[] {
   return data.tables
     .map((t) => {
       const session = data.sessions.find((s) => s.table_id === t.id) ?? null;
-      return { ...t, session, status: tableStatus(session, data), mine: !!session && session.assigned_staff_id === staffId };
+      const status: TableStatus = !session && t.needs_clearing_since ? "por_recoger" : tableStatus(session, data);
+      return { ...t, session, status, mine: !!session && session.assigned_staff_id === staffId };
     })
     .sort((a, b) => Number(b.mine) - Number(a.mine) || a.number - b.number);
 }
@@ -63,7 +65,7 @@ const OPERATORS = ["mesero", "encargado", "dueno"];
 const MANAGERS = ["encargado", "dueno"];
 
 /** Mismos roles que validan resolve_call, confirm_order, staff_submit_order, staff_open_table,
- * deliver_item, transfer_session y release_table (D24). */
+ * deliver_item, transfer_session, release_table (D24) y clear_table. */
 export const canOperate = (roles: readonly string[]): boolean => roles.some((r) => OPERATORS.includes(r));
 
 /** Plantilla 4.2 de void_item: en nuevo anula también el mesero; después, solo encargado o dueño. */

@@ -37,10 +37,10 @@ export function MenuSkeleton() {
             <Skeleton className="h-3 w-14 rounded-full" />
           </div>
         </div>
-        <div className="flex gap-2 px-4 pb-2">
-          <Skeleton className="h-11 w-16 rounded-full" />
-          <Skeleton className="h-11 w-24 rounded-full" />
-          <Skeleton className="h-11 w-20 rounded-full" />
+        <div className="flex gap-2 px-4 pt-1 pb-2">
+          <Skeleton className="h-9 w-20 rounded-full" />
+          <Skeleton className="h-9 w-28 rounded-full" />
+          <Skeleton className="h-9 w-16 rounded-full" />
         </div>
       </div>
       <div className="flex flex-col gap-3 px-4 pt-3">

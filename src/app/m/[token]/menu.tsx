@@ -63,10 +63,10 @@ const REFRESH_MS = 30_000;
 /** C17: la foto funde al cargar; si falla queda el fondo del contenedor, como antes. */
 const markLoaded = (e: SyntheticEvent<HTMLImageElement>) => { e.currentTarget.dataset.loaded = "true"; };
 
-export function Menu({ localId, sessionId, canOrder, locationCheck, localName, tableNumber, onAccount, onRejoin }: {
-  localId: string; sessionId: string; canOrder: boolean; locationCheck: boolean; localName: string; tableNumber: number; onAccount: () => void;
-  /** La mesa se cerró y el comensal sigue pidiendo: abre la mesa otra vez. */
-  onRejoin: () => Promise<void>;
+export function Menu({ localId, sessionId, tableId: joinedTableId, canOrder, locationCheck, localName, tableNumber, onAccount, onRejoin }: {
+  localId: string; sessionId: string; tableId: string; canOrder: boolean; locationCheck: boolean; localName: string; tableNumber: number; onAccount: () => void;
+  /** Vuelve a entrar a la mesa. Con la sesión que se cerró, sigue pidiendo en su última mesa. */
+  onRejoin: (closedSession?: string) => Promise<void>;
 }) {
   const [data, setData] = useState<MenuData | null>(null);
   const [error, setError] = useState(false);
@@ -101,18 +101,23 @@ export function Menu({ localId, sessionId, canOrder, locationCheck, localName, t
   const [showStatus, setShowStatus] = useState(false);
   const [sessionPulse, setSessionPulse] = useState(0); // sube con cada aviso o reconexión del canal de la sesión
   const [closed, setClosed] = useState(false);
-  const tableId = useRef<string | null>(null);
+  const tableId = useRef(joinedTableId);
 
   // D13 cierra la mesa sola (saldo 0 y nada en curso). Sin esto el comensal seguiría en el menú y al pedir vería un error.
   useEffect(() => {
+    let current = true;
     void createBrowserSupabaseClient().from("table_sessions").select("status, table_id").eq("id", sessionId).maybeSingle()
       .then(({ data: s }) => {
-        if (!s) return;
-        if (s.status === "closed") setClosed(true);
+        if (!current || !s) return;
+        if (s.status === "closed") {
+          setClosed(true);
+          return;
+        }
         // El mesero trasladó la mesa: join_table devuelve la misma sesión con el número nuevo.
         if (tableId.current && tableId.current !== s.table_id) void onRejoin();
         tableId.current = s.table_id;
       });
+    return () => { current = false; };
   }, [sessionId, sessionPulse, onRejoin]);
 
   const refreshAvailability = useCallback(async () => {
@@ -123,7 +128,7 @@ export function Menu({ localId, sessionId, canOrder, locationCheck, localName, t
   // RLS limita cart_items al dispositivo del comensal.
   const refreshCart = useCallback(async () => {
     const { data: rows, error } = await createBrowserSupabaseClient().from("cart_items")
-      .select("id, dish_id, portion_id, qty, unit_price_cents, reserved_until, removed_ingredient_ids, extra_ids, notes, allergens, allergy_note").eq("session_id", sessionId).order("created_at");
+      .select("id, dish_id, portion_id, qty, unit_price_cents, reserved_until, removed_ingredients, extras, notes, allergens, allergy_note").eq("session_id", sessionId).order("created_at");
     if (!error) setCart((rows ?? []) as CartLine[]);
     await refreshAvailability();
   }, [sessionId, refreshAvailability]);
@@ -183,12 +188,11 @@ export function Menu({ localId, sessionId, canOrder, locationCheck, localName, t
   /** Porción, cambios, notas y alergia del ítem (Stitch "Revisar Pedido"). La porción única no se nombra (D8). */
   const cartDetail = (i: CartLine) => {
     const d = dishById.get(i.dish_id);
-    if (!d) return "";
     const allergy = [...data.allergens.filter((a) => i.allergens.includes(a.code)).map((a) => a.name), i.allergy_note].filter(Boolean).join(", ");
     return [
-      d.dish_portions.length > 1 && d.dish_portions.find((p) => p.id === i.portion_id)?.name,
-      ...d.dish_ingredients.filter((x) => i.removed_ingredient_ids.includes(x.id)).map((x) => `Sin ${x.name.toLowerCase()}`),
-      ...d.dish_extras.filter((x) => i.extra_ids.includes(x.id)).map((x) => `Con ${x.name.toLowerCase()} (+${formatBs(x.price_cents)})`),
+      d && d.dish_portions.length > 1 && d.dish_portions.find((p) => p.id === i.portion_id)?.name,
+      ...i.removed_ingredients.map((name) => `Sin ${name.toLowerCase()}`),
+      ...i.extras.map((x) => `Con ${x.name.toLowerCase()} (+${formatBs(x.price_cents)})`),
       i.notes,
       allergy && `Alergia: ${allergy}`,
     ].filter(Boolean).join(" · ");
@@ -215,21 +219,30 @@ export function Menu({ localId, sessionId, canOrder, locationCheck, localName, t
           </div>
         </div>
         {data.categories.length > 0 && (
-          <div role="tablist" aria-label="Categorías" className="flex gap-2 overflow-x-auto px-4 pb-2">
+          // Los bordes se difuminan para indicar que hay más secciones. layoutRoot y layoutScroll: la píldora no arrastra el scroll de la página ni el del rail.
+          <m.div layoutRoot layoutScroll role="tablist" aria-label="Categorías"
+            className="flex gap-1 overflow-x-auto px-4 pb-1 [mask-image:linear-gradient(to_right,transparent,black_1rem,black_calc(100%-1rem),transparent)] [scrollbar-width:none]">
             {tabs.map((c) => (
               <button
                 key={c.id} type="button" role="tab" id={`tab-${c.id}`} aria-selected={tab === c.id} aria-controls="panel-dishes"
                 onClick={(e) => { setTab(c.id); window.scrollTo({ top: 0 }); e.currentTarget.scrollIntoView({ block: "nearest", inline: "center" }); }}
-                className={`min-h-11 shrink-0 rounded-full border px-4 text-sm font-semibold transition-colors duration-100 motion-reduce:transition-none ${
-                  tab === c.id ? "border-brand-strong bg-brand-strong text-surface" : "border-border bg-surface text-ink-muted"
+                className={`relative min-h-11 shrink-0 rounded-full px-3.5 text-sm font-semibold outline-none transition-colors duration-100 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset motion-reduce:transition-none ${
+                  tab === c.id ? "text-brand-strong" : "text-ink-muted hover:text-ink"
                 }`}
-              >{c.name}</button>
+              >
+                {tab === c.id && (
+                  <m.span layoutId="menu-tab-pill" transition={SPRING.layout} aria-hidden="true"
+                    className="absolute inset-x-0 inset-y-1 rounded-full border border-brand/25 bg-brand/10" />
+                )}
+                <span className="relative">{c.name}</span>
+              </button>
             ))}
-          </div>
+          </m.div>
         )}
       </header>
 
-      <div className="relative flex flex-col gap-3 px-4 pt-3 pb-28">
+      {/* isolate: los botones de las tarjetas (z-10) no compiten con el encabezado fijo. */}
+      <div className="relative isolate flex flex-col gap-3 px-4 pt-3 pb-28">
         {!canOrder && (
           <p role="status" className="flex items-center gap-2 rounded-card border border-border bg-surface px-3.5 py-2.5 text-[13px] font-bold text-ink">
             <CircleAlert aria-hidden="true" className="size-5 shrink-0 text-brand-strong" />
@@ -296,14 +309,15 @@ export function Menu({ localId, sessionId, canOrder, locationCheck, localName, t
                     </Name>
                     {from !== null && <p className="mt-2.5 text-lg font-bold tracking-tight text-brand-strong">{d.dish_portions.length > 1 && "desde "}{formatBs(from)}</p>}
                   </div>
-                  <div className="relative size-24 shrink-0 overflow-hidden rounded-card bg-bg">
+                  {/* La foto deja pasar el toque al botón estirado del nombre, que abre el detalle; el "+" lo recupera. */}
+                  <div className="pointer-events-none relative size-24 shrink-0 overflow-hidden rounded-card bg-bg">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     {src && <img src={src} alt="" loading="lazy" onLoad={markLoaded} onError={markLoaded}
                       className={`size-full object-cover opacity-0 transition-opacity duration-200 motion-reduce:transition-none ${out ? "data-[loaded=true]:opacity-50" : "data-[loaded=true]:opacity-100"}`} />}
                     {quick?.dishId !== d.id && (
                       <button
                         type="button" disabled={out} aria-label={`Agregar ${d.name}`} data-plus={d.id} onClick={() => plus(d)}
-                        className="group absolute right-0 bottom-0 z-10 flex size-12 items-end justify-end rounded-full p-1.5"
+                        className="group pointer-events-auto absolute right-0 bottom-0 z-10 flex size-12 items-end justify-end rounded-full p-1.5"
                       >
                         <span className="flex size-8 items-center justify-center rounded-full bg-brand-strong text-surface group-disabled:bg-ink-muted">
                           <Plus aria-hidden="true" className="size-[18px]" strokeWidth={3} />
@@ -381,7 +395,7 @@ export function Menu({ localId, sessionId, canOrder, locationCheck, localName, t
         )}
       </AnimatePresence>
       <AnimatePresence>
-        {closed && <TableClosed key="closed" localName={localName} tableNumber={tableNumber} onContinue={onRejoin} />}
+        {closed && <TableClosed key="closed" localName={localName} tableNumber={tableNumber} onContinue={() => onRejoin(sessionId)} />}
       </AnimatePresence>
       <AnimatePresence>
         {showStatus && (

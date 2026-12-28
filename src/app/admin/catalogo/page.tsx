@@ -27,6 +27,8 @@ type Dish = {
   dish_allergens: { allergen_code: string }[];
 };
 
+const loadError = <p role="alert" className="text-sm text-brand-strong">No se pudo cargar el catálogo completo. Recarga la página.</p>;
+
 /** Columnas de la fila y de su cabecera (Stitch: Plato, Precio, Agotado, Acciones). */
 const dishCells = "grid min-w-0 flex-1 gap-1.5 @xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_7rem] @xl:items-center @xl:gap-4";
 
@@ -143,9 +145,10 @@ async function Catalogo() {
   await connection();
   await requireRoles(["dueno", "encargado"], "/admin/ingresar");
   const client = await createServerSupabaseClient();
-  const { data: local } = await client.from("local_manager_settings_v").select("id").limit(1).maybeSingle();
+  const { data: local, error: localError } = await client.from("local_manager_settings_v").select("id").limit(1).maybeSingle();
+  if (localError) return loadError;
   if (!local) return <p role="alert" className="text-sm text-brand-strong">No encontramos tu local.</p>;
-  const [{ data: cats }, { data: dishes }, { data: allergens }] = await Promise.all([
+  const [{ data: cats, error: catsError }, { data: dishes, error: dishesError }, { data: allergens, error: allergensError }] = await Promise.all([
     client.from("categories").select("id, name, position, active").eq("local_id", local.id).order("position"),
     client.from("dishes").select(
       "id, category_id, name, description, image_path, available, daily_quota, position, active, " +
@@ -153,6 +156,8 @@ async function Catalogo() {
     ).eq("local_id", local.id).order("position"),
     client.from("allergens").select("code, name").order("name"),
   ]);
+  // Con una lectura a medias, guardar un formulario borraría lo que no se cargó (p. ej. los alérgenos).
+  if (catsError || dishesError || allergensError) return loadError;
   const categories = (cats ?? []) as Cat[];
   const all = (dishes ?? []) as unknown as Dish[];
   const imageUrl = (p: string | null) => (p ? client.storage.from("dish-images").getPublicUrl(p).data.publicUrl : null);

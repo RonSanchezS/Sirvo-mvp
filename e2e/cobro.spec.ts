@@ -93,15 +93,32 @@ test("el mesero cobra en dos partes, la mesa se cierra sola y aparece en su hist
   await expect(pay.getByLabel("Monto (Bs)")).toHaveValue("17,50");
   await pay.getByRole("button", { name: "QR", exact: true }).click();
   await pay.getByLabel("Referencia (opcional)").fill(`TX-${suffix}`);
-  await pay.getByRole("button", { name: "Registrar pago" }).dblclick();
+  const pendingPayment = Promise.withResolvers<void>();
+  await page.route("**/rest/v1/rpc/register_payment", async (route) => {
+    await pendingPayment.promise;
+    await route.continue();
+  }, { times: 1 });
+  try {
+    await pay.getByRole("button", { name: "Registrar pago" }).dblclick();
+    await expect(pay.getByLabel("Monto (Bs)")).toBeDisabled();
+    await expect(pay.getByLabel("Referencia (opcional)")).toBeDisabled();
+    await expect(pay.getByRole("button", { name: "Efectivo", exact: true })).toBeDisabled();
+    await expect(pay.getByRole("button", { name: "Cancelar" })).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await expect(pay).toBeVisible();
+  } finally {
+    pendingPayment.resolve();
+  }
   await expect(page.getByText("Pago registrado: Bs 17,50.")).toBeVisible();
   await expect(account).toContainText("Bs 17,50");
   expect(await payments()).toEqual([{ kind: "payment", method: "qr", amount_cents: 1750, reference: `TX-${suffix}` }]);
   expect(must(await admin.from("table_sessions").select("status").eq("id", s1).single()).status).toBe("open");
 
-  // Pago final en efectivo con "Por ítems": la mesa queda libre sola (D13).
+  // Pago final en efectivo con "Por ítems": la mesa se cierra sola (D13) y queda por recoger.
   await account.getByRole("button", { name: "Cobrar" }).click();
   pay = page.getByRole("dialog", { name: /Cobrar mesa 1/ });
+  // De dos partes queda una, aunque el diálogo se cerró entre los pagos.
+  await expect(pay.getByRole("button", { name: "Partes iguales (1)" })).toBeVisible();
   await pay.getByRole("button", { name: "Por ítems" }).click();
   await pay.getByRole("checkbox", { name: /Bs 20,00/ }).check();
   await expect(pay.getByLabel("Monto (Bs)")).toHaveValue("20,00");
@@ -110,11 +127,17 @@ test("el mesero cobra en dos partes, la mesa se cierra sola y aparece en su hist
   await pay.getByLabel("Monto (Bs)").fill("17,50");
   await pay.getByRole("button", { name: "Registrar pago" }).click();
   // Con la sesión cerrada el detalle vuelve solo al salón: no queda un "Abrir mesa" a un toque.
-  await expect(page.getByRole("status").filter({ hasText: "Mesa 1 cerrada." })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Mesa 1 cerrada. Falta recogerla." })).toBeVisible();
   await expect(page.getByRole("dialog", { name: "Mesa 1" })).toHaveCount(0);
-  await expect(page.getByTestId("mesa-1")).toContainText("Libre");
+  await expect(page.getByTestId("mesa-1")).toContainText("Por recoger");
   expect(must(await admin.from("table_sessions").select("status").eq("id", s1).single()).status).toBe("closed");
   expect((await payments()).map((p) => `${p.method}:${p.amount_cents}`)).toEqual(["qr:1750", "efectivo:1750"]);
+
+  await page.getByTestId("mesa-1").click();
+  await page.getByRole("button", { name: "Mesa recogida" }).click();
+  await expect(page.getByRole("dialog", { name: "Mesa 1" })).toHaveCount(0);
+  await expect(page.getByTestId("mesa-1")).toContainText("Libre");
+  expect(must(await admin.from("tables").select("needs_clearing_since").eq("id", tables[0].id).single()).needs_clearing_since).toBeNull();
 
   // SCRUM-34 CA-01/CA-02: solo la mesa cerrada del mesero, con total, pagos por método y hora; sin propina.
   await page.getByRole("tab", { name: "Historial" }).click();

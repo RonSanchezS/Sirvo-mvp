@@ -48,7 +48,7 @@ export async function resetPinAction(_prev: StaffState, form: FormData): Promise
 export async function deactivateAction(_prev: StaffState, form: FormData): Promise<StaffState> {
   const { deps } = await context();
   const result = await deactivateStaff(deps, String(form.get("id")));
+  revalidatePath("/admin/personal"); // también si falla: la persona pudo quedar inactiva sin el bloqueo en Auth
   if (!result.ok) return { error: result.error };
-  revalidatePath("/admin/personal");
   return { error: null, done: true };
 }

@@ -6,7 +6,7 @@ const empty = { calls: [], pending: [], balances: [] };
 const s = (id: string, table_id: string, assigned_staff_id: string | null = null) => ({ id, table_id, assigned_staff_id });
 
 describe("tableStatus", () => {
-  it("QA-01: muestra los seis estados, con el más urgente primero", () => {
+  it("QA-01: muestra los estados de una sesión, con el más urgente primero", () => {
     expect(tableStatus(null, empty)).toBe("libre");
     expect(tableStatus(s("a", "t"), empty)).toBe("abierta");
     expect(tableStatus(s("a", "t"), { ...empty, balances: [{ session_id: "a", balance_cents: 0 }] })).toBe("abierta");
@@ -20,7 +20,7 @@ describe("tableStatus", () => {
     const bill = { id: "b", session_id: "a", created_at: "", kind: "cuenta" as const };
     expect(tableStatus(s("a", "t"), { calls: [bill], pending: [{ id: "o", session_id: "a" }], balances: [] })).toBe("pide_cuenta");
     expect(tableStatus(s("a", "t"), { calls: [bill, { ...bill, id: "c", kind: "atencion" }], pending: [], balances: [] })).toBe("llamando");
-    expect(Object.values(TABLE_STATUSES)).toEqual(["Llamando", "Pide la cuenta", "Por confirmar", "Con saldo", "Abierta", "Libre"]);
+    expect(Object.values(TABLE_STATUSES)).toEqual(["Llamando", "Pide la cuenta", "Por confirmar", "Con saldo", "Abierta", "Por recoger", "Libre"]);
   });
 });
 
@@ -45,6 +45,18 @@ describe("floorRows", () => {
     expect(rows.map((r) => [r.number, r.mine, r.status])).toEqual([
       [3, true, "abierta"], [4, true, "abierta"], [1, false, "abierta"], [2, false, "libre"],
     ]);
+  });
+});
+
+describe("por recoger", () => {
+  it("la marca manda solo sin sesión abierta", () => {
+    const since = "2026-12-27T12:00:00Z";
+    const data: FloorData = {
+      tables: [{ id: "t1", number: 1, needs_clearing_since: since }, { id: "t2", number: 2, needs_clearing_since: since }, { id: "t3", number: 3, needs_clearing_since: null }],
+      sessions: [s("a", "t2")],
+      ...empty,
+    };
+    expect(floorRows(data, "yo").map((r) => r.status)).toEqual(["por_recoger", "abierta", "libre"]);
   });
 });
 

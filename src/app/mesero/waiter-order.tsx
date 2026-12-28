@@ -23,7 +23,7 @@ import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
 
 import { CANCEL, DANGER, DIALOG } from "./styles";
 
-const RETRY_MSG = "El pedido no se envió: falló la conexión. Toca Reintentar.";
+const RETRY_MSG = "Falló la conexión y el pedido pudo llegar a cocina. Reintentar con los mismos platos no lo duplica; si los cambias, revisa antes la mesa.";
 
 /** "Agregar pedido" (F5.3): el mismo menú y detalle del comensal; el carrito vive aquí y va directo a cocina. */
 export function WaiterOrder({ localId, sessionId, tableNumber, onClose, onSent }: {
@@ -38,7 +38,12 @@ export function WaiterOrder({ localId, sessionId, tableNumber, onClose, onSent }
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false); // volver con platos elegidos pide confirmar
-  const back = () => (picked.length ? setLeaving(true) : onClose());
+  const [uncertain, setUncertain] = useState(false); // un envío sin respuesta pudo llegar, aunque después cambien los platos
+  const back = () => {
+    if (busy) return;
+    if (picked.length || uncertain) setLeaving(true);
+    else onClose();
+  };
 
   useEffect(() => {
     void Promise.all([loadMenu(localId), callRpc<Availability[]>("menu_availability", { p_local: localId })])
@@ -69,6 +74,7 @@ export function WaiterOrder({ localId, sessionId, tableNumber, onClose, onSent }
     }
     // Un error de negocio no se reintenta: la próxima intención usa otra clave.
     if (!res.retryable) clearOrderKey(sessionStorage, scope);
+    else setUncertain(true);
     setError(res.retryable ? RETRY_MSG : getErrorMessage(res.code));
     if (res.code !== "insufficient_availability") return;
     // Se vuelve a leer para señalar cuál de los platos elegidos ya no alcanza.
@@ -153,7 +159,7 @@ export function WaiterOrder({ localId, sessionId, tableNumber, onClose, onSent }
                     ? <span className="inline-flex items-center gap-1 text-sm font-semibold text-ink-muted"><Ban aria-hidden="true" className="size-4" />Agotado</span>
                     : from !== null && <span className="block text-sm text-ink-muted">{d.dish_portions.length > 1 && "desde "}{formatBs(from)}</span>}
                 </span>
-                <button type="button" disabled={out} aria-label={`Agregar ${d.name}`} onClick={() => setOpen(d)}
+                <button type="button" disabled={out || busy} aria-label={`Agregar ${d.name}`} onClick={() => setOpen(d)}
                   className="flex size-12 shrink-0 items-center justify-center rounded-full bg-brand-strong text-white disabled:bg-ink-muted">
                   <Plus aria-hidden="true" className="size-5" />
                 </button>
@@ -167,7 +173,8 @@ export function WaiterOrder({ localId, sessionId, tableNumber, onClose, onSent }
         <DialogContent showCloseButton={false} className={DIALOG}>
           <DialogTitle className="text-xl font-black text-ink">¿Descartar el pedido?</DialogTitle>
           <DialogDescription className="text-base text-ink-muted">
-            {picked.length === 1 ? "El plato elegido no se envió" : `Los ${picked.length} platos elegidos no se enviaron`} a cocina.
+            {uncertain ? "Falló la conexión y el pedido pudo llegar a cocina. Revisa la mesa antes de repetirlo."
+              : `${picked.length === 1 ? "El plato elegido no se envió" : `Los ${picked.length} platos elegidos no se enviaron`} a cocina.`}
           </DialogDescription>
           <div className="grid grid-cols-2 gap-3">
             <DialogClose className={CANCEL}>Seguir</DialogClose>

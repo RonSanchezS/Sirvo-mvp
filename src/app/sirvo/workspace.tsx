@@ -30,12 +30,12 @@ function NewClient({ plans, close }: { plans: Plan[]; close: () => void }) {
   // Si el alta falla, los seis campos se conservan.
   const { state, pending, form } = useActionForm(createClientAction, blank);
   const [copied, setCopied] = useState(false);
-  // La contraseña temporal se muestra una sola vez: cerrar sin copiarla la pierde.
-  const closeSafely = () => { if (!state.password || copied || confirm("La contraseña temporal no se volverá a mostrar. ¿Cerrar sin copiar el mensaje?")) close(); };
+  // La contraseña temporal se muestra una sola vez: cerrar sin copiarla, o antes de que llegue, la pierde.
+  const closeSafely = () => { if (pending) return; if (!state.password || copied || confirm("La contraseña temporal no se volverá a mostrar. ¿Cerrar sin copiar el mensaje?")) close(); };
   // Correo y contraseña solos en su línea: se copian fácil desde WhatsApp.
   const welcome = () => `¡Hola! Tu restaurante ya está en Sirvo 🎉\n\n1. Ingresa aquí:\n${location.origin}/admin/ingresar\n\n2. Tu correo:\n${state.email}\n\n3. Tu contraseña temporal:\n${state.password}\n\nAl ingresar vas a crear tu propia contraseña.`;
   return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"><section role="dialog" aria-modal="true" aria-labelledby="new-title" onKeyDown={(e) => { if (e.key === "Escape") closeSafely(); }} className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-xl bg-surface p-6 shadow-xl">
-    <div className="flex justify-between gap-4"><h2 id="new-title" className="text-xl font-bold">Nuevo cliente</h2><button onClick={closeSafely} aria-label="Cerrar" className="-mt-2 -mr-2 flex size-12 items-center justify-center rounded-lg text-ink-muted hover:bg-bg"><X aria-hidden /></button></div>
+    <div className="flex justify-between gap-4"><h2 id="new-title" className="text-xl font-bold">Nuevo cliente</h2><button onClick={closeSafely} disabled={pending} aria-label="Cerrar" className="-mt-2 -mr-2 flex size-12 items-center justify-center rounded-lg text-ink-muted hover:bg-bg disabled:opacity-60"><X aria-hidden /></button></div>
     {state.password ? <div className="mt-4 space-y-4"><Feedback state={state} />
       {[["Correo", state.email ?? "", "Copiar correo"], ["Contraseña temporal", state.password, "Copiar contraseña"]].map(([name, value, copy]) =>
         <div key={name} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-bg p-3"><p className="min-w-0 text-sm break-all"><span className="text-ink-muted">{name}:</span> <strong data-testid={name === "Correo" ? undefined : "temp-password"} className="text-base">{value}</strong></p><CopyButton text={value} label={copy} className={secondary} onCopied={name === "Correo" ? undefined : () => setCopied(true)} /></div>)}
