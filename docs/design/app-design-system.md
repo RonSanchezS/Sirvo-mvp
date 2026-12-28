@@ -213,7 +213,7 @@ The design uses a friendly, ergonomic roundedness structure (`roundedness: 2`, w
 - **Waiter Assistance Button ("Llamar al mozo"):** Pill-shaped secondary button positioned in header or persistent drawer. Features bell icon, subtle `#EADCCF` border, `#2B2B2B` text, and quick feedback toast.
 
 ### 2. Category Chips & Badges
-- **Category Navigation Chips:** Unselected chips use background `#FFFFFF`, text `#6B6560`, border `1px solid #EADCCF`. Active chip turns to background `#D93F2B`, text `#FFFFFF`, border `#D93F2B`. Height 36px with 16px horizontal padding.
+- **Category Navigation Chips:** Unselected chips are plain muted text, without box or border. The active chip is a soft pill (brand at 10%, 1px border at 25%) with `#B83220` text that slides to the chosen section; solid red stays reserved for adding and ordering. Pill height 36px inside a 44px touch target; the rail fades at both edges to hint at more sections. The waiter's "Agregar pedido" still uses the previous boxed chips.
 - **Status / Dietary Badges:** Compact pills (height 22px, text `11px`). Promo badges use `#F2B134` (Gold) background with `#2B2B2B` text. Veggie/Vegan badges use `#E8F5E9` background with `#2E7D32` (Emerald Green) text.
 
 ### 3. Dish & Menu Cards
