@@ -26,7 +26,7 @@ vi.mock("@/lib/supabase/admin", () => ({
 }));
 
 import { POST } from "@/app/api/internal/push/route";
-import { isGoneSubscription, secretMatches } from "@/lib/push-server";
+import { describePushFailure, isGoneSubscription, secretMatches } from "@/lib/push-server";
 
 const ID = "11111111-1111-4111-8111-111111111111";
 const request = (secret: string | null, body: unknown = { id: ID }) =>
@@ -38,8 +38,11 @@ const request = (secret: string | null, body: unknown = { id: ID }) =>
 const sub = (id: string) => ({ id, endpoint: `https://push.example.test/${id}`, p256dh: "p", auth: "a" });
 const pushError = (statusCode: number) => Object.assign(new Error("push"), { statusCode });
 
+const warn = vi.spyOn(console, "warn");
+
 beforeEach(() => {
   vi.resetAllMocks();
+  warn.mockImplementation(() => {});
   vi.stubEnv("INTERNAL_WEBHOOK_SECRET", "test-secret");
   vi.stubEnv("VAPID_SUBJECT", "mailto:test@example.test");
   vi.stubEnv("NEXT_PUBLIC_VAPID_PUBLIC_KEY", "pub");
@@ -73,6 +76,15 @@ describe("isGoneSubscription", () => {
   });
 });
 
+describe("describePushFailure", () => {
+  it("removes urls and long tokens from the reason, and handles network errors", () => {
+    const token = "x".repeat(40);
+    expect(describePushFailure("https://fcm.googleapis.com/fcm/send/secret", { statusCode: 400, body: `bad https://fcm.googleapis.com/${token} ${token}` }))
+      .toBe("fcm.googleapis.com 400 bad … …");
+    expect(describePushFailure("https://web.push.apple.com/secret", new Error("Socket timeout"))).toBe("web.push.apple.com red Socket timeout");
+  });
+});
+
 describe("POST /api/internal/push", () => {
   it("rejects a missing or wrong secret before touching the database or web-push", async () => {
     expect((await POST(request(null))).status).toBe(401);
@@ -88,7 +100,7 @@ describe("POST /api/internal/push", () => {
   it("sends with TTL 300 and high urgency, then sets sent_at and attempts", async () => {
     sendNotification.mockResolvedValue({ statusCode: 201 });
     const response = await POST(request("test-secret"));
-    expect(await response.json()).toEqual({ sent: 2, gone: 0, retry: false });
+    expect(await response.json()).toEqual({ sent: 2, gone: 0, failed: 0, retry: false });
     expect(sendNotification).toHaveBeenCalledWith(
       { endpoint: "https://push.example.test/a", keys: { p256dh: "p", auth: "a" } },
       JSON.stringify({ id: ID, kind: "llamado", title: "Mesa 5 te llama", body: "b", url: "/mesero" }),
@@ -97,23 +109,50 @@ describe("POST /api/internal/push", () => {
     expect(state.updates).toEqual([{ attempts: 1, sent_at: expect.any(String) }]);
   });
 
-  it("QA-02: deletes 404/410 subscriptions and leaves a 500 pending for retry", async () => {
+  it("QA-02: deletes 404/410 subscriptions and leaves the notice pending when nobody accepted it", async () => {
     state.subscriptions = [sub("gone404"), sub("gone410"), sub("err500")];
-    sendNotification
-      .mockRejectedValueOnce(pushError(404))
-      .mockRejectedValueOnce(pushError(410))
-      .mockRejectedValueOnce(pushError(500));
+    sendNotification.mockImplementation(async ({ endpoint }: { endpoint: string }) => {
+      throw pushError(endpoint.endsWith("gone404") ? 404 : endpoint.endsWith("gone410") ? 410 : 500);
+    });
     state.notification = { ...state.notification, attempts: 2 };
-    expect(await (await POST(request("test-secret"))).json()).toEqual({ sent: 0, gone: 2, retry: true });
+    expect(await (await POST(request("test-secret"))).json()).toEqual({ sent: 0, gone: 2, failed: 1, retry: true });
     expect(state.deleted).toEqual([["gone404", "gone410"]]);
     expect(state.updates).toEqual([{ attempts: 3, sent_at: null }]);
   });
 
-  it("marks as sent when every subscription was gone (nothing left to retry)", async () => {
-    sendNotification.mockRejectedValue(pushError(410));
-    await POST(request("test-secret"));
+  it("retries a transient failure once, only on the device that failed", async () => {
+    let failures = 0;
+    sendNotification.mockImplementation(async ({ endpoint }: { endpoint: string }) => {
+      if (endpoint.endsWith("/b") && failures++ === 0) throw pushError(503);
+    });
+    expect(await (await POST(request("test-secret"))).json()).toEqual({ sent: 2, gone: 0, failed: 0, retry: false });
+    expect(sendNotification.mock.calls.map(([s]) => s.endpoint.at(-1))).toEqual(["a", "b", "b"]);
+  });
+
+  it("does not leave the notice pending when one device already got it (the job would repeat it)", async () => {
+    sendNotification.mockImplementation(async ({ endpoint }: { endpoint: string }) => {
+      if (endpoint.endsWith("/b")) throw pushError(500);
+    });
+    expect(await (await POST(request("test-secret"))).json()).toEqual({ sent: 1, gone: 0, failed: 1, retry: false });
     expect(state.updates).toEqual([{ attempts: 1, sent_at: expect.any(String) }]);
   });
+
+  it("does not repeat a rejected request at once and logs service, status and reason without the device address", async () => {
+    state.subscriptions = [sub("device-token")];
+    sendNotification.mockRejectedValue(Object.assign(pushError(403), { body: '{"reason":"BadJwtToken"}' }));
+    expect(await (await POST(request("test-secret"))).json()).toEqual({ sent: 0, gone: 0, failed: 1, retry: true });
+    expect(sendNotification).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls.flat().join(" ")).toContain("push.example.test 403 BadJwtToken");
+    expect(warn.mock.calls.flat().join(" ")).not.toContain("device-token");
+  });
+
+  it.each([["no devices", []], ["only expired devices", [sub("a")]]])(
+    "never marks as sent with %s, and leaves nothing to retry", async (_name, subscriptions) => {
+      state.subscriptions = subscriptions;
+      sendNotification.mockRejectedValue(pushError(410));
+      await POST(request("test-secret"));
+      expect(state.updates).toEqual([{ attempts: 5, sent_at: null }]);
+    });
 
   it("does nothing once sent or after 5 attempts", async () => {
     state.notification = { ...state.notification, attempts: 5 };

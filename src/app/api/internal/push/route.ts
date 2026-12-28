@@ -2,7 +2,9 @@ import { NextResponse } from "next/server";
 import { sendNotification } from "web-push";
 import { z } from "zod";
 
-import { isGoneSubscription, PUSH_MAX_ATTEMPTS, secretMatches, vapidDetails } from "@/lib/push-server";
+import {
+  describePushFailure, isGoneSubscription, isTransientFailure, PUSH_MAX_ATTEMPTS, secretMatches, vapidDetails,
+} from "@/lib/push-server";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 
 // RN-02: runtime Node. Con cacheComponents `export const runtime` no se admite; Node es el default y el único posible.
@@ -43,13 +45,19 @@ export async function POST(request: Request) {
   });
   const results = await Promise.all(
     (subscriptions ?? []).map(async (s: { id: string; endpoint: string; p256dh: string; auth: string }) => {
+      const send = () => sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, {
+        TTL: 300, urgency: "high", vapidDetails: vapid, timeout: 10_000,
+      });
       try {
-        await sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, {
-          TTL: 300, urgency: "high", vapidDetails: vapid, timeout: 10_000,
+        // El reintento va aquí, por dispositivo: el del job repetiría el aviso en los que ya lo recibieron.
+        await send().catch((e: unknown) => {
+          if (!isTransientFailure(e)) throw e;
+          return send();
         });
         return { id: s.id, outcome: "sent" as const };
       } catch (e) {
-        return { id: s.id, outcome: isGoneSubscription(e) ? ("gone" as const) : ("retry" as const) };
+        console.warn("[push] rechazado:", describePushFailure(s.endpoint, e));
+        return { id: s.id, outcome: isGoneSubscription(e) ? ("gone" as const) : ("failed" as const) };
       }
     }),
   );
@@ -57,15 +65,21 @@ export async function POST(request: Request) {
   const gone = results.filter((r) => r.outcome === "gone").map((r) => r.id);
   if (gone.length > 0) await admin.from("push_subscriptions").delete().in("id", gone);
 
-  // Un fallo transitorio deja sent_at nulo para que private.job_push_retry() lo reintente.
-  const retry = results.some((r) => r.outcome === "retry");
+  const sent = results.filter((r) => r.outcome === "sent").length;
+  const failed = results.filter((r) => r.outcome === "failed").length;
+  // Solo cuenta como enviado si alguien lo aceptó. Si todos fallaron, sent_at nulo deja que private.job_push_retry() lo
+  // reintente; si no queda ningún dispositivo, no hay nada que reintentar y se agotan los intentos.
+  // shortcut: si uno aceptó y otro falló dos veces, ese otro pierde el aviso; guardar la entrega por dispositivo si pasa.
+  const retry = sent === 0 && failed > 0;
   // shortcut: leer y sumar attempts no es atómico; el job solo reintenta pasados 30 s, así que no se solapan en la práctica.
-  await admin
+  const { error: updateError } = await admin
     .from("notifications")
-    .update({ attempts: notification.attempts + 1, sent_at: retry ? null : new Date().toISOString() })
+    .update({
+      attempts: sent + failed > 0 ? notification.attempts + 1 : PUSH_MAX_ATTEMPTS,
+      sent_at: sent > 0 ? new Date().toISOString() : null,
+    })
     .eq("id", notification.id);
+  if (updateError) console.error("[push] no se pudo guardar el resultado del envío", updateError.code);
 
-  return NextResponse.json({
-    sent: results.filter((r) => r.outcome === "sent").length, gone: gone.length, retry,
-  });
+  return NextResponse.json({ sent, gone: gone.length, failed, retry });
 }
