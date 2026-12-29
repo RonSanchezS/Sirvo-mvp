@@ -91,6 +91,16 @@ Sign-ins habilitado (1000/h por IP), Confirm email deshabilitado, CAPTCHA deshab
 Forwarding habilitado, Realtime con acceso público deshabilitado. Si se crea o restaura un proyecto nuevo,
 repite ese checklist completo.
 
+**Correo para recuperar la contraseña del dueño** (una vez por entorno; sin esto `/admin/recuperar` no entrega el enlace):
+
+1. Supabase → **Authentication → URL Configuration → Site URL**: el dominio de la app en ese entorno, sin barra final.
+   El enlace del correo se arma con él.
+2. **Authentication → Emails → SMTP Settings**: activa un servidor SMTP propio (requiere un dominio con correo
+   verificado). El correo de prueba de Supabase envía solo 2 mensajes por hora y no está pensado para clientes.
+3. **Authentication → Emails → Reset password**: asunto "Crea una contraseña nueva en Sirvo" y, como cuerpo, el contenido de
+   `supabase/templates/recuperar-clave.html`.
+4. Prueba: `/admin/ingresar` → **Olvidé mi contraseña** → llega el correo → el enlace abre "Crea una contraseña nueva".
+
 **Verificación de la sección 1:** las 9 variables existen en *Preview* y en *Production*, ningún secreto está en
 una variable `NEXT_PUBLIC_*`, y la consulta de Vault devuelve 2 filas en production y 3 en development.
 
@@ -181,8 +191,10 @@ Esperado: `must_change_password = false`, `acepto = true`.
 3. **Asignación de mesas**: **Automática** o **Por zonas**.
 4. **Hora de cierre del día operativo (0-23)**: por defecto 4 (las 04:00 cierran el día del reporte y la caja).
 5. **Espera de pedido listo (minutos, 1-60)**: tras ese tiempo sin retirar, el mesero recibe aviso.
-6. **Imagen del QR de cobro**: sube la imagen del QR bancario del local.
-7. **Guardar ajustes** → aparece "Ajustes guardados."
+6. **Duración máxima del turno (horas, 1-24)**: vacío = sin límite. Al llegar al límite el turno se cierra solo (con hasta 5 min de
+   demora) y sus mesas pasan a un encargado o a otro mesero en turno. Pon un poco más que el turno más largo.
+7. **Imagen del QR de cobro**: sube la imagen del QR bancario del local.
+8. **Guardar ajustes** → aparece "Ajustes guardados."
 
 **Verificación:** al recargar, los valores siguen y se ve la imagen del QR.
 
@@ -442,16 +454,17 @@ select 'auth.users', count(*) from auth.users;
 -- 2) Última migración aplicada: debe ser el archivo más reciente de supabase/migrations en main
 select version, name from supabase_migrations.schema_migrations order by version desc limit 3;
 
--- 3) Jobs programados: deben ser 5 y activos
+-- 3) Jobs programados: deben ser 6 y activos
 select jobname, schedule, active from cron.job order by jobname;
 ```
 
 Jobs esperados: `sirvo-apply-plan-changes` (`* * * * *`), `sirvo-cleanup` (`30 8 * * *`), `sirvo-push-retry`
-(`* * * * *`), `sirvo-ready-timeout` (`* * * * *`), `sirvo-subscription-cycle` (`0 * * * *`). Si falta alguno:
+(`* * * * *`), `sirvo-ready-timeout` (`* * * * *`), `sirvo-shift-limit` (`*/5 * * * *`), `sirvo-subscription-cycle` (`0 * * * *`). Si falta alguno:
 
 ```sql
 select cron.schedule('sirvo-apply-plan-changes', '* * * * *', 'select private.apply_due_sirvo_plan_changes()');
 select cron.schedule('sirvo-ready-timeout', '* * * * *', 'select private.job_ready_timeout()');
+select cron.schedule('sirvo-shift-limit', '*/5 * * * *', 'select private.job_shift_limit()');
 select cron.schedule('sirvo-push-retry', '* * * * *', 'select private.job_push_retry()');
 select cron.schedule('sirvo-subscription-cycle', '0 * * * *', 'select private.job_subscription_cycle()');
 select cron.schedule('sirvo-cleanup', '30 8 * * *', 'select private.job_cleanup()');
@@ -539,7 +552,7 @@ group by j.jobname order by j.jobname;
 
 - Si falta un job o `active = false`: vuelve a programarlo con la sentencia de 5.3.
 - Si falla siempre con el mismo error: copia `return_message` y escala al equipo técnico.
-- Efecto de cada uno: `sirvo-ready-timeout` (avisos de pedido listo sin retirar), `sirvo-push-retry` (reintento
+- Efecto de cada uno: `sirvo-ready-timeout` (avisos de pedido listo sin retirar), `sirvo-shift-limit` (cierra turnos olvidados), `sirvo-push-retry` (reintento
   de push), `sirvo-subscription-cycle` (vencimientos y pausas), `sirvo-apply-plan-changes` (bajas de plan y fin
   del Beneficio Fundador), `sirvo-cleanup` (borra usuarios anónimos de más de 30 días y carritos de mesas cerradas).
 
@@ -641,7 +654,7 @@ Preparación: entorno con la configuración anterior, un mesero de prueba y su c
 
 | Fecha | Entorno | Dispositivo (modelo) | Sistema y versión | Navegador | Instaló | Push con app cerrada | Toast con app abierta | Responsable | Notas |
 |---|---|---|---|---|---|---|---|---|---|
-| | | | | | | | | | |
+| 2026-12-28 | production | iPhone (modelo sin anotar) | iOS (versión sin anotar) | App instalada | Sí | Sí, también con el teléfono bloqueado | Sin anotar | Gary Sanchez | Al tocar el aviso se abrió la mesa correcta. Falta Android. |
 | | | | | | | | | | |
 
 ---
@@ -711,8 +724,6 @@ La primera consulta de 6.4. Esperado: 0 filas en las últimas 24 h.
 
 ## 9. Pendientes conocidos de operación
 
-- No hay flujo en la app para restablecer la contraseña del **dueño** (si pierde la temporal o la olvida). Hoy
-  requiere al equipo técnico (Admin API de Supabase).
 - No hay reseteo masivo de PIN: tras rotar el pepper, cada local resetea a su personal a mano.
 
 ---

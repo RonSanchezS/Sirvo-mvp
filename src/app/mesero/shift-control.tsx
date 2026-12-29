@@ -10,8 +10,7 @@ import { callRpc } from "@/lib/rpc";
 
 export type Recipient = { id: string; name: string; role: string; onShift: boolean };
 
-const ROLE = { mesero: "Mesero", encargado: "Encargado", dueno: "Dueño" } as Record<string, string>;
-const FALLBACK = "Si no eliges a nadie, pasan al encargado en turno; si no hay, a un encargado o al dueño.";
+const ROLE = { mesero: "Mesero", encargado: "Encargado" } as Record<string, string>;
 
 /** F5.2: cabecera "En turno" / "Comenzar turno" y cierre con traspaso de mesas (RN-02). */
 export function ShiftControl({ name, onShift, recipients, openTables }: {
@@ -33,6 +32,11 @@ export function ShiftControl({ name, onShift, recipients, openTables }: {
     setOpen(false);
     router.refresh();
   }
+
+  // Misma regla que private.finish_shift.
+  const fallback = recipients.some((r) => r.role === "encargado") ? "Si no eliges a nadie, pasan al encargado en turno o, si no hay, a otro encargado."
+    : recipients.some((r) => r.onShift) ? "Si no eliges a nadie, pasan a otro mesero en turno."
+    : "No hay encargado ni otro mesero en turno: si no eliges a nadie, siguen a tu cargo.";
 
   const identity = (
     <>
@@ -78,7 +82,7 @@ export function ShiftControl({ name, onShift, recipients, openTables }: {
           className="max-w-md gap-4 rounded-card border border-border bg-surface p-6 text-ink ring-0 sm:max-w-md">
           <DialogTitle className="text-xl font-black text-ink">{openTables ? "¿Quién recibe tus mesas?" : "¿Cerrar turno?"}</DialogTitle>
           <DialogDescription className="text-base text-ink-muted">
-            {!openTables ? "No tienes mesas abiertas a tu cargo." : openTables === 1 ? `Tienes 1 mesa abierta. ${FALLBACK}` : `Tienes ${openTables} mesas abiertas. ${FALLBACK}`}
+            {!openTables ? "No tienes mesas abiertas a tu cargo." : openTables === 1 ? `Tienes 1 mesa abierta. ${fallback}` : `Tienes ${openTables} mesas abiertas. ${fallback}`}
           </DialogDescription>
           {openTables > 0 && <fieldset className="grid gap-2">
             <legend className="sr-only">Recibe las mesas</legend>

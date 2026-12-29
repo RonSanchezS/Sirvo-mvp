@@ -10,6 +10,8 @@ export type LocalSettingsInput = {
   assignment_mode: (typeof ASSIGNMENT_MODES)[number];
   day_close_time: string;
   ready_timeout_min: number;
+  /** Nulo: los turnos no se cierran solos. */
+  shift_max_hours: number | null;
 };
 
 type Result<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -19,12 +21,15 @@ export function parseLocalSettings(form: { get(name: string): unknown }): Result
   const assignment = form.get("assignment_mode");
   const hour = form.get("day_close_hour");
   const timeout = form.get("ready_timeout_min");
+  const shift = form.get("shift_max_hours");
   if (!ORDER_MODES.some((m) => m === order)) return { ok: false, error: "Elige un modo de pedido válido." };
   if (!ASSIGNMENT_MODES.some((m) => m === assignment)) return { ok: false, error: "Elige un modo de asignación válido." };
   if (typeof hour !== "string" || !/^\d{1,2}$/.test(hour) || Number(hour) > 23)
     return { ok: false, error: "La hora de cierre debe estar entre 0 y 23." };
   if (typeof timeout !== "string" || !/^\d{1,2}$/.test(timeout) || Number(timeout) < 1 || Number(timeout) > 60)
     return { ok: false, error: "La espera debe ser un número entero entre 1 y 60 minutos." };
+  if (typeof shift !== "string" || (shift !== "" && (!/^\d{1,2}$/.test(shift) || Number(shift) < 1 || Number(shift) > 24)))
+    return { ok: false, error: "La duración máxima del turno debe estar entre 1 y 24 horas, o vacía." };
   return {
     ok: true,
     value: {
@@ -32,6 +37,7 @@ export function parseLocalSettings(form: { get(name: string): unknown }): Result
       assignment_mode: assignment as LocalSettingsInput["assignment_mode"],
       day_close_time: `${hour.padStart(2, "0")}:00`,
       ready_timeout_min: Number(timeout),
+      shift_max_hours: shift === "" ? null : Number(shift),
     },
   };
 }

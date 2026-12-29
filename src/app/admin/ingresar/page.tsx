@@ -29,6 +29,7 @@ export default function AdminIngresarPage() {
             <Label htmlFor="password" className={label}>Contraseña</Label>
             <PasswordInput id="password" name="password" required autoComplete="current-password" className={authField} />
           </div>
+          <Link href="/admin/recuperar" className="-my-2 flex min-h-12 items-center text-[13px] font-semibold text-brand-strong underline underline-offset-4">Olvidé mi contraseña</Link>
           {state.error && <p role="alert" className="text-sm font-semibold text-brand-strong">{state.error}</p>}
         </div>
         <div className="mt-auto flex flex-col gap-3.5 pt-8">

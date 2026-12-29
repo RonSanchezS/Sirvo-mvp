@@ -34,13 +34,16 @@ test("el mesero comienza su turno y al cerrarlo pasa sus mesas al encargado eleg
   const plan = must(await admin.from("plans").select("id").eq("key", "entrada").single());
   must(await admin.from("subscriptions").insert({ payer_type: "org", payer_id: org.id, plan_id: plan.id, period: "mensual", status: "active" }).select("id"));
   const encargadoId = randomUUID();
+  const duenoId = randomUUID();
   must(await admin.from("staff").insert([
     { id: meseroId, local_id: local.id, name: "Mesero Turno", phone: meseroPhone, auth_user_id: created.user!.id, login_kind: "pin", pin_must_change: false },
     { id: encargadoId, local_id: local.id, name: "Encargado Turno", phone: phone(), login_kind: "pin", pin_must_change: false },
+    { id: duenoId, local_id: local.id, name: "Dueño Turno", phone: phone(), login_kind: "email", pin_must_change: false },
   ]).select("id"));
   must(await admin.from("staff_roles").insert([
     { local_id: local.id, staff_id: meseroId, role: "mesero" },
     { local_id: local.id, staff_id: encargadoId, role: "encargado" },
+    { local_id: local.id, staff_id: duenoId, role: "dueno" },
   ]).select("staff_id"));
   const tables = must(await admin.from("tables").insert([{ local_id: local.id, number: 1 }, { local_id: local.id, number: 2 }]).select("id"));
   const sessions = must(await admin.from("table_sessions").insert(tables.map((t) => ({
@@ -72,6 +75,7 @@ test("el mesero comienza su turno y al cerrarlo pasa sus mesas al encargado eleg
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByText("Tienes 2 mesas abiertas.", { exact: false })).toBeVisible();
   await expect(dialog.getByText("encargado en turno", { exact: false })).toBeVisible();
+  await expect(dialog.getByRole("radio", { name: /Dueño/ })).toHaveCount(0); // el dueño no recibe mesas
   await dialog.getByRole("radio", { name: /Encargado Turno/ }).check();
   await dialog.getByRole("button", { name: "Cerrar turno" }).click();
   await expect(page.getByRole("button", { name: "Comenzar turno" })).toBeVisible();
