@@ -432,6 +432,7 @@ export function Detail({ dish, sessionId, allergens, remaining, canOrder, imageU
   const [allergyNote, setAllergyNote] = useState("");
   const [otherAllergy, setOtherAllergy] = useState(false); // "Otros" no es un alérgeno de la lista: va escrito en allergy_note
   const allergyNoteRef = useRef<HTMLTextAreaElement>(null);
+  const portionRef = useRef<HTMLFieldSetElement>(null);
   const [notes, setNotes] = useState("");
   const [qty, setQty] = useState(1);
   const [error, setError] = useState("");
@@ -444,6 +445,7 @@ export function Detail({ dish, sessionId, allergens, remaining, canOrder, imageU
   const own = new Set(dish.dish_allergens.map((x) => x.allergen_code));
   const shownPrice = portion?.price_cents ?? fromPriceCents(portions);
   const maxQty = Math.min(MAX_QTY, remaining ?? MAX_QTY);
+  const portionMissing = !!error && !portionId;
   // Alergia marcada que el plato declara: se avisa antes de pedir, no cuando cocina lo rechaza.
   const conflicts = allergens.filter((a) => own.has(a.code) && codes.includes(a.code)).map((a) => a.name);
 
@@ -452,7 +454,11 @@ export function Detail({ dish, sessionId, allergens, remaining, canOrder, imageU
     setError(err ?? "");
     if (err) {
       // El aviso queda junto al botón; el foco va al campo que falta para que se vea qué corregir.
-      if (!portionId) document.querySelector<HTMLInputElement>('input[name="portion"]')?.focus();
+      if (!portionId) {
+        portionRef.current?.querySelector("input")?.focus({ preventScroll: true });
+        const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        portionRef.current?.scrollIntoView({ block: "center", behavior: calm ? "auto" : "smooth" });
+      }
       else if (otherAllergy && !allergyNote.trim()) allergyNoteRef.current?.focus();
       return;
     }
@@ -550,17 +556,21 @@ export function Detail({ dish, sessionId, allergens, remaining, canOrder, imageU
           <>
             <div aria-hidden="true" className="my-4 h-2 w-full bg-bg" />
 
-            <fieldset className="px-4">
+            <fieldset ref={portionRef} aria-describedby="portion-hint" className="px-4">
               <legend className={`flex w-full items-center justify-between gap-2 ${SECTION_TITLE}`}>
                 Tamaño de porción
-                <span className="rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-bold tracking-wide text-brand-strong">Obligatorio</span>
+                <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold tracking-wide ${portionMissing ? "bg-brand-strong text-surface" : "bg-brand/10 text-brand-strong"}`}>Obligatorio</span>
               </legend>
-              <p className="text-[13px] text-ink-muted">Elige el tamaño que mejor se adapte a tu apetito</p>
-              <div className="mt-3.5 grid grid-cols-2 gap-2 rounded-xl bg-bg p-1">
+              <p id="portion-hint" className={`flex items-center gap-1 text-[13px] ${portionMissing ? "font-semibold text-brand-strong" : "text-ink-muted"}`}>
+                {portionMissing
+                  ? <><CircleAlert aria-hidden="true" className="size-4 shrink-0" />Falta elegir el tamaño para agregar el plato</>
+                  : "Elige el tamaño que mejor se adapte a tu apetito"}
+              </p>
+              <div className={`mt-3.5 grid grid-cols-2 gap-2 rounded-xl p-1 ${portionMissing ? "bg-brand/5 ring-2 ring-brand-strong" : "bg-bg"}`}>
                 {portions.map((p) => (
                   <label key={p.id}
-                    className="flex min-h-14 cursor-pointer flex-col transition-colors duration-100 motion-reduce:transition-none items-center justify-center rounded-lg px-3 py-3 text-center text-ink-muted has-checked:bg-brand-strong has-checked:text-surface has-focus-visible:ring-3 has-focus-visible:ring-ring/50">
-                    <input type="radio" name="portion" value={p.id} checked={portionId === p.id} onChange={() => setPortionId(p.id)} className="sr-only" />
+                    className="relative flex min-h-14 cursor-pointer flex-col transition-colors duration-100 motion-reduce:transition-none items-center justify-center rounded-lg px-3 py-3 text-center text-ink-muted has-checked:bg-brand-strong has-checked:text-surface has-focus-visible:ring-3 has-focus-visible:ring-ring/50">
+                    <input type="radio" name="portion" value={p.id} checked={portionId === p.id} onChange={() => { setPortionId(p.id); setError(""); }} className="sr-only" />
                     <span className="text-[15px] font-semibold">{p.name}</span>
                     <span className="mt-0.5 text-[11px] font-bold tracking-wide">{formatBs(p.price_cents)}</span>
                   </label>
