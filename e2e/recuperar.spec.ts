@@ -31,6 +31,7 @@ test("el dueño recupera su contraseña con el enlace y el enlace sirve una sola
   // Pedir el enlace responde lo mismo aunque la cuenta no exista.
   await page.goto("/admin/ingresar");
   await page.getByRole("link", { name: "Olvidé mi contraseña" }).click();
+  await expect(page.getByRole("heading", { name: "Recupera tu contraseña" })).toBeVisible(); // las dos pantallas tienen "Correo"
   await page.getByLabel("Correo").fill(`nadie-${suffix}@example.com`);
   await page.getByRole("button", { name: "Enviar enlace" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Si ese correo tiene una cuenta" })).toBeVisible();
