@@ -202,6 +202,12 @@ test("rutas públicas: inicio, ingreso del personal y QR no válido", async ({ p
   await page.goto("/admin/ingresar");
   await expect(page.getByLabel("Correo")).toBeVisible();
   await audit(page, "/admin/ingresar");
+  await page.goto("/admin/recuperar");
+  await expect(page.getByRole("button", { name: "Enviar enlace" })).toBeVisible();
+  await audit(page, "/admin/recuperar");
+  await page.goto("/admin/recuperar/nueva?token_hash=x");
+  await expect(page.getByRole("button", { name: "Guardar contraseña" })).toBeVisible();
+  await audit(page, "/admin/recuperar/nueva");
 
   await page.goto("/m/abcdefghijklmnopqrstuv");
   await expect(page.getByText("QR no válido")).toBeVisible();

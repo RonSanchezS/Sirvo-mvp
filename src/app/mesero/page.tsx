@@ -32,7 +32,8 @@ async function Mesero() {
       {staff && <StaffNotifications staffId={staff.id} />}
       <header className={HEADER}>
         <div className={`${COLUMN} flex min-h-16 flex-wrap items-center gap-x-2 py-2`}>
-          {staff && shift && <ShiftControl {...shift} name={staff.name} />}
+          {staff && shift && <ShiftControl onShift={shift.onShift} openTables={shift.openTables} name={staff.name}
+            recipients={shift.team.filter((s) => s.role !== "dueno")} />}
           <nav aria-label="Cuenta del personal" className="ml-auto flex shrink-0">
             {roles.includes("encargado") && (
               <Link href="/admin" aria-label="Ir al panel" title="Ir al panel" className={ICON_LINK}>
@@ -49,7 +50,7 @@ async function Mesero() {
         <PushReminder />
         {staff && (
           <Floor localId={staff.local_id} staffId={staff.id} roles={roles}
-            staffNames={Object.fromEntries([staff, ...(shift?.recipients ?? [])].map((s) => [s.id, s.name]))} />
+            staffNames={Object.fromEntries([staff, ...(shift?.team ?? [])].map((s) => [s.id, s.name]))} />
         )}
       </div>
     </>
@@ -58,7 +59,7 @@ async function Mesero() {
 
 type Client = Awaited<ReturnType<typeof createServerSupabaseClient>>;
 
-// Turno abierto, mesas abiertas a mi cargo y quién puede recibirlas (mismos roles que valida close_shift).
+// Turno abierto, mesas abiertas a mi cargo y equipo del salón. close_shift no deja pasar mesas al dueño, pero su nombre se muestra en las que ya tiene.
 async function loadShift(client: Client, staffId: string, localId: string) {
   const [mine, open, staff, roles, shifts] = await Promise.all([
     client.from("shifts").select("id").eq("staff_id", staffId).is("ended_at", null).maybeSingle(),
@@ -69,12 +70,12 @@ async function loadShift(client: Client, staffId: string, localId: string) {
     client.from("shifts").select("staff_id").eq("local_id", localId).is("ended_at", null),
   ]);
   const onShift = new Set(shifts.data?.map((s) => s.staff_id));
-  const recipients: Recipient[] = (staff.data ?? []).flatMap((s) => {
+  const team: Recipient[] = (staff.data ?? []).flatMap((s) => {
     const r = roles.data?.filter((x) => x.staff_id === s.id).map((x) => x.role) ?? [];
-    const role = ["encargado", "dueno", "mesero"].find((x) => r.includes(x));
+    const role = ["dueno", "encargado", "mesero"].find((x) => r.includes(x));
     return role ? [{ id: s.id, name: s.name, role, onShift: onShift.has(s.id) }] : [];
   });
-  return { onShift: !!mine.data, recipients, openTables: open.count ?? 0 };
+  return { onShift: !!mine.data, team, openTables: open.count ?? 0 };
 }
 
 export default function MeseroPage() {

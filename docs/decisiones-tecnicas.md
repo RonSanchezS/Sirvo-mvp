@@ -216,3 +216,9 @@ Plan y casos en [plan-correcciones.md](plan-correcciones.md).
 
 - Al cerrarse (o trasladarse) una sesión con platos pedidos, la mesa queda «Por recoger» (`tables.needs_clearing_since`) hasta que un mesero, encargado o dueño toca «Mesa recogida» (`clear_table`). Detalle en [plan-mesa-por-recoger.md](plan-mesa-por-recoger.md).
 - **Borrar mesas:** `tables_reject_used_delete` rechaza antes (mismo `23503`) una mesa con sesiones. La llave foránea bloqueaba mesa y luego sesión, al revés que un cierre, que ahora también actualiza la mesa: podía abortar un cobro.
+
+## Turnos y contraseña del dueño (28 de diciembre de 2026)
+
+- **El dueño no recibe mesas al cerrar un turno** (cambia RN-02 de SCRUM-30), ni elegido ni por reparto automático, aunque además sea mesero o encargado. Sin elección van al encargado en turno, a otro encargado o a un mesero en turno; sin nadie, siguen con quien cierra. No cambia `pick_session_staff`: una mesa nueva sin nadie en turno todavía puede asignarse al dueño.
+- **Duración máxima:** `locals.shift_max_hours` (1 a 24; nulo = sin límite, el valor por defecto). `sirvo-shift-limit` cierra los turnos vencidos cada 5 minutos con la misma regla, avisa a la persona y a quien recibe, y audita con motivo `duracion_maxima`.
+- **Recuperar contraseña:** el correo lleva a `/admin/recuperar/nueva?token_hash=…`. El token se gasta al guardar, no al abrir, porque los antivirus de correo visitan los enlaces. La respuesta es la misma exista o no la cuenta. Al cambiarla se cierran todas las sesiones.

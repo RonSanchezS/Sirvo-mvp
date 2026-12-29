@@ -1,5 +1,5 @@
 begin;
-select plan(27);
+select plan(29);
 
 -- Local b01: u1 -> c01 mesero, u2 -> c02 mesero, u3 -> c03 encargado, u4 -> c04 dueño, c05 mesero inactivo,
 -- c06 cajero, c07 encargado sin usuario. Local b02: u6 -> c11 único dueño. u9 no es personal.
@@ -76,12 +76,13 @@ reset role;
 select is((select assigned_staff_id from public.table_sessions where id = 'a4000000-0000-0000-0000-000000000f04'),
   'a4000000-0000-0000-0000-000000000c02'::uuid, 'the no-op close keeps the waiter''s tables');
 
--- Destino inválido: uno mismo, inactivo, cajero, de otro local o inexistente.
+-- Destino inválido: uno mismo, inactivo, cajero, dueño, de otro local o inexistente.
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"a4000000-0000-0000-0000-000000000001","role":"authenticated"}';
 select throws_ok($$select public.close_shift('a4000000-0000-0000-0000-000000000c01')$$, 'P0001', 'invalid_state', 'cannot hand over to oneself');
 select throws_ok($$select public.close_shift('a4000000-0000-0000-0000-000000000c05')$$, 'P0001', 'invalid_state', 'cannot hand over to inactive staff');
 select throws_ok($$select public.close_shift('a4000000-0000-0000-0000-000000000c06')$$, 'P0001', 'invalid_state', 'cannot hand over to a cashier');
+select throws_ok($$select public.close_shift('a4000000-0000-0000-0000-000000000c04')$$, 'P0001', 'invalid_state', 'cannot hand over to the owner');
 select throws_ok($$select public.close_shift('a4000000-0000-0000-0000-000000000c11')$$, 'P0001', 'invalid_state', 'cannot hand over to staff of another local');
 select throws_ok($$select public.close_shift('a4000000-0000-0000-0000-0000000000ff')$$, 'P0001', 'invalid_state', 'cannot hand over to unknown staff');
 
@@ -124,7 +125,7 @@ select ok((select assigned_staff_id from public.table_sessions where id = 'a4000
   in ('a4000000-0000-0000-0000-000000000c03', 'a4000000-0000-0000-0000-000000000c07'),
   'QA-03: with no encargado on shift, an active encargado receives');
 
--- Sin encargados activos: el dueño.
+-- Sin encargados activos ni otro mesero en turno: nunca el dueño, las mesas siguen con quien cierra.
 update public.staff set active = false where id in ('a4000000-0000-0000-0000-000000000c03', 'a4000000-0000-0000-0000-000000000c07');
 insert into public.table_sessions(id, local_id, table_id, status, opened_via, assigned_staff_id) values
   ('a4000000-0000-0000-0000-000000000f07', 'a4000000-0000-0000-0000-000000000b01', 'a4000000-0000-0000-0000-000000000e07', 'open', 'qr', 'a4000000-0000-0000-0000-000000000c01');
@@ -134,7 +135,14 @@ select public.start_shift();
 select public.close_shift();
 reset role;
 select is((select assigned_staff_id from public.table_sessions where id = 'a4000000-0000-0000-0000-000000000f07'),
-  'a4000000-0000-0000-0000-000000000c04'::uuid, 'QA-03: with no active encargado, the dueño receives');
+  'a4000000-0000-0000-0000-000000000c01'::uuid, 'with no encargado nor waiter on shift, the owner does not receive and the waiter keeps the table');
+
+-- Con otro mesero en turno, recibe él.
+insert into public.shifts(local_id, staff_id) values ('a4000000-0000-0000-0000-000000000b01', 'a4000000-0000-0000-0000-000000000c02');
+set local role authenticated;
+select public.start_shift();
+select is(public.close_shift() ->> 'handed_over_to', 'a4000000-0000-0000-0000-000000000c02', 'with no encargado, the waiter on shift receives');
+reset role;
 
 -- Nadie más en el local: el único dueño cierra y sus mesas siguen siendo suyas.
 set local role authenticated;

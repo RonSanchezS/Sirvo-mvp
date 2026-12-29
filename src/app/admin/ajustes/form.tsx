@@ -20,6 +20,7 @@ export type SettingsValues = {
   assignmentMode: string;
   dayCloseHour: number;
   readyTimeoutMin: number;
+  shiftMaxHours: number | null;
   qrUrl: string | null;
   location: string;
 };
@@ -69,6 +70,9 @@ export function SettingsForm({ v }: { v: SettingsValues }) {
           <Input id="day_close_hour" name="day_close_hour" type="number" min={0} max={23} step={1} defaultValue={v.dayCloseHour} required className={inp} /></div>
         <div className="grid gap-2"><Label htmlFor="ready_timeout_min" className={label}>Espera de pedido listo (minutos, 1-60)</Label>
           <Input id="ready_timeout_min" name="ready_timeout_min" type="number" min={1} max={60} step={1} defaultValue={v.readyTimeoutMin} required className={inp} /></div>
+        <div className="grid gap-2 self-start"><Label htmlFor="shift_max_hours" className={label}>Duración máxima del turno (horas, 1-24)</Label>
+          <Input id="shift_max_hours" name="shift_max_hours" type="number" min={1} max={24} step={1} defaultValue={v.shiftMaxHours ?? ""} placeholder="Sin límite" aria-describedby="shift_hint" className={inp} />
+          <p id="shift_hint" className="text-[13px] text-ink-muted">Si alguien olvida cerrar su turno, se cierra solo al llegar a este límite y sus mesas pasan a un encargado o a otro mesero en turno. Pon un poco más que tu turno más largo.</p></div>
       </div>
     </section>
     <section id="ubicacion" className={`${card} scroll-mt-22 p-4`}>

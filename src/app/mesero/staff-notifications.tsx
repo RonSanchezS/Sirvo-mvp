@@ -33,12 +33,13 @@ export function StaffNotifications({ staffId }: { staffId: string }) {
     const channel = client.channel(`staff:${staffId}`, { config: { private: true } });
     void client.realtime.setAuth().then(() => {
       channel
-        .on("broadcast", { event: "notification" }, ({ payload }: { payload: { title?: string; body?: string; url?: string } }) => {
+        .on("broadcast", { event: "notification" }, ({ payload }: { payload: { kind?: string; title?: string; body?: string; url?: string } }) => {
           const url = payload.url;
           // "Ver" lleva al origen del aviso (solo rutas internas, como sw.js).
           const action = url?.startsWith("/") && !url.startsWith("//") && !url.includes("\\") ? { label: "Ver", onClick: () => router.push(url) } : undefined;
           toast(payload.title ?? "Nuevo aviso", { description: payload.body, action });
           playChime();
+          if (payload.kind === "turno") router.refresh(); // la cabecera deja de decir "En turno"
         })
         .subscribe();
     });

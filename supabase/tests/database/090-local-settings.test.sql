@@ -1,5 +1,5 @@
 begin;
-select plan(14);
+select plan(17);
 insert into auth.users (id, aud, role, email, is_anonymous) values
   ('18000000-0000-0000-0000-000000000001', 'authenticated', 'authenticated', 'enc18@example.invalid', false),
   ('18000000-0000-0000-0000-000000000002', 'authenticated', 'authenticated', 'mes18@example.invalid', false);
@@ -42,5 +42,11 @@ select is((select order_mode from public.locals where id = '18000000-0000-0000-0
 select is((select (before->>'order_mode') || '>' || (after->>'order_mode') from public.audit_log
   where action = 'local_settings_update' and local_id = '18000000-0000-0000-0000-0000000000b1'), 'directo>aprobacion', 'audit has before/after');
 select is((select count(*) from public.audit_log where action = 'local_settings_update'), 1::bigint, 'only the successful update audited');
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"18000000-0000-0000-0000-000000000001","role":"authenticated"}';
+select lives_ok($$update public.locals set shift_max_hours = 10 where id = '18000000-0000-0000-0000-0000000000b1'$$, 'manager sets the shift limit');
+select is((select shift_max_hours from public.local_manager_settings_v where id = '18000000-0000-0000-0000-0000000000b1'), 10, 'the shift limit is persisted');
+select throws_ok($$update public.locals set shift_max_hours = 25 where id = '18000000-0000-0000-0000-0000000000b1'$$, '23514', null, 'shift limit 25 rejected');
 select * from finish();
 rollback;
